@@ -30,6 +30,7 @@ const path = require('path');
 const mgu = require('./kit/mgu');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const Sleep = require('./kit/sleep');
+const durable = require('./kit/durable');   // a save that survives a power cut (F402)
 const UI = require('./garage_ui');
 const E = require('./garage_engine');
 const Report = require('./garage_report');
@@ -89,7 +90,7 @@ mgu.run({
         function saveBook() {
             if (!book.dirty) return;
             book.dirty = false;
-            try { fs.writeFileSync(BOOK + '.tmp', JSON.stringify(book)); fs.renameSync(BOOK + '.tmp', BOOK); } catch (e) { log.warn('trips: ' + e); }
+            try { durable.writeWhole(BOOK, JSON.stringify(book)); } catch (e) { log.warn('trips: ' + e); }
         }
         let dirty = false;
         function save() {
@@ -98,7 +99,7 @@ mgu.run({
             dirty = false; seen.dirty = false; parked.dirty = false;
             const text = JSON.stringify({ seen: seen.list(), drives: drives.toJSON(), parked: parked.toJSON() });
             if (text === written) return;   // nothing changed since the last write: spare the head unit's storage
-            try { fs.writeFileSync(FILE + '.tmp', text); fs.renameSync(FILE + '.tmp', FILE); written = text; }
+            try { durable.writeWhole(FILE, text); written = text; }
             catch (e) { log.warn('save: ' + e); }
         }
 

@@ -26,6 +26,8 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+// a save that survives a power cut (F402): the kit beside the app, or the repo's kit in a test
+const durable = (function () { try { return require('./kit/durable'); } catch (e) { return require('../../kit/runtime/durable'); } })();
 
 // the engine unit too (owner 2026-12-10): start-stop and its memory live in its coding (BimmerCode's two options); its
 // place is found by a read before and after the owner changes it in a coding app (diffDumps), never guessed
@@ -70,7 +72,7 @@ function loadMap(dir) {
 }
 function saveMap(dir, map) {
     const f = path.join(dir, MAP);
-    try { fs.writeFileSync(f + '.tmp', JSON.stringify(map)); fs.renameSync(f + '.tmp', f); return true; } catch (e) { return false; }
+    try { durable.writeWhole(f, JSON.stringify(map)); return true; } catch (e) { return false; }
 }
 
 /**
@@ -294,7 +296,7 @@ function saveDump(dir, dump) {
         if (!fs.existsSync(d)) fs.mkdirSync(d);
         let name = dump.at.replace(/[:.]/g, '-') + '.json', n = 1;
         while (fs.existsSync(path.join(d, name))) name = dump.at.replace(/[:.]/g, '-') + '-' + (++n) + '.json';
-        fs.writeFileSync(path.join(d, name), JSON.stringify(dump));
+        durable.writeWhole(path.join(d, name), JSON.stringify(dump));
         return path.join(d, name);
     } catch (e) { return null; }
 }
