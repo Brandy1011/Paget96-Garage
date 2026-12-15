@@ -388,11 +388,13 @@ function pageEnergy(cv, S) {
     const total = isNum(v.kw) ? Math.max(0, v.kw) : null, drive = isNum(total) ? Math.max(0, total - clim - comfort - base) : null;
     const parts = [['Driving', drive, C.orange], ['Climate', clim, C.amber], ['Seats and wheel', comfort, C.amber], ['Car electrics', base, C.blue]];
     const maxKw = Math.max(1, parts.reduce((m, p) => Math.max(m, p[1] || 0), 0));
-    const pitch = Math.floor((h1 - 64) / parts.length), bw = hw - 330;
+    // the bars start after the longest name (a longer language), never under it; they still end where they did
+    const lw = Math.max(150, Math.ceil(Math.max.apply(null, parts.map((p) => cv.textWidth(UI.litText(p[0]), 17, lit)))) + 16);
+    const pitch = Math.floor((h1 - 64) / parts.length), bw = hw - 160 - 20 - lw;
     parts.forEach((p, i) => {
         const yy = y1 + 64 + i * pitch + pitch / 2;
         cv.text(p[0], x0 + 20, yy + 6, 17, C.dim, lit);
-        UI.bar(cv, x0 + 170, yy - 6, bw, 12, isNum(p[1]) ? p[1] / maxKw : 0, p[2], 'el|where' + i);
+        UI.bar(cv, x0 + 20 + lw, yy - 6, bw, 12, isNum(p[1]) ? p[1] / maxKw : 0, p[2], 'el|where' + i);
         cv.text(f(p[1], 1) + ' kW', x0 + hw - 20, yy + 6, 17, C.text, { font: 'bold', align: 'right', literal: true });
     });
     // use per speed band

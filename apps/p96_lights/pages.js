@@ -316,8 +316,11 @@ function pageAmbient(cv, v, st, t, act) {
     // the room down to Effect: the colours as round lenses in one row (as the car's own colour choice), or the palette
     // with Fade on the whole cabin two rows more (its colours and the speed): the colours above get smaller, with no names
     const fadeCs = s.kind === 'fade' && !s.own && reg === 'all' && Array.isArray(s.colours) && s.colours.length >= 2 ? s.colours : null;
-    const EXTRA = fadeCs ? 92 : 0;
-    const AH = Math.max(fadeCs ? 52 : 90, T + UI.hh() - 74 - 74 - 34 - gy - EXTRA);
+    // with three rows of chips (Russian, 2026-12-15) the two Fade rows pushed Brightness under the bottom buttons:
+    // then the speed goes on the colours' row, right of them
+    const ROOM = T + UI.hh() - 74 - 74 - 34 - gy, oneRow = !!fadeCs && ROOM - 92 < 52;
+    const EXTRA = fadeCs ? (oneRow ? 46 : 92) : 0;
+    const AH = Math.max(fadeCs ? 52 : 90, ROOM - EXTRA);
     const fsel = fadeCs ? Math.max(0, Math.min(fadeCs.length - 1, v.fadeSel || 0)) : 0;
     // what the chip picked shows: its own colour (a group's when its regions share one), All the scene's
     const regOwn = reg === 'all' ? null : chipOwn(reg, rc2, shown);
@@ -338,28 +341,37 @@ function pageAmbient(cv, v, st, t, act) {
     const ry = gy + AH + (fadeCs ? 26 : 34);
     cv.text('Effect', x + 20, ry + 6, 16, C.dim, lit);
     UI.segmented(cv, x + w - 20, ry, EFFECTS, s.kind || 'solid', act.effect, 'leffect');
-    if (fadeCs) fadeRows(cv, x, w, ry + 46, fadeCs, fsel, s.speed || 2, act);
+    if (fadeCs) fadeRows(cv, x, w, ry + 46, fadeCs, fsel, s.speed || 2, act, oneRow);
     cv.text('Brightness', x + 20, ry + EXTRA + 54, 16, C.dim, lit);
     UI.stepper(cv, x + w - 20, ry + EXTRA + 48, (regOwn || up).bright, { unit: '%', decimals: 0, key: 'lbright', onMinus: () => act.bright(-10), onPlus: () => act.bright(10) });
     // the bottom row: as many buttons as there are, the gaps narrower when they would pass the card's edge
     const row = [['The car\'s own colour', act.carOwn, 'lown', !!s.own], ['By drive mode', () => act.modesOpen(true), 'lmodes', !!(v.modes && v.modes.on)]];
     if (act.bmwOpen) row.push(['BMW colours', () => act.bmwOpen(true), 'lbmw', false]);
     if (act.looksOpen) row.push(['Saved looks', () => act.looksOpen(true), 'llooks', false]);
-    const need = row.reduce((a, b) => a + Math.ceil(cv.textWidth(b[0], 17, { font: 'label' })) + 48, 0);
+    // the letters a size smaller until the row fits (the Russian labels ran past the card, 2026-12-15)
+    const needAt = (sz) => row.reduce((a, b) => a + Math.ceil(cv.textWidth(b[0], sz, { font: 'label' })) + 48, 0);
+    let bs = 17;
+    while (bs > 13 && needAt(bs) + 12 * row.length > w - 40) bs--;
+    const need = needAt(bs);
     const gap = Math.max(4, Math.min(12, Math.floor((w - 40 - need) / Math.max(1, row.length - 1))));
     let rx = x + 20;
-    row.forEach((b) => { rx += UI.button(cv, rx, T + UI.hh() - 64, b[0], b[1], { key: b[2], filled: b[3] }) + gap; });
+    row.forEach((b) => { rx += UI.button(cv, rx, T + UI.hh() - 64, b[0], b[1], { key: b[2], filled: b[3], size: bs }) + gap; });
     // a region's own colour back to All's: on the Brightness row, left of its stepper (the bottom row is full)
     if (reg !== 'all' && membersOf(reg, shown).some((k) => rc2[k])) UI.button(cv, x + w - 20 - 160 - 16 - Math.ceil(cv.textWidth('Same as All', 17, { font: 'label' })) - 48, ry + EXTRA + 48 - 22, 'Same as All', () => act.regionReset(reg), { key: 'lregreset' });
 }
 
 /**
  * Fade's two rows (y: the first one's centre): its colours, 2 to 5 places, the one picked ringed (a colour above fills
- * it; a second tap takes it out while more than two are left) and + for one more; then the speed.
+ * it; a second tap takes it out while more than two are left) and + for one more; then the speed (oneRow: the speed
+ * on the colours' row, right of them, when the card has no room for a second row).
  */
-function fadeRows(cv, x, w, y, cs, sel, speed, act) {
+function fadeRows(cv, x, w, y, cs, sel, speed, act, oneRow) {
     cv.text('Fade through', x + 20, y + 6, 16, C.dim, lit);
-    const r = 17, step = 2 * r + 20, n = Math.min(LK.FADE_MAX, cs.length + 1), x0 = x + w - 20 - r - (n - 1) * step;
+    const seg = oneRow ? UI.segmented(cv, x + w - 20, y, SPEEDS, speed, act.speed, 'lspeed') : null;
+    const right = seg ? seg.x - 24 : x + w - 20;
+    // (the places closer together when they would reach the words on the left)
+    const left = x + 20 + Math.ceil(cv.textWidth('Fade through', 16, lit)) + 24;
+    const r = 17, n = Math.min(LK.FADE_MAX, cs.length + 1), step = Math.max(2 * r + 6, Math.min(2 * r + 20, (right - left - 2 * r) / Math.max(1, n - 1))), x0 = right - r - (n - 1) * step;
     for (let i = 0; i < n; i++) {
         const cx = x0 + i * step;
         if (i < cs.length) {
@@ -371,6 +383,7 @@ function fadeRows(cv, x, w, y, cs, sel, speed, act) {
         }
         if (cv.target) cv.target(cx - step / 2, y - r - 6, step, 2 * r + 12, () => act.fadeSlot(i), 'lfade|' + i, r);
     }
+    if (oneRow) return;
     cv.text('Speed', x + 20, y + 52, 16, C.dim, lit);
     UI.segmented(cv, x + w - 20, y + 46, SPEEDS, speed, act.speed, 'lspeed');
 }
@@ -398,7 +411,13 @@ function pageLooks(cv, v, x, w, act) {
             UI.fitText(cv, lk.name, cx + 14, cy + 30, 18, fg, { font: 'bold', literal: true }, cw - 28);
             LK.colours(lk).forEach((c, k) => cv.circle(cx + 22 + k * 26, cy + gh - 26, 9, c.concat([255])));
             const eff = lk.scene.own ? 'Car\'s own' : (EFFECTS.filter((e) => e[0] === lk.scene.kind)[0] || [null, lk.scene.kind === 'fade' ? 'Fade' : ''])[1];
-            if (eff && (lk.scene.own || lk.scene.kind !== 'solid')) cv.text(eff, cx + cw - 12, cy + gh - 20, 15, on ? C.onAccent : C.soft, { align: 'right', literal: true });
+            // beside the colours, or under the name when it would run into them (longer words in Russian, 2026-12-15)
+            const dotsEnd = cx + 22 + Math.max(0, LK.colours(lk).length - 1) * 26 + 9 + 10;
+            const beside = cv.textWidth(eff, 15, { literal: true }) <= cx + cw - 12 - dotsEnd;
+            if (eff && (lk.scene.own || lk.scene.kind !== 'solid')) {
+                if (beside) cv.text(eff, cx + cw - 12, cy + gh - 20, 15, on ? C.onAccent : C.soft, { align: 'right', literal: true });
+                else cv.text(eff, cx + 14, cy + 54, 15, on ? C.onAccent : C.soft, { literal: true });
+            }
         }
         if (cv.target) cv.target(cx, cy, cw, gh, () => act.looksPick(i), 'llook|' + i, 12);
     }
@@ -685,9 +704,13 @@ function pageOutside(cv, v, st, t, act) {
         OUTSIDE.forEach((r, i) => {
             const y = T + 56 + i * rh, cur = o[r.key], mid = y + rh / 2;
             if (i) cv.fillRect(x, Math.round(y), w, 1, C.hair);
-            cv.text(r.label, x + 4, mid - 4, 18, C.text, { font: 'label', literal: true });
-            cv.text(cur == null ? r.hint : 'In the car now: ' + cur, x + 4, mid + 18, 14, C.sub, lit);
-            UI.segmented(cv, x + w, mid, r.options, want[r.key] || null, (val) => act.outside(r.key, val), 'lout|' + r.key);
+            // the words end where the choice starts (in Russian they ran under it, 2026-12-15)
+            const seg = UI.segmented(cv, x + w, mid, r.options, want[r.key] || null, (val) => act.outside(r.key, val), 'lout|' + r.key);
+            const room = (seg && seg.x ? seg.x : x + w) - x - 20;
+            // a hint of two lines lifts the name, so the row keeps to its own height and never runs into the next one
+            const hint = UI.litText(cur == null ? r.hint : 'In the car now: ' + cur), two = UI.wrap(cv, hint, 14, room).length > 1;
+            UI.fitText(cv, r.label, x + 4, mid - (two ? 13 : 4), 18, C.text, { font: 'label', literal: true }, room);
+            UI.fitText(cv, hint, x + 4, mid + (two ? 7 : 18), 14, C.sub, lit, room);
         });
         UI.wrap(cv, 'Kept, not sent yet: writing needs this car\'s coding read first, then each change gets a backup, a read back and an undo.', 14, w)
             .forEach((ln, i) => cv.text(ln, x, T + UI.hh() - 82 + i * 18, 14, C.amber, lit));

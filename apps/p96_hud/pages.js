@@ -161,7 +161,9 @@ function pageHud(cv, f, st, act) {
     }
     const x = L + lw + 14, w = R - x;
     UI.card(cv, x, T, w, hh, 'Layout', { info: INFO.layout });
-    const n = LAYOUTS.length, tw = (w - 40 - 12 * (n - 1)) / n, th = Math.round((tw - 16) * H.IH / H.IW) + 72;
+    // the tiles a line taller when a sub needs two lines (a longer language), so it stays inside them
+    const n = LAYOUTS.length, tw = (w - 40 - 12 * (n - 1)) / n, two = LAYOUTS.some((l) => UI.wrap(cv, l[2], 14, tw - 28).length > 1);
+    const th = Math.round((tw - 16) * H.IH / H.IW) + 72 + (two ? 18 : 0);
     // the tiles show one still example (st.tileFrame) where the app gives one: drawn once, not every frame (D36)
     LAYOUTS.forEach((l, i) => layoutTile(cv, x + 20 + i * (tw + 12), T + 52, tw, th, l[0], l[1], l[2], s.hudLayout === l[0], st.tileFrame || f, () => act.set('hudLayout', l[0])));
     let ry = T + 52 + th + 42;

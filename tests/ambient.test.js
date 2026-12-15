@@ -111,8 +111,14 @@ test('theme, follow, colour and Units sit in one section with the note under the
     UI.settingsShow(UI.SHARED_SECTION);
     const rec = new Recorder(UI.W, UI.H);
     UI.settingsPage(rec, [U.ROW], { followAmbient: true }, (k, v) => got.push([k, v]), { title: 'X' });
+    // with Language in the section (2026-12-15) the rows and the note take two pages: the note under the last one
+    const down = rec.targets.filter((q) => q.key === 'p96setdown')[0];
+    if (down && down.run) {
+        down.run();
+        UI.settingsPage(new Recorder(UI.W, UI.H), [U.ROW], { followAmbient: true }, () => {}, { title: 'X' });
+    }
     Recorder.prototype.text = text;
-    ['Theme', 'Follow ambient lighting', 'Colour', 'Units'].forEach((l) => assert(said.indexOf(l) >= 0, l + ' is not there'));
+    ['Language', 'Theme', 'Follow ambient lighting', 'Colour', 'Units'].forEach((l) => assert(said.indexOf(l) >= 0, l + ' is not there'));
     assert(said.join(' ').indexOf('the same in every Paget96 Garage app') >= 0, 'the note: ' + said.join(' '));
     rec.targets.filter((q) => q.key === 'set|appColour|red')[0].run();
     assert.deepStrictEqual(got, [['followAmbient', false], ['appColour', 'red']]);
@@ -127,11 +133,11 @@ test('a change in one app reaches the others', () => {
         return { s: s, look: UI.sharedLook().map((x) => x.sync(s, id, path.join(d, 'data'), { tmp: tmp, noTimer: true })) };
     };
     const a = app('p96_a'), b = app('p96_b');
-    a.s.set('followAmbient', false); a.s.set('appColour', 'green'); a.s.set('theme', 'light');
+    a.s.set('followAmbient', false); a.s.set('appColour', 'green'); a.s.set('theme', 'light'); a.s.set('language', 'ru');
     b.look.forEach((x) => x.check());
-    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => b.s.get(k)), ['light', false, 'green']);
+    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => b.s.get(k)), ['ru', 'light', false, 'green']);
     const c = app('p96_c');       // installed later: it takes them at its first start
-    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => c.s.get(k)), ['light', false, 'green']);
+    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => c.s.get(k)), ['ru', 'light', false, 'green']);
 });
 /*
  * The hard rule for every app, the next ones too (owner, 2026-12-08 18:55): the shared Settings are the library's, the app

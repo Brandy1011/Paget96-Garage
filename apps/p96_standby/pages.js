@@ -298,9 +298,13 @@ function noteDialog(e, act) {
 /* ---------- Glance ---------- */
 
 /** A card that says a word or two instead of a number: big bold text, a coloured line under it. */
-function wordCard(cv, x, y, w, h, label, big, sub, color, info, extra) {
+function wordCard(cv, x, y, w, h, label, big, sub, color, info, extra, room) {
     UI.card(cv, x, y, w, h, label, { info: info });
-    cv.text(big, x + 20, y + 88, 44, C.text, { font: 'bold', literal: true });
+    // the big word smaller when it does not fit beside the card's picture (a longer language), never cut
+    const word = UI.litText(big), max = room ? room(w, h) : w - 40;
+    let bs = 44;
+    while (bs > 24 && cv.textWidth(word, bs, { font: 'bold' }) > max) bs -= 2;
+    cv.text(word, x + 20, y + 88 - Math.round((44 - bs) / 3), bs, C.text, { font: 'bold', literal: true });
     if (extra) extra(cv, x, y, w, h);
     if (sub) cv.text(sub, x + 20, y + h - 13, 15, UI.STATUS[color] || color || C.dim, lit);
 }
@@ -385,6 +389,7 @@ function glanceCards(v, act, clock) {
         const sub = open.length > 1 ? open.join(', ') : v.locked === true ? 'locked' : v.locked === false ? 'unlocked' : '';
         out.push({ kind: 'word', label: v.windows ? 'Doors and windows' : 'Doors', big: big, sub: sub, color: open.length ? 'warm' : v.locked === false ? 'warm' : 'ok', info: INFO.doors,
             // the car from above, as in the help: open doors, bonnet and boot swung out in amber (owner, 2026-11-27 00:00)
+            room: (w, h) => w - 76 - 128 * Math.min(0.62, ((h || 180) - 64) / 310),
             extra: (cv, x, y, w, h) => { const hh = (h || 180) - 64, k = Math.min(0.62, hh / 310); A.carState(cv, x + w - 40 - 64 * k, y + 54 + hh / 2, k,
                 { doors: v.doors || [], hood: v.has('hood') ? v.hood : null, trunk: v.has('trunk') ? v.trunk : null }); } });
     }
@@ -416,7 +421,7 @@ function glanceCards(v, act, clock) {
                 // the blue P sign, then the whole note (smaller when long, never cut) or the question; Write or Edit under it
                 cv.roundRect(x + 20, y + 54, 40, 40, 8, PARK_BLUE);
                 cv.text('P', x + 40, y + 85, 28, '#ffffff', { font: 'bold', align: 'center', literal: true });
-                const tw = w - 96, room = h - 54 - 68, fit = noteFit(cv, empty ? 'Where did you park?' : pk.text, tw, room);
+                const tw = w - 96, room = h - 54 - 68, fit = noteFit(cv, empty ? UI.litText('Where did you park?') : pk.text, tw, room);
                 fit.lines.forEach((ln, i) => cv.text(ln, x + 76, y + 54 + fit.size + i * fit.lh, fit.size, empty ? C.dim : C.text, { font: 'bold', literal: true }));
                 const bw = Math.ceil(cv.textWidth(label, 17, { font: 'label' })) + 48;
                 UI.button(cv, x + w - 20 - bw, y + h - 62, label, act && act.noteOpen ? act.noteOpen : null, { key: 'sbpark' });
@@ -445,7 +450,7 @@ function pageGlance(cv, v, st, act) {
     cards.forEach((c, i) => {
         const x = L + (i % cols) * (cw + gap), y = T + Math.floor(i / cols) * (ch + gap);
         if (c.kind === 'stat') UI.stat(cv, x, y, cw, ch, c.g);
-        else wordCard(cv, x, y, cw, ch, c.label, c.big, c.sub, c.color, c.info, c.extra);
+        else wordCard(cv, x, y, cw, ch, c.label, c.big, c.sub, c.color, c.info, c.extra, c.room);
     });
 }
 

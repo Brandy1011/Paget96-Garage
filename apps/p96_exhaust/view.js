@@ -138,10 +138,10 @@ function now(cv, S, V, A, t) {
     // the catalyst's own (OBD 01 3C, 3D: T33), the gas after it (the engine unit's model) and the particulate filter
     if (has(S, 'catT1') && v.catT1 != null) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Catalyst', value: U.temp(v.catT1), decimals: 0, unit: U.tempU,
         sub: has(S, 'catT2') && v.catT2 != null ? 'bank 2 ' + deg(v.catT2) : 'its own temperature', color: 'warm', info: info('catTemp') }));
-    if (has(S, 'egt')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'After cat', value: U.temp(v.egt), decimals: 0, unit: U.tempU, sub: 'gas, the engine unit\'s model',
+    if (has(S, 'egt')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'After cat', value: U.temp(v.egt), decimals: 0, unit: U.tempU, sub: 'estimated by the car',
         color: 'warm', history: temps(h.egt), minSpan: U.dtemp(20), seq: h.seq, every: 1000, info: info('egt') }));
     if (has(S, 'pfTemp')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: fname() + ' temp', value: U.temp(v.pfTemp), decimals: 0, unit: U.tempU,
-        sub: 'at the particulate filter', color: 'warm', info: info('pfTemp') }));
+        sub: 'at the filter', color: 'warm', info: info('pfTemp') }));
     if (has(S, 'load')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: fname() + ' load', value: v.load, decimals: 0, unit: '%',
         sub: (v.soot != null ? 'soot ' + v.soot.toFixed(1) + ' g' : '') + (has(S, 'ash') && v.ash != null ? ', ash ' + Math.round(v.ash) + ' g' : ''),
         color: v.load != null && v.load >= 80 ? 'warm' : 'ok', history: h.load, minSpan: 4, seq: h.seq, every: 1000, info: info('opfLoad') }));
@@ -155,7 +155,7 @@ function now(cv, S, V, A, t) {
             sub: sub, color: level === 'now' ? 'bad' : low ? 'warm' : 'info', info: info('adblue') }));
     }
     if (has(S, 'noxOut')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'NOx after the SCR', value: v.noxOut == null ? null : Math.max(0, v.noxOut), decimals: 0, unit: 'ppm',
-        sub: v.noxOut == null ? 'the sensor is warming up' : (has(S, 'noxIn') && v.noxIn != null ? 'before it ' + Math.round(Math.max(0, v.noxIn)) : '') + (has(S, 'scrClean') && v.scrClean != null ? (has(S, 'noxIn') && v.noxIn != null ? ', ' : '') + 'cleans ' + Math.round(v.scrClean) + ' % on average' : ''),
+        sub: v.noxOut == null ? 'sensor warming up' : (has(S, 'noxIn') && v.noxIn != null ? 'before it ' + Math.round(Math.max(0, v.noxIn)) : '') + (has(S, 'scrClean') && v.scrClean != null ? (has(S, 'noxIn') && v.noxIn != null ? ', ' : '') + 'cleans ' + Math.round(v.scrClean) + ' % on average' : ''),
         color: 'ok', info: info('nox') }));
     // the flap has its own card on Home
     if (has(S, 'rpm')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Engine', value: v.rpm, decimals: 0, unit: 'rpm', smooth: true,
@@ -609,7 +609,10 @@ function opf(cv, S, V, A, t) {
     ['when', 'load', 'time', 'peak'].forEach((h, i) => cv.text(h, cols[i], TOP + 62, 14, C.dim, { font: 'bold', literal: true }));
     (S.regens || []).slice(0, 5).forEach((r, i) => {
         const yy = TOP + 92 + i * 58;
-        UI.fitText(cv, M.ago(r.start, S.at) + (r.km != null && S.kmNow != null ? ', ' + dist(Math.max(0, S.kmNow - r.km)) + ' ago' : ''), cols[0], yy, 16, C.text, { literal: true }, 196);
+        // when and how far back on one line; the distance left out when both do not fit (Russian, 2026-12-15: two lines
+        // ran into the line under it)
+        const ago = UI.litText(M.ago(r.start, S.at)), far = r.km != null && S.kmNow != null ? UI.litText(M.ago(r.start, S.at) + ', ' + dist(Math.max(0, S.kmNow - r.km)) + ' ago') : null;
+        UI.fitText(cv, far && cv.textWidth(far, 16, { literal: true }) <= 196 ? far : ago, cols[0], yy, 16, C.text, { literal: true }, 196);
         if (!r.unseen) {
             UI.fitText(cv, M.burntText(r).replace(/ (%|g) to /, ' > ') || '--', cols[1], yy, 16, C.text, { literal: true }, 96);
             cv.text(r.mins + ' min', cols[2], yy, 16, C.text, { literal: true });

@@ -225,8 +225,16 @@ function faults(cv, S, V, A, t) {
     rows.forEach((r, i) => {
         const yy = TOP + 50 + i * 52, sel = V.unit === r.addr;
         if (sel) UI.listBand(cv, X0 + 16, yy - 4, lw - 24, 48);
-        UI.fitText(cv, r.name, X0 + 20, yy + 26, 19, C.text, { literal: true }, 230);
-        cv.text(r.text, X0 + lw - 20, yy + 26, 16, col(r.color), { font: 'bold', align: 'right', literal: true });
+        // the name and its count on one line while both fit, else the count under the name (Russian, 2026-12-15:
+        // "fault 1, notes 3" ran over the unit's name)
+        const nm = UI.litText(r.name), tx = UI.litText(r.text), tw = cv.textWidth(tx, 16, { font: 'bold', literal: true });
+        if (cv.textWidth(nm, 19, { literal: true }) <= Math.min(230, lw - 54 - tw)) {
+            cv.text(nm, X0 + 20, yy + 26, 19, C.text, { literal: true });
+            cv.text(tx, X0 + lw - 20, yy + 26, 16, col(r.color), { font: 'bold', align: 'right', literal: true });
+        } else {
+            UI.fitText(cv, nm, X0 + 20, yy + 17, 19, C.text, { literal: true }, lw - 40);
+            cv.text(tx, X0 + lw - 20, yy + 39, 14, col(r.color), { font: 'bold', align: 'right', literal: true });
+        }
         if (i < rows.length - 1) rule(cv, X0 + 20, yy + 46, lw - 40);
         if (cv.target) cv.target(X0 + 8, yy - 4, lw - 16, 48, () => A.unit(r.addr), 'unit|' + r.addr, 14);
     });
@@ -884,8 +892,10 @@ function driveCheck(cv, S, V, A, t) {
         const gx = X0 + 24 + i * gw, rows = d.checks.filter((c) => c.group === g[0]);
         const worst = rows.some((c) => c.state === 'out') ? 'out' : rows.some((c) => c.state === 'watch') ? 'watch' : rows.some((c) => c.state === 'ok') ? 'ok' : 'nodata';
         cv.roundRect(gx, gy, gw - 14, 34, 17, worst === 'out' ? [255, 70, 60, 50] : worst === 'watch' ? [255, 176, 0, 40] : worst === 'ok' ? [70, 210, 130, 32] : C.row);
-        cv.text(g[1], gx + 16, gy + 23, 16, worst === 'nodata' ? C.dim : C.text, { font: 'bold', literal: true });
-        cv.circle(gx + gw - 34, gy + 17, 6, dcCol(worst));
+        // the dot only when the name leaves room for it (the chip's own tint shows the same; longer names in Russian)
+        const gf = { font: 'bold', literal: true }, dot = cv.textWidth(g[1], 16, gf) <= gw - 66;
+        UI.fitText(cv, g[1], gx + 16, gy + 23, 16, worst === 'nodata' ? C.dim : C.text, gf, gw - 14 - (dot ? 52 : 28));
+        if (dot) cv.circle(gx + gw - 34, gy + 17, 6, dcCol(worst));
         let y = gy + 58;
         rows.forEach((c) => {
             const ls = UI.wrap(cv, c.label, 14, gw - 36);

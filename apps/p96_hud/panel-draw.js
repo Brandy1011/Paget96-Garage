@@ -133,7 +133,10 @@ function centreTiles(cv, f) {
         const x = x0 + (i % 3) * (tw + g), y = y0 + Math.floor(i / 3) * (th + g), c = q.warn ? EMB : GLAC;
         cv.roundRect(x, y, tw, th, 16, q.warn ? [38, 26, 14, 255] : CARD);
         cv.strokeRoundRect(x, y, tw, th, 16, MIN_LINE, q.warn ? A(EMB, 0.75) : [26, 36, 50, 255]);
-        T(cv, q.label, x + 16, y + 34, 24, q.warn ? EMB : DIM);
+        { // the label smaller when it would run into the tile's ring (a longer language), never cut
+            const room = tw - 16 - (q.kind === 'arc' ? 62 : 12); let ls = 24;
+            while (ls > 16 && cv.textWidth(String(q.label), ls, { literal: true }) > room) ls -= 1;
+            T(cv, q.label, x + 16, y + 34, ls, q.warn ? EMB : DIM); }
         const s = q.decimals ? q.value.toFixed(q.decimals) : String(Math.round(q.value)), sw = cv.textWidth(s, 44, { literal: true, font: 'num' });
         T(cv, s, x + 16, y + 86, 44, q.warn ? EMB : ICE, { font: 'num' });
         if (q.unit) T(cv, q.unit, x + 22 + sw, y + 86, 24, DIM);

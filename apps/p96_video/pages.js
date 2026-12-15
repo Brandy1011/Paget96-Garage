@@ -76,8 +76,9 @@ function tile(cv, x, y, w, h, l, act) {
         cv.roundRect(x + 10, y + ph - 4, Math.max(4, (w - 20) * M.clamp(l.pos / l.dur, 0, 1)), 4, 2, C.accent);
     }
     if (l.fav) star(cv, x + 32, y + 32, 11, C.amber);
-    UI.fitText(cv, l.name, x + 18, y + ph + 26, 20, C.text, lit, w - 36);
-    cv.text(l.label, x + 18, y + ph + 52, 16, C.dim, lit);
+    // a long name goes on two lines, the first a little higher, and its source line moves down under it (never over it)
+    const nl = UI.fitText(cv, l.name, x + 18, y + ph + 26, 20, C.text, Object.assign({}, lit, { up: 9 }), w - 36);
+    cv.text(l.label, x + 18, y + ph + (nl > 1 ? 59 : 52), 16, C.dim, lit);
     if (cv.target) cv.target(x, y, w, h, () => act.open(l.id), 'vlink|' + l.id);
 }
 function pageLinks(cv, S, V, act) {

@@ -1,9 +1,9 @@
 'use strict';
-const { t } = require('./i18n');
+const { t, lit } = require('./i18n');
 
 /** Translate complete sentences before measuring or truncating them. */
 function fitText(canvas, value, size, width, options) {
-    const text = options && options.literal ? String(value) : t(String(value));
+    const text = options && options.literal ? lit(value) : t(String(value));
     if (canvas.textWidth(text, size, options) <= width) return text;
     const chars = Array.from(text);
     while (chars.length > 4 && canvas.textWidth(chars.join('') + '...', size, options) > width) chars.pop();

@@ -147,8 +147,9 @@ console.log('ok   p96_hud glass');
 {
     const H = require('../apps/p96_hud/hud-draw');
     const { Canvas } = require('../kit/runtime/canvas');
-    ['Main Street', 'Königstraße', 'A1 Beograd-Niš', '中山路'].forEach((s) => assert.ok(H.drawable(s, 24), s + ': drawn'));
-    ['Булевар', 'הרצל', 'شارع', '세종대로', 'Οδός']
+    ['Main Street', 'Königstraße', 'A1 Beograd-Niš', '中山路', 'Булевар'].forEach((s) => assert.ok(H.drawable(s, 24), s + ': drawn'));
+    // (Cyrillic is drawn since the Russian font came with the Russian texts, 2026-12-15)
+    ['הרצל', 'شارع', '세종대로', 'Οδός']
         .forEach((s) => assert.ok(!H.drawable(s, 24), s + ': left out'));
     const pic = (road) => {
         const cv = new Canvas(H.IW, H.IH);
