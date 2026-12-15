@@ -149,6 +149,21 @@ const asks = (s, did) => new RegExp('^12 22(?: [0-9A-F]{2} [0-9A-F]{2})* (?:' + 
     visible('MAIN', true);
     for (let i = 0; i < 30; i++) { drive(3500); await sleep(100); }
     assert.ok(sent.some((s) => asks(s, '57 74')), 'soot not read while shown');
+    // a round of reads that throws does not end the reads while the page shows (F249, T347): the next round goes out
+    {
+        let thrown = false;
+        const get0 = settings.get;
+        settings.get = (k) => {
+            if (!thrown && k === 'demo' && /readLoop/.test(new Error().stack)) { thrown = true; throw new Error('pretend fault'); }
+            return get0(k);
+        };
+        for (let i = 0; i < 20 && !thrown; i++) { drive(3500); await sleep(100); }
+        settings.get = get0;
+        assert.ok(thrown, 'the pretend fault never reached the read loop');
+        const n0 = sent.filter((s) => asks(s, '57 74')).length;
+        for (let i = 0; i < 40; i++) { drive(3500); await sleep(100); }
+        assert.ok(sent.filter((s) => asks(s, '57 74')).length > n0, 'one round that threw ended the engine values while the page shows');
+    }
     assert.ok(sent.some((s) => /^12 22 62 FD/.test(s)), 'no flap probe');
     assert.deepStrictEqual(flapSent(), [], 'opening the app sent a flap command');
     // every page draws, live

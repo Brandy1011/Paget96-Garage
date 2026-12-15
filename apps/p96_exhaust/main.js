@@ -288,20 +288,26 @@ mgu.run({
         async function readLoop() {
             if (reading) return;
             reading = true;
-            await getLink();
             try {
+                await getLink();
                 while (shown) {
-                    if (useDemo() || !link.available) { await sleep(1000); continue; }
-                    const keys = FAST.concat(Date.now() - slowAt > 30000 ? SLOW : []);
-                    if (keys.length > FAST.length) slowAt = Date.now();
-                    if (keys.length > FAST.length) await readEngine();      // first: the fuel says which list to ask
-                    const got = await readValues(keys);
-                    Object.keys(got).forEach((k) => { if (shown && got[k] !== null) put(k, got[k]); });
-                    afterRead();
-                    await sleep(700);
+                    // one round that throws does not end the reads while the page shows: the next one goes out (F249)
+                    try {
+                        if (useDemo() || !link.available) { await sleep(1000); continue; }
+                        const keys = FAST.concat(Date.now() - slowAt > 30000 ? SLOW : []);
+                        if (keys.length > FAST.length) slowAt = Date.now();
+                        if (keys.length > FAST.length) await readEngine();      // first: the fuel says which list to ask
+                        const got = await readValues(keys);
+                        Object.keys(got).forEach((k) => { if (shown && got[k] !== null) put(k, got[k]); });
+                        afterRead();
+                        await sleep(700);
+                    } catch (e) {
+                        const t = 'engine values: ' + (e && e.message ? e.message : e);
+                        if (warned.readLoop !== t) { warned.readLoop = t; log.warn(t); }
+                        await sleep(2000);
+                    }
                 }
-            } catch (e) { log.warn('engine values: ' + e); }
-            reading = false;
+            } finally { reading = false; }
         }
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         /** The engine's facts once a start, and on a diesel the AdBlue tank (OBD 01 85), every 30 s with the slow values. */
