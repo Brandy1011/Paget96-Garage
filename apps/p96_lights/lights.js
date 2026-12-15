@@ -52,10 +52,27 @@ const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up
 const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
 const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < 3);
 
+/**
+ * Garage: a clock in ms that never goes back. On the wall clock, a head unit clock set back made every written colour
+ * look new for as long as the step: no renewal, so the car took its own colour back after the 60 s hold, and the same
+ * colour asked again was skipped as already on, until Stop all forgot what was written. A step forward still counts
+ * (time the head unit slept is time the hold ran out in). wall, steady: for the tests.
+ */
+function forwardClock(wall, steady) {
+    const w = wall || Date.now, s = steady || (() => { const h = process.hrtime(); return h[0] * 1e3 + h[1] / 1e6; });
+    let t = w(), w0 = t, s0 = s();
+    return () => {
+        const w1 = w(), s1 = s();
+        t += w1 >= w0 ? w1 - w0 : Math.max(0, s1 - s0);
+        w0 = w1; s0 = s1;
+        return t;
+    };
+}
+
 class Lights extends EventEmitter {
     constructor(o) {
         super();
-        this.diag = o.diag; this.now = o.now || Date.now; this.checkMs = o.checkMs;
+        this.diag = o.diag; this.now = o.now || forwardClock(); this.checkMs = o.checkMs;
         /*
          * The search's own lines (units answering, each read and write test and how it ended), the last TRACE_N of them,
          * for Send a report: the report carries only warnings from the log, and on a car where Lights finds nothing that
@@ -245,7 +262,8 @@ class Lights extends EventEmitter {
     }
 
     /** Garage: whether the car took a colour of ours on the front lights (else on any) and still holds it. */
-    lit(t) {
+    lit() {
+        const t = this.now();
         const front = this.lights.filter((l) => /^Dash|front door line/.test(l.name)), of = front.length ? front : this.lights;
         return of.some((l) => { const h = this._last.get(l); return !!h && (h.at === -Infinity || t - h.at < h.hold * 1000); });      // (-Infinity: due to be sent once more)
     }
@@ -595,4 +613,4 @@ class Lights extends EventEmitter {
     }
 }
 
-module.exports = { Lights, HOLD_S, RENEW_MS, MOVE_HOLD_S };
+module.exports = { Lights, forwardClock, HOLD_S, RENEW_MS, MOVE_HOLD_S };

@@ -170,7 +170,7 @@ mgu.run({
         tellColour = () => {
             const r = V.regionColours, front = r.dash || r.frontDoors, on = V.ours && lights && !left && !comfort && armed();
             // only what the car took: a colour chosen whose writes were refused is not what the dash shows (owner 2026-12-09 04:00)
-            const c = !on || !lights.lit(now()) ? null : front ? front.rgb : V.sceneSent && !V.scene.own ? V.scene.upper.rgb : null;
+            const c = !on || !lights.lit() ? null : front ? front.rgb : V.sceneSent && !V.scene.own ? V.scene.upper.rgb : null;
             if (UI.look.ambient) UI.look.ambient.ours(c);
         };
         setInterval(safe('colour for the apps', () => tellColour()), 500);      // (ours() writes only a change, and again every 8 s)
