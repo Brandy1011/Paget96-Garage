@@ -424,7 +424,12 @@ def fit_to_unit(manifest, spec, catalog=None):
     its getter / notifier / setter (the field with none left). An interface the unit lacks altogether goes when
     app.json marks it "_optional" (any other is left for the Store, which drops it, or the installer, which says
     so). An interface left with nothing to use, or with no instance, goes too. Returns {what is missing: what the app loses}, for kit/missing-interfaces.json;
-    {} without a catalog."""
+    {} without a catalog.
+    Judged as the Store's check judges them (mgu-store deploy/unit/mgu-deploy.js someipProblems, which refuses the whole
+    app for one problem): an interface's members include those of the interface it "extends" (and its base, up to 20
+    deep), an interface whose base the unit lacks goes whole, a getter, notifier or setter counts only when it is set
+    (not null, 0 or empty), a member only when its entry is, and an interface the unit has no instance map for goes
+    whole even when the app asks for any instance."""
     path = catalog or UNIT_CATALOG
     if not os.path.isfile(path):
         return {}
@@ -443,10 +448,25 @@ def fit_to_unit(manifest, spec, catalog=None):
     proxies = manifest['proxies']
     missing = {}
 
-    def names(x):
+    def is_set(v):
+        """Set as the Store's JavaScript sees it: an empty map or list counts, null, false, 0 and '' do not."""
+        return isinstance(v, (dict, list)) or bool(v)
+
+    def table(x):
+        """A catalog member list as {name: entry} (the catalog keeps a map; a list of {name} is taken too)."""
         if isinstance(x, dict):
-            return set(x)
-        return {e.get('name') for e in (x or []) if isinstance(e, dict)}
+            return x
+        return {e.get('name'): e for e in (x or []) if isinstance(e, dict) and e.get('name')}
+
+    def members(unit, part, depth=0):
+        """An interface's members of one kind with those it inherits; LookupError(base) when a base is not on the unit."""
+        base_name = unit.get('extends')
+        base = have.get(base_name) if base_name and depth < 20 else None
+        if base_name and not isinstance(base, dict):
+            raise LookupError(base_name)
+        out = dict(members(base, part, depth + 1)) if base is not None else {}
+        out.update(table(unit.get(part)))
+        return out
 
     for iface in list(signals):
         entry = proxies.get(iface)
@@ -459,6 +479,17 @@ def fit_to_unit(manifest, spec, catalog=None):
                 missing[iface] = reason[iface]
             continue
         if not isinstance(entry, dict):
+            continue
+        try:
+            known_of = {part: {n for n, e in members(unit, part).items() if is_set(e)} for part in ('fields', 'methods', 'events')}
+            fields = members(unit, 'fields')
+        except LookupError as e:
+            del proxies[iface]
+            missing[iface + ': base interface ' + str(e.args[0])] = reason.get(iface) or 'these signals'
+            continue
+        if instance_ids is not None and not isinstance(instance_ids.get(iface), dict):
+            del proxies[iface]
+            missing[iface + ': instances'] = reason.get(iface) or 'these signals'
             continue
         gone = []
         # instances by name ('*' and the app's own '${userId}' are not looked up)
@@ -478,12 +509,11 @@ def fit_to_unit(manifest, spec, catalog=None):
         # a field's access: r needs its getter, s its notifier, w its setter
         attrs = entry.get('attributes')
         if isinstance(attrs, dict):
-            fields = unit.get('fields') if isinstance(unit.get('fields'), dict) else {}
             for n, mode in list(attrs.items()):
                 f = fields.get(n)
                 if not isinstance(f, dict) or not isinstance(mode, str):
                     continue
-                left = ''.join(c for c in mode if {'r': 'getter', 's': 'notifier', 'w': 'setter'}.get(c, '') in f or c not in 'rsw')
+                left = ''.join(c for c in mode if c not in 'rsw' or is_set(f.get({'r': 'getter', 's': 'notifier', 'w': 'setter'}[c])))
                 if left != mode:
                     gone.append('%s (%s)' % (n, ''.join(c for c in mode if c not in left)))
                     if left:
@@ -496,7 +526,7 @@ def fit_to_unit(manifest, spec, catalog=None):
             asked = entry.get(key)
             if not asked:
                 continue
-            known = names(unit.get(part))
+            known = known_of[part]
             lost = [n for n in asked if n not in known]
             if not lost:
                 continue
