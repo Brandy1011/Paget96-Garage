@@ -26,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
+const durable = require('./kit/durable');   // a save that survives a power cut (F402)
 const UI = require('./garage_ui');
 const Report = require('./garage_report');
 const M = require('./model');
@@ -41,6 +42,12 @@ const YTDLP = 'p96-ytdlp';     // yt-dlp, beside main.js once the package carrie
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
+        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
+        const warned = {};
+        const safe = (name, fn) => () => {
+            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
+            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
+        };
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
@@ -59,7 +66,7 @@ mgu.run({
         const usb = new M.UsbFiles(usbSaved), found = new YT.Found(), shelf = new M.Shelf(links, usb, found);
         let demo = null, dirty = false, usbDirty = false;
         function write(file, o) {
-            try { fs.writeFileSync(file + '.tmp', JSON.stringify(o)); fs.renameSync(file + '.tmp', file); } catch (e) { log.warn('save: ' + e); }
+            try { durable.writeWhole(file, JSON.stringify(o)); } catch (e) { log.warn('save: ' + e); }
         }
         function save() {
             if (dirty) { dirty = false; write(FILE, links.toJSON()); }
@@ -150,6 +157,10 @@ mgu.run({
                 if (pl.open({ id: l.id, url: r.url, live: r.live, dur: r.dur || l.dur }, from, now())) {
                     log.info('play: ' + l.kind + ' through yt-dlp' + (from ? ', from the place it stopped' : ''));
                 }
+            }).catch((e) => {
+                // an error never leaves "Finding the video..." on the screen (F249)
+                log.warn('play: ' + (e && e.message || e));
+                if (finding === ask) { ask.busy = false; ask.why = 'The video could not be found. Play tries again.'; }
             });
         }
 
@@ -165,18 +176,22 @@ mgu.run({
                 ys.busy = false; ys.searched = true;
                 if (r.ok) found.set(r.list); else { ys.why = r.why; found.set([]); }
                 ys.seq++;
+            }).catch((e) => {
+                // an error never leaves the search busy (F249)
+                log.warn('search: ' + (e && e.message || e));
+                if (ask === ys.seq) { ys.busy = false; ys.why = 'YouTube did not answer the search. Search again.'; ys.seq++; }
             });
         }
         const ytShown = () => (usingDemo() ? { ready: true, busy: false, why: null, query: YT.DEMO_WORDS, searched: true, list: shownLinks().found.list }
             : { ready: ytReady(), busy: ys.busy, why: ys.why, query: ys.query, searched: ys.searched, list: found.list });
         // the picture only while parked, the player's retries and the place it stopped: whether the screen shows or not
-        setInterval(() => {
+        setInterval(safe('player', () => {
             const t = now();
             pl.picture(park.state(t) === 'parked');
             pl.tick(t);
             if (pl.busy()) keep(false);
             if (pl.state === 'ended') { keep(true); pl.state = 'idle'; }
-        }, 250);
+        }), 250);
 
         /* ---------- the screen ---------- */
         const V = { page: 'main', tab: 0, filter: 'All', more: 0, sel: null, topic: 0, ask: null, typed: null };
@@ -264,12 +279,12 @@ mgu.run({
         if (ui.isVisible('MAIN')) shown = true;
 
         // the phone page runs only while Add a link is on the screen; when the car has no network, it looks again every 5 s
-        setInterval(() => {
+        setInterval(safe('phone', () => {
             const want = shown && !usingDemo() && V.page === 'main' && V.tab === 1;
             // leaving the page also clears a page closed by wrong codes: the next visit gets a new code
             if (!want) { if (phone.running() || phone.closed) phone.stop(); return; }
             if (!phone.running() && now() - phoneTry > 5000) { phoneTry = now(); phone.start(); }
-        }, 500);
+        }), 500);
 
         // a look at the USB stick at the start and every 10 s while My links or one of the stick's videos is on the screen;
         // which roots exist and what was found goes to the log when it changes, so one drive names where the car mounts it
@@ -284,10 +299,10 @@ mgu.run({
             }).catch((e) => log.warn('usb: ' + (e && e.message || e))).then(() => { usbBusy = false; });
         }
         lookAtUsb(now());
-        setInterval(() => {
+        setInterval(safe('usb', () => {
             const sel = V.page === 'video' && /^usb:/.test(String(V.sel));
             if (shown && ((V.page === 'main' && V.tab === 0) || sel)) lookAtUsb(now());
-        }, 1000);
+        }), 1000);
 
         const keys = Object.keys(P.DEFAULTS);
         const t0 = now();
