@@ -12,6 +12,8 @@ process.env.GARAGE_MENU = 'off';
  *     with the app installed is asked nothing but the charge, which its missing battery unit never answers)
  *   - a charge while parked is logged when the car drives off, with its power curve
  *   - the car locked and left: nothing is asked
+ *   - the head unit clock set back a year: the reads go on, and a battery health saved under a date to come is
+ *     asked again (F401)
  *   - every page draws, live and in demo
  *
  *   node tests/p96_electric.smoke.js       (about 15 s)
@@ -25,7 +27,15 @@ const RT = path.join(ROOT, 'kit', 'runtime');
 const { Recorder } = require(path.join(RT, 'record'));
 
 const realNow = Date.now.bind(Date), T0 = realNow();
-Date.now = () => T0 + (realNow() - T0) * 20;
+let clockBack = 0;            // the head unit's clock set back (ms)
+Date.now = () => T0 + (realNow() - T0) * 20 - clockBack;
+// the steady clock runs 20 times faster too, and is never set back
+const realHr = process.hrtime, H0 = realHr();
+process.hrtime = function (prev) {
+    const d = realHr(H0), ms = H0[0] * 1e3 + H0[1] / 1e6 + (d[0] * 1e3 + d[1] / 1e6) * 20 - (prev ? prev[0] * 1e3 + prev[1] / 1e6 : 0);
+    const sec = Math.floor(ms / 1000);
+    return [sec, Math.round((ms - sec * 1000) * 1e6)];
+};
 
 // in a folder of its own: an app looks for the others beside it, and the temp folder has thousands of entries
 const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'p96el-')), 'p96_electric');
@@ -41,6 +51,8 @@ fs.mkdirSync(path.join(dir, 'kit'));
 fs.readdirSync(RT).forEach((f) => { if (f !== 'mgu.js') fs.symlinkSync(path.join(RT, f), path.join(dir, 'kit', f)); });
 fs.writeFileSync(path.join(dir, 'kit', 'mgu.js'), 'module.exports = { run: (a) => { global.__p96app = a; } };');
 fs.mkdirSync(path.join(dir, 'data'));
+// a battery health saved under a date five years ahead (the clock was wrong then): it counts as old, so it is asked again
+fs.writeFileSync(path.join(dir, 'data', 'electric.json'), JSON.stringify({ v: 1, soh: 80, sohT: T0 + 5 * 365 * 86400000 }));
 
 /* ---------- the pretend car ---------- */
 const writes = [], sent = [], watchers = {}, tasu = [];
@@ -118,9 +130,16 @@ async function tap(key) {
     amps = 10.4;
     for (let i = 0; i < 40; i++) { car(0, 0); if (i % 4 === 0) soc += 2; await sleep(100); }
     for (let i = 0; i < 20; i++) { car(30, 0); await sleep(100); }
+    // the clock set back a year while driving: the charge is still asked (it froze until the clock caught up, F401)
+    clockBack = 365 * 86400000;
+    const asked = () => sent.filter((s) => /^07 22 DD BC/.test(s)).length, before = asked();
+    for (let i = 0; i < 20; i++) { car(30, 0); await sleep(100); }
+    assert.ok(asked() > before, 'the charge was not asked after the clock was set back');
+    clockBack = 0;
     process.emit('exit');
     data = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'electric.json'), 'utf8'));
     assert.strictEqual(data.facts.hybrid, true, 'not found as a hybrid');
+    assert.strictEqual(data.soh, 92, 'a health saved under a date to come was not asked again: ' + data.soh);
     const log = data.charges.log;
     assert.ok(log.length >= 1, 'no charge logged: ' + JSON.stringify(data.charges).slice(0, 300));
     assert.ok(log[log.length - 1].to - log[log.length - 1].from >= 3);

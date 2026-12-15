@@ -53,6 +53,8 @@ mgu.run({
         const sc = (k, raw) => { const c = SC[k]; if (!c || typeof raw !== 'number' || raw === c.invalid) return null; return raw * c.factor + (c.offset || 0); };
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
+        // the read pacing and the parked rule run on a steady clock: the head unit's own clock can be set back by years (F401)
+        const mono = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
         UI.T.source(() => val('timeZone'));
         const usingDemo = () => UI.demoOn(val('demo'));
 
@@ -67,7 +69,7 @@ mgu.run({
         let dirty = false, savedAt = 0;
         function save() {
             if (!dirty) return;
-            dirty = false; savedAt = now();
+            dirty = false; savedAt = mono();
             try {
                 fs.writeFileSync(FILE + '.tmp', JSON.stringify({ v: 1, facts: detect.facts, range: st.range, charges: st.charges, drives: st.drives, tank: st.tank, starts: st.starts,
                     soh: st.soh, sohT: st.sohT, sohHist: st.sohHist, cap: st.cap, pick: st.pick }));
@@ -117,7 +119,7 @@ mgu.run({
                     seg.km += live.speed * dt / 3600000;
                     if (live.speed > 3 && !engineOn) live.pace = live.pace === null ? live.speed : live.pace + (live.speed - live.pace) * (dt / 1000) / (dt / 1000 + 300);
                 }
-                if (live.speed > 3) live.lastMove = t;
+                if (live.speed > 3) live.lastMove = mono();
                 lastSpeedT = t;
                 drives.feed(t, { speed: live.speed, rpm: kind() === 'bev' ? null : live.rpm, kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null, bev: kind() === 'bev',
                     oil: live.oil, coolant: live.coolant12, fuelL: live.fuelL });
@@ -187,8 +189,8 @@ mgu.run({
 
         /* ---------- the screen state ---------- */
         const V = { page: 'main', tab: 0, topic: 0 };
-        let shown = false, lastUser = now();
-        const touch = () => { lastUser = now(); };
+        let shown = false, lastUser = mono();
+        const touch = () => { lastUser = mono(); };
         const tabName = () => { const t = P.tabsFor({ kind: kind(), settings: { readings: val('readings') } }); return t[Math.min(V.tab, t.length - 1)]; };
 
         /* ---------- reading the car ---------- */
@@ -196,7 +198,7 @@ mgu.run({
         const raws = {};
         const back = new M.Backoff();
         const due = {};
-        const every = (k, ms) => { const t = now(); if (due[k] && t - due[k] < ms) return false; due[k] = t; return true; };
+        const every = (k, ms) => { const t = mono(); if (due[k] && t - due[k] < ms) return false; due[k] = t; return true; };
         async function getLink() {
             if (link || linkFailed) return link;
             const l = new ReadOnlyDiag(ctx.signals, log);
@@ -221,7 +223,7 @@ mgu.run({
             for (let k = 0; k < list.length; k++) {
                 if (live.left) break;           // locked and left during a round: the rest of it is not asked
                 const i = (start + k) % list.length, c = list[i];
-                if (!back.due(name + i, now())) continue;
+                if (!back.due(name + i, mono())) continue;
                 const r = await ask(name, c), o = M.outcomeOf(r);
                 if (o !== 'none') outcome = outcome === 'value' ? outcome : o;
                 let v = null;
@@ -230,7 +232,7 @@ mgu.run({
                     else if (c.fields) v = M.decodeFields(r, c);
                     else { const x = M.decodeFields(r, { did: c.did, fields: { v: c } }); v = x ? x.v : null; }
                 }
-                back.note(name + i, v !== null, now());
+                back.note(name + i, v !== null, mono());
                 if (v !== null) { if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
                 if (shape === 'first' && o === 'value') return { value: null, outcome: o };
             }
@@ -254,11 +256,11 @@ mgu.run({
             if (charges.reading(soc, t, { moving: M.isNum(live.speed) && live.speed > 3, engine: engine, kwhPerPct: kppNow(), kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null,
                 battT: live.batt ? live.batt.avg : null })) dirty = true;
             live.soc = soc; live.socT = t; modes.charge(soc, t);
-            if (dirty && t - savedAt > 120000) save();
+            if (dirty && mono() - savedAt > 120000) save();
         }
         async function poll() {
             if (busy || usingDemo() || linkFailed) return;
-            const t = now(), allowed = M.readsAllowed({ left: live.left, now: t, lastMove: live.lastMove, lastUser: shown ? t : lastUser });
+            const m = mono(), allowed = M.readsAllowed({ left: live.left, now: m, lastMove: live.lastMove, lastUser: shown ? m : lastUser });
             if (!allowed) return;
             busy = true;
             try {
@@ -292,7 +294,8 @@ mgu.run({
                             const li = await read('limits', cfg.limits);
                             if (li.value && M.isNum(live.packV)) live.limits = { chargeKw: li.value.chargeA * live.packV / 1000, dischargeKw: li.value.dischargeA * live.packV / 1000 };
                         }
-                        if (kind() === 'phev' && now() - st.sohT > SOH_EVERY && every('soh', 3600000)) {
+                        // a health saved under a date still to come (the clock was wrong then, or is now) counts as old
+                        if (kind() === 'phev' && (st.sohT > now() || now() - st.sohT > SOH_EVERY) && every('soh', 3600000)) {
                             const r = await read('soh', cfg.soh);
                             if (M.isNum(r.value)) { st.soh = r.value; st.sohT = now(); st.sohHist = M.sohMonth(st.sohHist, now(), r.value, UI.T.carTime); dirty = true; }
                         }
@@ -357,7 +360,7 @@ mgu.run({
             v.modeBy = modes.did;
             const soh = M.sohOf(k, st.soh, live.usable, val('newKwhEv')), kpp = M.kwhPerPct(k, newKwh, soh, live.usable);
             const reserve = M.reserveOf(k, val('reserve'), val('evReserve'), st.starts);
-            const pace = live.lastMove && t - live.lastMove < 15 * 60000 ? live.pace : null;
+            const pace = live.lastMove && mono() - live.lastMove < 15 * 60000 ? live.pace : null;
             const est = M.hasHv(k) ? M.estimate(model, { kind: k, soc: live.soc, tC: live.outside, climate: v.climate, pace: pace, comfortKw: comfortNow(),
                 reserve: reserve, kwhPerPct: kpp, range20: val('range20'), usable: live.usable }) : null;
             const moving = M.isNum(live.speed) && live.speed > 3;
