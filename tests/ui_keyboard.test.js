@@ -37,16 +37,28 @@ function settled(draw) {
 }
 const boxes = (rec, re) => rec.targets.filter((q) => re.test(q.key)).map((q) => [q.key, Math.round(q.x), Math.round(q.y), Math.round(q.w), Math.round(q.h)]);
 
-test('the rows: digits, letters and a dash, the same as both apps', () => {
-    assert.deepStrictEqual(UI.KEYS, PK.KEYS);
-    assert.deepStrictEqual(UI.KEYS, LK.KEYS);
+/**
+ * How both apps typed before they took UI.keyPress (Standby parked.js and Lights looks.js press): a key adds its
+ * character while the text is shorter than max, space never comes first or twice, delete takes the last character.
+ */
+function typed(text, key, max) {
+    text = String(text || '');
+    if (key === 'delete') return text.slice(0, -1);
+    if (key === 'space') return text && text.slice(-1) !== ' ' && text.length < max ? text + ' ' : text;
+    return text.length < max ? text + String(key).slice(0, 1) : text;
+}
+
+test('the rows: digits, letters and a dash, as both apps had them', () => {
+    assert.deepStrictEqual(UI.KEYS, ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM-']);
     assert.strictEqual(UI.KEYS.join('').length, 37);
 });
 
-test('typing: the same text as Standby (100 characters) and Lights (16) for every key, at every length', () => {
+test('typing: the same text as Standby (100 characters) and Lights (16) typed, for every key, at every length', () => {
     const keys = UI.KEYS.join('').split('').concat(['space', 'delete']);
-    [[PK.press, PK.MAX], [LK.press, LK.NAME_MAX]].forEach((p) => {
-        const press = p[0], max = p[1];
+    assert.strictEqual(PK.MAX, 100);
+    assert.strictEqual(LK.NAME_MAX, 16);
+    [PK.MAX, LK.NAME_MAX].forEach((max) => {
+        const press = (s, k) => typed(s, k, max);
         const starts = ['', ' ', 'A', 'A ', 'AB', 'X'.repeat(max - 1), 'X'.repeat(max - 1) + ' ', 'X'.repeat(max), 'X'.repeat(max + 3)];
         starts.forEach((s) => keys.forEach((k) => assert.strictEqual(UI.keyPress(s, k, max), press(s, k), JSON.stringify([s, k, max]))));
         // a long run of keys, as a finger would press them
