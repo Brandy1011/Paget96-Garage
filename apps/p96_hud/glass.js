@@ -42,6 +42,9 @@ const AGAIN = [8000, 15000, 30000, 60000], BACK_MS = 1000, SETTLED_MS = 30000;
 const NOSLOT = /accepted,? not mapped|slot locked/i, NOSLOT_MS = 60000;
 // the cluster's display service (Dcsm2) gone (F381): it stays gone until the car sleeps, whatever is restarted
 const LOST = /display service gone|dcsm2? not available/i;
+// F409: cluster-render never says hello (head unit software from 2019 has vsomeip 2, the renderer needs 3 and stays idle):
+// said on the page once it has lasted SILENT_MS from the first try, so a slow start is not taken for it
+const SILENT_MS = 180000;
 
 /** The HUD's size in cluster-render's list of targets ("panel:1920x720 hud:480x240"), or the usual 800 x 480. */
 function sceneOf(targets) {
@@ -128,15 +131,17 @@ class Glass {
         this.ready = new Ready(); this.may = ''; this.now = 0; this.why = '';
         this.parkedAt = null; this.shownAt = null; this.backAt = null; this.tries = 0;
         this.dcsm = false; this.noSlotAt = null; this.noSlotSaid = false;
+        this.openAt = null; this.heard = false; this.silentSaid = false;
         this.cv = new Canvas(H.IW, H.IH); this.prev = new Canvas(H.IW, H.IH); this.whole = true;
     }
     _client() { return new ClusterRender('p96_hud'); }
     _connect() {
         if (this.cr) return;
         this.cr = this._client();
+        if (this.openAt === null) this.openAt = this.now;
         // the client makes its old layer again by itself at a reconnect: it is dropped for a new one of the HUD's size now,
         // else the last picture before a restart stays on the glass under the new one
-        this.cr.on('ready', () => { this.why = ''; this._drop(); this.ready.reset(this.now); this.scene = sceneOf(this.cr.targets); this.log.info('hud: connected to cluster-render (' + this.cr.targets + ')'); });
+        this.cr.on('ready', () => { this.heard = true; this.why = ''; this._drop(); this.ready.reset(this.now); this.scene = sceneOf(this.cr.targets); this.log.info('hud: connected to cluster-render (' + this.cr.targets + ')'); });
         this.cr.on('disconnected', () => { this.log.warn('hud: cluster-render went away, reconnecting'); });
         this.cr.on('target', (name, state, holder, reason) => {
             if (name !== 'hud') return;
@@ -196,12 +201,15 @@ class Glass {
             this.cr.set(this.layer, { visible: false });
         }
     }
-    close() { this._drop(); if (this.cr) { this.cr.removeAllListeners(); this.cr.close(); this.cr = null; } this.state = 'off'; this.may = ''; this.why = ''; this.dcsm = false; this.noSlotAt = null; this.noSlotSaid = false; }
+    close() { this._drop(); if (this.cr) { this.cr.removeAllListeners(); this.cr.close(); this.cr = null; } this.state = 'off'; this.may = ''; this.why = ''; this.dcsm = false; this.noSlotAt = null; this.noSlotSaid = false; this.openAt = null; this.heard = false; this.silentSaid = false; }
+    /** Whether cluster-render has never said hello in SILENT_MS since the first try (F409). */
+    silent() { return !this.heard && this.openAt !== null && this.now - this.openAt >= SILENT_MS; }
     /** Whether the target has said it has no HUD place for apps for NOSLOT_MS. */
     noSlot() { return this.noSlotAt !== null && this.now - this.noSlotAt >= NOSLOT_MS; }
     /** What the page says: the renderer's word for the HUD, or why nothing is put there ('refused: <its reason>', 'dcsm':
-     * the cluster's display service is gone, 'noslot': this cluster gives apps no HUD place). */
-    says() { return this.may === 'wait' || this.may === 'blocked' ? this.may : this.why ? 'refused: ' + this.why : this.dcsm ? 'dcsm' : this.noSlot() ? 'noslot' : this.state; }
+     * the cluster's display service is gone, 'noslot': this cluster gives apps no HUD place,
+     * 'silent': cluster-render never answered, F409). */
+    says() { return this.may === 'wait' || this.may === 'blocked' ? this.may : this.why ? 'refused: ' + this.why : this.dcsm ? 'dcsm' : this.noSlot() ? 'noslot' : this.silent() ? 'silent' : this.state; }
 
     /** Each frame: mode, where it sits, and the frame f to draw (hud-draw.js). Sends only what changed, at most FPS.
      * now: only for the tests, else the clock that is never set. */
@@ -215,6 +223,7 @@ class Glass {
         const r = rectOf(place, this.scene), rk = r.x + ',' + r.y + ',' + r.w + ',' + r.h;
         if (mode !== this.mode || (this.rect && this.rect !== rk && mode === 'test')) this._drop();
         this.mode = mode;
+        if (!this.silentSaid && this.silent()) { this.silentSaid = true; this.log.warn('hud: cluster-render has not answered for ' + SILENT_MS / 1000 + ' s (installed? head unit software too old for it?)'); }
         if (!this.cr || !this.cr.ready) { this.may = ''; return; }
         if (!this.noSlotSaid && this.noSlot()) { this.noSlotSaid = true; this.log.warn('hud: no HUD place for apps on this cluster: ' + this.state + ' for ' + NOSLOT_MS / 1000 + ' s'); }
         if (this.ready.due(now)) this.cr.status();

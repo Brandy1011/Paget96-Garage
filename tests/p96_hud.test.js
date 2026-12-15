@@ -197,6 +197,24 @@ console.log('ok   p96_hud glass');
     const v = String(app.requires['cluster-render'] || '0').split('.').map(Number);
     assert.ok(v[0] > 0 || v[1] > 8 || (v[1] === 8 && v[2] >= 18), 'cluster-render 0.8.18 or newer required');
     console.log('ok   p96_hud says when the cluster gives no HUD place or its display service is gone (F369, F381)');
+    // F409: a renderer that never says hello is said after three minutes, logged once; a hello ends it
+    const w2 = [], g2 = new G.Glass({ info() {}, warn(m) { w2.push(m); } }), cr2 = new EventEmitter();
+    Object.assign(cr2, { ready: false, targets: 'hud:480x240', connect() {}, close() {}, set() {}, status() {}, pixels: () => true, image: () => 1, drop() {} });
+    g2._client = () => { cr2.ready = false; return cr2; };
+    g2.show('on', {}, f, 1000);
+    g2.show('on', {}, f, 120000);
+    assert.strictEqual(g2.says(), 'off', 'two minutes: not yet');
+    g2.show('on', {}, f, 182000);
+    g2.show('on', {}, f, 190000);
+    assert.strictEqual(g2.says(), 'silent', 'three minutes without a hello: said');
+    assert.strictEqual(w2.filter((m) => /has not answered/.test(m)).length, 1, 'logged once');
+    assert.ok(/too old/.test(P.glassLine('silent', { hudOn: 'on' })[0]), 'the page names old car software');
+    cr2.ready = true; cr2.emit('ready');
+    assert.strictEqual(g2.says(), 'off', 'a hello: no longer said');
+    g2.show('off');
+    g2.show('on', {}, f, 400000);
+    assert.strictEqual(g2.says(), 'off', 'off and on again: a new wait');
+    console.log('ok   p96_hud says when cluster-render never answers (F409)');
 }
 // F194: cluster-render holds the app off until the next ignition ({"ev":"quarantine"} in place of the hello): the client
 // sends nothing but a hello, the page says why, a hello clears it
