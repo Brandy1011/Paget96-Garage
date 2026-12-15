@@ -69,8 +69,8 @@ mgu.run({
 
         /* ---------- saved: what this car reports, today's drives ---------- */
         const FILE = path.join(ctx.dataDir, 'standby.json');
-        let saved = {};
-        try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) { /* first start */ }
+        let saved = {}, written = null;   // written: the text last in the file, so the same text is never written again
+        try { written = fs.readFileSync(FILE, 'utf8'); saved = JSON.parse(written) || {}; } catch (e) { /* first start */ }
         const seen = new M.Seen(saved.seen);
         const drives = new M.Drives(saved.drives);
         // the parking note (parked.js): kept here only, never written to the log
@@ -94,7 +94,9 @@ mgu.run({
             saveBook();
             if (!dirty && !seen.dirty && !parked.dirty) return;
             dirty = false; seen.dirty = false; parked.dirty = false;
-            try { fs.writeFileSync(FILE + '.tmp', JSON.stringify({ seen: seen.list(), drives: drives.toJSON(), parked: parked.toJSON() })); fs.renameSync(FILE + '.tmp', FILE); }
+            const text = JSON.stringify({ seen: seen.list(), drives: drives.toJSON(), parked: parked.toJSON() });
+            if (text === written) return;   // nothing changed since the last write: spare the head unit's storage
+            try { fs.writeFileSync(FILE + '.tmp', text); fs.renameSync(FILE + '.tmp', FILE); written = text; }
             catch (e) { log.warn('save: ' + e); }
         }
 

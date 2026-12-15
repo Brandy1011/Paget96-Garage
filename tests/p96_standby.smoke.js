@@ -121,6 +121,12 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     for (let i = 0; i < 20; i++) { car(90, 2000); await sleep(100); }
     process.emit('exit');
     assert.strictEqual(read('trips.json').list.length, 2, 'Trip book off: nothing written');
+    assert.ok(read('standby.json'), 'a new drive: standby.json written');
+    // F405: a save with nothing changed writes nothing (the file taken away stays away)
+    const SB = path.join(dir, 'data', 'standby.json');
+    fs.unlinkSync(SB);
+    process.emit('exit');
+    assert.ok(!fs.existsSync(SB), 'nothing changed: standby.json not written again');
     settings.set('demo', 'on'); assert.ok(await frame());
     console.log('ok   smoke: Standby ran, 2 trips in the book');
     process.exit(0);
