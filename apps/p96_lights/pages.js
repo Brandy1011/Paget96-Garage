@@ -434,36 +434,11 @@ function pageLooks(cv, v, x, w, act) {
     UI.button(cv, x + w - 20 - dw, by, 'Delete', act.looksDelete, { key: 'llooksdel', disabled: !filled });
 }
 
-/** One key of the name keyboard: a control face with its word, drawn once into a layer (as lib/ui.js dialogButton). */
-function nameKey(c, x, y, w, h, word, size, col) {
-    c.blit(UI.layer('lkkey|' + word + '|' + w + '|' + h + '|' + size + '|' + col + '|' + C.text, w, h, (k) => {
-        ctlFace(k, 0, 0, w, h, 'ctl');
-        k.text(word, w / 2, h / 2 + Math.round(size * 0.36), size, col, { font: 'label', align: 'center', literal: true });
-    }, c.textScale), x, y);
-}
-/** The dialog to name a look: the field with its count, the keys, Cancel and Save. e = { text }. */
+/** The dialog to name a look: the shared keyboard (lib/ui.js keyboard), Cancel and Save. e = { text }. */
 function nameDialog(e, act) {
     return {
         label: 'Name of the look', title: '', w: 940, h: 440,
-        body: (c, x, y, w) => {
-            const fy = y - 30, o = { font: 'label', literal: true };
-            ctlFace(c, x, fy, w, 52, 'field');
-            const tw = c.textWidth(e.text, 24, o);
-            if (e.text) c.text(e.text, x + 18, fy + 35, 24, C.text, o);
-            else c.text('Night drive, Track, Calm ...', x + 22, fy + 34, 20, C.dim, o);
-            c.fillRect(x + (e.text ? 20 + tw : 18), fy + 12, 2, 28, C.accent);
-            c.text(e.text.length + ' / ' + LK.NAME_MAX, x + w - 16, fy + 33, 16, C.dim, { font: 'label', align: 'right', literal: true });
-            const kw = Math.floor((w - 9 * 6) / 10), kh = 44, key = (kx, ky, kwid, word, k, size, col) => {
-                nameKey(c, kx, ky, kwid, kh, word, size, col);
-                if (c.target && act.looksKey) c.target(kx, ky, kwid, kh, () => act.looksKey(k), 'lkkey|' + k, 8);
-            };
-            LK.KEYS.forEach((row, r) => {
-                const ky = fy + 66 + r * (kh + 6), rx = x + (w - (row.length * (kw + 6) - 6)) / 2, last = r === LK.KEYS.length - 1;
-                if (last) key(x, ky, rx - x - 12, 'space', 'space', 18, C.soft);
-                row.split('').forEach((ch, k) => key(rx + k * (kw + 6), ky, kw, ch, ch, 20, C.text));
-                if (last) { const dx = rx + row.length * (kw + 6) + 6; key(dx, ky, x + w - dx, 'delete', 'delete', 18, C.soft); }
-            });
-        },
+        body: UI.keyboard({ text: e.text, max: LK.NAME_MAX, hint: 'Night drive, Track, Calm ...', id: 'lkkey', onKey: act.looksKey }),
         buttons: [{ label: 'Cancel', run: act.looksNameCancel }, { label: 'Save', kind: 'primary', run: act.looksNameSave }],
     };
 }

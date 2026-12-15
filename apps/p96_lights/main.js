@@ -586,7 +586,7 @@ mgu.run({
                 V.looksNote = was ? 'Saved over ' + was.name : 'Saved as ' + lk.name;
             },
             looksRename: () => { const lk = V.looks[V.looksSel]; if (lk) V.looksName = { text: lk.name }; },
-            looksKey: (k) => { if (V.looksName) V.looksName = { text: LK.press(V.looksName.text, k) }; },
+            looksKey: (k) => { if (V.looksName) V.looksName = { text: UI.keyPress(V.looksName.text, k, LK.NAME_MAX) }; },
             looksNameSave: () => {
                 const lk = V.looks[V.looksSel], name = V.looksName ? LK.nameOf(V.looksName.text) : '';
                 if (lk && name) { lk.name = name; keepLooks(); }

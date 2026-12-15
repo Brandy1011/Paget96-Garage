@@ -250,47 +250,17 @@ function pageClock(cv, v, st) {
 }
 const PARK_BLUE = '#1f5fbf';     // the blue of a parking sign
 
-/* ---------- the parking note's keyboard ---------- */
+/* ---------- the parking note's dialog ---------- */
 
-/** One key: a control face with its word, drawn once into a layer as the dialog's buttons are (lib/ui.js dialogButton). */
-function noteKey(c, x, y, w, h, word, size, col) {
-    c.blit(UI.layer('sbkey|' + word + '|' + w + '|' + h + '|' + size + '|' + col + '|' + C.text, w, h, (k) => {
-        UI.ctlFace(k, 0, 0, w, h, 'ctl');
-        k.text(word, w / 2, h / 2 + Math.round(size * 0.36), size, col, { font: 'label', align: 'center', literal: true });
-    }, c.textScale), x, y);
-}
 /**
- * The dialog to write the note in: the field with its count, the keys (digits, letters, a dash, space, delete), and
+ * The dialog to write the note in: the shared keyboard (lib/ui.js keyboard: the field with its count, the keys) and
  * Remove the note, Cancel and Save. Every key is a touch target and a controller stop, in reading order.
  * e = { text } (st.noteEdit), act: noteKey(key), noteSave(), noteCancel(), noteRemove().
  */
 function noteDialog(e, act) {
     return {
         label: 'Parked here', title: '', w: 940, h: 440,
-        body: (c, x, y, w) => {
-            const fy = y - 30, lit2 = { font: 'label', literal: true };
-            UI.ctlFace(c, x, fy, w, 52, 'field');
-            // the whole note in the field, smaller as it grows (100 characters fit at 13)
-            let tsize = 24;
-            while (tsize > 13 && c.textWidth(e.text, tsize, lit2) > w - 130) tsize--;
-            const tw = c.textWidth(e.text, tsize, lit2);
-            if (e.text) c.text(e.text, x + 18, fy + 26 + Math.round(tsize * 0.38), tsize, C.text, lit2);
-            else c.text('The level, the spot, the street', x + 22, fy + 34, 20, C.dim, lit2);
-            c.fillRect(x + (e.text ? 20 + tw : 18), fy + 12, 2, 28, C.accent);
-            c.text(e.text.length + ' / ' + PK.MAX, x + w - 16, fy + 33, 16, C.dim, { font: 'label', align: 'right', literal: true });
-            const kw = Math.floor((w - 9 * 6) / 10), kh = 44, key = (kx, ky, kwid, word, k, size, col) => {
-                noteKey(c, kx, ky, kwid, kh, word, size, col);
-                if (c.target && act.noteKey) c.target(kx, ky, kwid, kh, () => act.noteKey(k), 'sbkey|' + k, 8);
-            };
-            PK.KEYS.forEach((row, r) => {
-                const ky = fy + 66 + r * (kh + 6), rx = x + (w - (row.length * (kw + 6) - 6)) / 2;
-                const last = r === PK.KEYS.length - 1;
-                // the last row: space on its left, delete on its right
-                if (last) key(x, ky, rx - x - 12, 'space', 'space', 18, C.soft);
-                row.split('').forEach((ch, k) => key(rx + k * (kw + 6), ky, kw, ch, ch, 20, C.text));
-                if (last) { const dx = rx + row.length * (kw + 6) + 6; key(dx, ky, x + w - dx, 'delete', 'delete', 18, C.soft); }
-            });
-        },
+        body: UI.keyboard({ text: e.text, max: PK.MAX, hint: 'The level, the spot, the street', id: 'sbkey', onKey: act.noteKey }),
         buttons: [{ label: 'Remove the note', kind: 'bad', run: act.noteRemove }, { label: 'Cancel', run: act.noteCancel }, { label: 'Save', kind: 'primary', run: act.noteSave }],
     };
 }

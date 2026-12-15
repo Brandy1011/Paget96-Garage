@@ -297,7 +297,7 @@ mgu.run({
             demoOff: () => { settings.set('demo', 'off', 'user'); touch(); },
             // the parking note's keyboard (pages.js noteDialog): the text lives in st.noteEdit until Save
             noteOpen: () => { const p = parkShown(); if (p) { st.noteEdit = { text: p.text }; touch(); } },
-            noteKey: (k) => { if (st.noteEdit) { st.noteEdit.text = PK.press(st.noteEdit.text, k); touch(); } },
+            noteKey: (k) => { if (st.noteEdit) { st.noteEdit.text = UI.keyPress(st.noteEdit.text, k, PK.MAX); touch(); } },
             noteSave: () => { if (st.noteEdit) { park().write(st.noteEdit.text); st.noteEdit = null; save(); touch(); } },
             noteCancel: () => { st.noteEdit = null; touch(); },
             noteRemove: () => { park().remove(); st.noteEdit = null; save(); touch(); },
