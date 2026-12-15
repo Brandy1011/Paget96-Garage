@@ -94,7 +94,7 @@ class RenderClient extends EventEmitter {
         this.placement = null;
         this.visible = false;
         this.inbuf = Buffer.alloc(0);
-        this.sent = { atlas: new Set(), ramp: new Set(), layer: new Set(), image: new Map() };
+        this.sent = { atlas: new Set(), ramp: new Map(), layer: new Set(), image: new Map() };
         this.stats = null;
         this.waiting = false;        // a frame was sent, no tick back yet
         this.retry = null;
@@ -357,14 +357,16 @@ class RenderClient extends EventEmitter {
         this.sent.atlas.add(id);
     }
     _ensureRamp(id) {
-        if (this.sent.ramp.has(id)) return;
+        // (a ramp id given to other colours since, record.js rampId: its version went up, sent again)
+        rec.rampTouch(id);
+        if (this.sent.ramp.get(id) === rec.rampVer[id]) return;
         const stops = rec.rampList[id];
         if (!stops) return;
         const u = new Uint32Array(2 + stops.length);
         u[0] = id; u[1] = stops.length;
         stops.forEach((c, i) => { u[2 + i] = rec.pack(c); });
         this._write(msg(M.RAMP, words(u)));
-        this.sent.ramp.add(id);
+        this.sent.ramp.set(id, rec.rampVer[id]);
     }
     _ensureRes(r) {
         if (r.atlases) r.atlases.forEach((id) => this._ensureAtlas(id));

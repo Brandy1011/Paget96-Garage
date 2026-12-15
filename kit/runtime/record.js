@@ -36,11 +36,41 @@ function unpack(v) { return [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 25
 
 /* ---------- registries shared by recorders and the transports ---------- */
 // colour ramps: stops array -> id
-const rampIds = new Map(), rampList = [];
+/*
+ * The renderer holds 64 ramps an app (renderer/src/gfx.c gfx_ramp) and frees them only with the app, and a colour that
+ * moves (Breathe, Fade, a pressed row) makes a new set of stops each step: after 64 the renderer refused the frames
+ * and the app was drawn the slow way, 2 fps (GitHub issue #5, 2026-12-13, Lights on iDrive 8: "ramp 313: an app has at
+ * most 64 ramps"). So the ids stay within RAMP_SLOTS: a new set of stops then takes the id of the one used longest ago,
+ * once that one has not been drawn for RAMP_IDLE_MS (RAMP_BUSY_MS when every one is newer) and no cached layer holds
+ * it. The id's version goes up; the renderer connection sends a ramp again when its version changed (renderd.js),
+ * and the renderer writes the new colours into the row that id has (gfx_ramp, an id it knows).
+ */
+const RAMP_SLOTS = 60, RAMP_IDLE_MS = 10000, RAMP_BUSY_MS = 1000;
+const rampIds = new Map(), rampList = [], rampKey = [], rampVer = [], rampSeen = [];
+let rampClock = Date.now;
+function rampTouch(id) { if (rampList[id]) rampSeen[id] = rampClock(); }
+function rampFree(now) {
+    const held = new Set();
+    layerById.forEach((L) => { if (L.ramps) L.ramps.forEach((id) => held.add(id)); });
+    let best = 0;
+    for (let id = 1; id < rampList.length; id++) {
+        if (held.has(id) || now - rampSeen[id] < RAMP_BUSY_MS) continue;
+        if (!best || rampSeen[id] < rampSeen[best]) best = id;
+    }
+    return best && (now - rampSeen[best] >= RAMP_IDLE_MS || rampList.length > RAMP_SLOTS) ? best : 0;
+}
 function rampId(stops) {
     const key = stops.join(',');
     let id = rampIds.get(key);
-    if (id === undefined) { id = rampList.length + 1; rampIds.set(key, id); rampList[id] = stops.map((s) => (typeof s === 'string' ? s : rgba(s))); }
+    const now = rampClock();
+    if (id === undefined) {
+        id = rampList.length <= RAMP_SLOTS ? 0 : rampFree(now);
+        if (id) rampIds.delete(rampKey[id]);
+        else id = Math.max(1, rampList.length);
+        rampIds.set(key, id); rampKey[id] = key; rampVer[id] = (rampVer[id] || 0) + 1;
+        rampList[id] = stops.map((s) => (typeof s === 'string' ? s : rgba(s)));
+    }
+    rampSeen[id] = now;
     return id;
 }
 // glyph atlases: font object (family+size) -> id
@@ -261,7 +291,7 @@ class Recorder {
     append(r) {
         const w = r.words();
         this._grow(w.length); this.u.set(w, this.n); this.n += w.length;
-        r.atlases.forEach((a) => this.atlases.add(a)); r.ramps.forEach((a) => this.ramps.add(a));
+        r.atlases.forEach((a) => this.atlases.add(a)); r.ramps.forEach((a) => { this.ramps.add(a); rampTouch(a); });
         if (r.images) r.images.forEach((id) => this.images.add(id));
         if (r.layersUsed) r.layersUsed.forEach((id) => (this.layersUsed || (this.layersUsed = new Set())).add(id));
         return this;
@@ -469,4 +499,4 @@ function play(words, real) {
     return real;
 }
 
-module.exports = { triangulate, stripTris, Recorder, OP, pack, unpack, rampId, rampList, atlasId, atlasList, atlasById, makeLayer, dropLayer, layerById, play, softLayer, setImage, imageChanged, imageById };
+module.exports = { triangulate, stripTris, Recorder, OP, pack, unpack, rampId, rampList, rampVer, rampTouch, RAMP_SLOTS, _rampClock: (f) => { rampClock = f || Date.now; }, atlasId, atlasList, atlasById, makeLayer, dropLayer, layerById, play, softLayer, setImage, imageChanged, imageById };
