@@ -276,13 +276,16 @@ function pageAmbient(cv, v, st, t, act) {
     if (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) bx += UI.button(cv, bx, T + UI.hh() - 90, 'Look again', act.lookAgain, { key: 'llook' }) + 12;
     // the colours go blind on this car: BMW colours (the car's own menu, a write the car answers for) one tap away
     if (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open))) UI.button(cv, bx, T + UI.hh() - 90, 'Try BMW colours', () => act.bmwOpen(true), { key: 'lbmwtry' });
-    stopAll(cv, v, L + lw - 20, T + UI.hh() - 74, act);
+    // Stop all on the row of Look again and Try BMW colours: under it the line below Open door red ran behind it
+    // (Denis's photos, iDrive 8, 2026-12-12)
+    stopAll(cv, v, L + lw - 20, T + UI.hh() - 90, act);
     // Open door red on this page too, not only in Settings (owner 2026-12-11: "zasto nemamo ovo u ambijentalnom delu"):
     // the same setting, the line on an open door blinks red until it shuts
     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
     // (on: ours; off: the car's own warning, the default. Greyed, no switch, on a car seen to warn by itself, 2026-12-15)
-    const dOn = ((st && st.settings && st.settings.doorRed) || 'car') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
+    // (with the buttons: above them with room, the switch touched Try BMW colours)
+    const dOn = ((st && st.settings && st.settings.doorRed) || 'car') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 82 : 0);
     const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
     cv.text('Open door red', L + 20, dy + 6, 16, v.doorNative ? C.dim : C.text, { font: 'bold', literal: true });
     if (v.doorNative) cv.text('The car\'s own', L + 20 + dw + 12, dy + 6, 14, C.dim, { literal: true });
@@ -307,8 +310,9 @@ function pageAmbient(cv, v, st, t, act) {
         if (cv.target) cv.target(cx0, cy0 - 6, ww, 42, () => act.region(r[0]), 'lreg|' + r[0], 15);
         cx0 += ww + 8;
     });
-    const gy = cy0 + 46;
-    if (!listed) cv.text('BMW\'s set of regions until the car lists its own', x + w - 20, gy + 4, 12, C.dim, { align: 'right', literal: true });
+    // (the line about BMW's set its own row: it ran over the colours on iDrive 8, 2026-12-12)
+    const gy = cy0 + 46 + (listed ? 0 : 18);
+    if (!listed) cv.text('BMW\'s set of regions until the car lists its own', x + w - 20, gy - 14, 12, C.dim, { align: 'right', literal: true });
     // the room down to Effect: the colours as round lenses in one row (as the car's own colour choice), or the palette
     // with Fade on the whole cabin two rows more (its colours and the speed): the colours above get smaller, with no names
     const fadeCs = s.kind === 'fade' && !s.own && reg === 'all' && Array.isArray(s.colours) && s.colours.length >= 2 ? s.colours : null;
