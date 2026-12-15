@@ -64,6 +64,56 @@ Sleep.FIELDS.forEach((field) => test('locked and left, told by ' + field + ': no
     s.say(field, 5);
     assert.ok(await ro.read(0x12, 0x62FD, 200), 'a unit not asked while parked is not taken for a silent one');
 }));
+test('the power mode: names, numbers, objects; 255 and unknown are none', () => {
+    const on = (v) => { const p = Sleep.powerOf(v); return p ? p.on : null; };
+    assert.deepStrictEqual([on('FULL_ON_USER_ON'), on(99), on('99'), on({ powerStateDetailed: 'SLEEP_MODE_ALL_OFF' }), on({ value: 7 }),
+        on('GOODBYE_SCREEN'), on(255), on('x'), on(null), on('toString'), on(3)], [true, true, true, false, false, true, null, null, null, null, null]);
+    assert.strictEqual(Sleep.powerOf(50).name, 'COMMUNICATION_MODE_USER_OFF');
+});
+test('F406: the head unit off holds after a minute, even when the car never says its state', () => {
+    let t = 0;
+    const lines = [], g = new Sleep.Guard({ info: (m) => lines.push(m), warn() {} }, () => t);
+    let woke = 0;
+    g.onWake(() => woke++);
+    g.feedPower('FULL_ON_USER_ON'); assert.strictEqual(g.held(), false);
+    g.feedPower('POWERDOWN_MODE_USER_OFF'); t = 59000; g.feedPower('SLEEP_MODE_ALL_OFF'); assert.strictEqual(g.held(), false, 'still in the grace');
+    t = 60000; assert.strictEqual(g.held(), true, 'off for a minute: held');
+    g.skip(); g.skip();
+    assert.deepStrictEqual(lines, ['the head unit is off (SLEEP_MODE_ALL_OFF): nothing is sent to the car'], 'said once, with the reason');
+    g.feedPower(255); assert.strictEqual(g.held(), true, '255 changes nothing');
+    g.feedPower('WELCOME_SCREEN'); assert.strictEqual(g.held(), false); assert.strictEqual(woke, 1);
+    assert.ok(/head unit is on again \(WELCOME_SCREEN\): 2 requests/.test(lines[1]), lines[1]);
+});
+test('F406: the head unit off does not hold while the car says its ignition is on', () => {
+    let t = 0;
+    const g = new Sleep.Guard(null, () => t);
+    let woke = 0;
+    g.onWake(() => woke++);
+    g.feed({ statusConditionVehicle: 'FAHREN' }); g.feedPower(0); t = 1e6;
+    assert.strictEqual(g.held(), false, 'driving');
+    g.feed({ statusConditionVehicle: 5 }); assert.strictEqual(g.held(), true, 'ignition off, head unit off');
+    g.feed({ statusConditionVehicle: 7 }); assert.strictEqual(g.held(), false, 'ignition on again'); assert.strictEqual(woke, 1);
+});
+test('F406: parked and left keeps holding when the head unit comes on, and the log names the parking', () => {
+    let t = 0;
+    const lines = [], g = new Sleep.Guard({ info: (m) => lines.push(m), warn() {} }, () => t);
+    g.feed({ statusConditionVehicle: 2 }); t = 60000; g.skip();
+    assert.deepStrictEqual(lines, ['the car is parked and left: nothing is sent to it']);
+    g.feedPower('FULL_ON_USER_ON'); assert.strictEqual(g.held(), true);
+});
+test('F406: the app watches the power mode on instance Front, and a car that says off holds the links', async () => {
+    const s = pretend(), w = {};
+    s.watch = (iface, inst, h) => { w[iface] = { inst, h }; return Promise.resolve(); };
+    const d = new Diag(s, quiet);
+    await d.init(); d.quiet = true;
+    await new Promise((r) => setTimeout(r, 5));
+    assert.ok(w[Sleep.POWER_IFACE], 'watched'); assert.strictEqual(w[Sleep.POWER_IFACE].inst, 'Front');
+    w[Sleep.POWER_IFACE].h[Sleep.POWER_FIELD]({ powerStateDetailed: 'SHUTDOWN_MODE_USER_OFF' });
+    d.sleep.now = () => Date.now() + Sleep.GRACE_MS;
+    const n = s.calls;
+    assert.strictEqual(await d.physical(0x12, 0x22, [0x62, 0xFD], 200), null);
+    assert.strictEqual(s.calls, n);
+});
 test('a car that never says its state is asked as before', async () => {
     const s = pretend(), d = new Diag(s, quiet);
     await d.init();
