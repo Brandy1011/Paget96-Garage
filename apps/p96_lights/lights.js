@@ -200,6 +200,9 @@ class Lights extends EventEmitter {
             // "busy, ask again" (7F 22 21: a G21's body module while it drives the lights itself): asked again, a
             // little later each time, rather than taken as a no
             let pending = 0;
+            // nothing known yet (the first start): the colour of ours on every light of each bus at once (NAD 0) while
+            // the reads run, they take up to 15 s a bus (owner 2026-12-15); a scene that came on meanwhile before the next bus
+            if (!had.length) await this._early();
             const t0 = this.now();
             for (let tries = 0; ; tries++) {
                 reply = null;
@@ -446,6 +449,31 @@ class Lights extends EventEmitter {
     }
 
     stop() { this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+
+    /**
+     * Garage: with no light known yet (the first start, the reads under way), the colour of ours now on every light of
+     * each bus at once (NAD 0): given back first, as _primeBuses() does, then the colour, held HOLD_S. Once a scene;
+     * the lights found then get their own writes. Nothing while held or stopped, or with no scene.
+     */
+    async _early() {
+        const sc = this.scene;
+        if (!sc || this.lights.length || this._earlyFor === sc || this._stopped || this._holds.size) return;
+        this._earlyFor = sc;
+        const took = [];
+        for (let bus = 0; bus < BUSES.length; bus++) {
+            const v = this.at({ bus, nad: ALL, loc: 0, name: 'All lights, bus ' + (bus + 1), part: 'upper', x: 0.5, y: 0.35 + 0.3 * bus });
+            if (!v) continue;
+            let ok = false;
+            for (const f of [releaseFrame(bus, ALL), writeFrame(bus, ALL, v.rgb, v.bright, HOLD_S)]) {
+                let r = null;
+                try { r = await this.diag.physical(this.bdc, 0x2e, f, 1500, echo(0x2e, f), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { r = null; }
+                ok = !!(r && r[0] === 0x6e);
+                if (ok) { this.writes++; this._times.push(this.now()); }
+            }
+            if (ok) took.push(bus + 1);
+        }
+        this.log.info('lights: no lights known yet, the colour on all of them at once' + (took.length ? ' (bus ' + took.join(', ') + ')' : ': not taken'));
+    }
 
     /** Every bus of the lights known given back once (NAD 0, the car's own colour), ahead of the writes. */
     _primeBuses() {
