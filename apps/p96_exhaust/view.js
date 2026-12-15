@@ -138,9 +138,9 @@ function now(cv, S, V, A, t) {
     // the catalyst's own (OBD 01 3C, 3D: T33), the gas after it (the engine unit's model) and the particulate filter
     if (has(S, 'catT1') && v.catT1 != null) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Catalyst', value: U.temp(v.catT1), decimals: 0, unit: U.tempU,
         sub: has(S, 'catT2') && v.catT2 != null ? 'bank 2 ' + deg(v.catT2) : 'its own temperature', color: 'warm', info: info('catTemp') }));
-    if (has(S, 'egt')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Exhaust after cat', value: U.temp(v.egt), decimals: 0, unit: U.tempU, sub: 'gas, the engine unit\'s model',
+    if (has(S, 'egt')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'After cat', value: U.temp(v.egt), decimals: 0, unit: U.tempU, sub: 'gas, the engine unit\'s model',
         color: 'warm', history: temps(h.egt), minSpan: U.dtemp(20), seq: h.seq, every: 1000, info: info('egt') }));
-    if (has(S, 'pfTemp')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: fname() + ' temperature', value: U.temp(v.pfTemp), decimals: 0, unit: U.tempU,
+    if (has(S, 'pfTemp')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: fname() + ' temp', value: U.temp(v.pfTemp), decimals: 0, unit: U.tempU,
         sub: 'at the particulate filter', color: 'warm', info: info('pfTemp') }));
     if (has(S, 'load')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: fname() + ' load', value: v.load, decimals: 0, unit: '%',
         sub: (v.soot != null ? 'soot ' + v.soot.toFixed(1) + ' g' : '') + (has(S, 'ash') && v.ash != null ? ', ash ' + Math.round(v.ash) + ' g' : ''),
@@ -736,7 +736,8 @@ function better(cv, S, V, A, t) {
     const lw = UI.pw(960);
     UI.card(cv, X0, TOP, lw, UI.hh(), 'Better sound, no changes to the car', { info: info('tips') });
     tp.list.forEach((x, i) => {
-        const yy = TOP + 72 + i * 64, c = x.ok === true ? C.green : x.ok === false ? C.amber : C.dim;
+        // three tips at most: room for a text of two lines under each
+        const yy = TOP + 76 + i * 104, c = x.ok === true ? C.green : x.ok === false ? C.amber : C.dim;
         cv.circle(X0 + 32, yy, 13, c);
         cv.text(x.ok === true ? 'v' : x.ok === false ? '!' : '?', X0 + 32, yy + 6, 15, C.dark, { font: 'bold', align: 'center', literal: true });
         cv.text(x.title, X0 + 60, yy + 7, 21, C.text, { font: 'bold', literal: true });
