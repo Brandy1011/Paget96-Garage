@@ -114,7 +114,10 @@ const FULL_EMBED = { left: 104, top: 88 };
 const CCU_PRESS = { KEINE_BETAETIGUNG: 0, DREHGEBER_KURZ_GEDRUECKT: 1, DREHGEBER_LANG_GEDRUECKT: 2 };
 const CCU_TILT = { MITTELSTELLUNG: 0, NORD_KURZ_GEDRUECKT: 1, NORD_LANG_GEDRUECKT: 2, OST_KURZ_GEDRUECKT: 4, OST_LANG_GEDRUECKT: 5,
     SUED_KURZ_GEDRUECKT: 7, SUED_LANG_GEDRUECKT: 8, WEST_KURZ_GEDRUECKT: 10, WEST_LANG_GEDRUECKT: 11 };
-const CTL_RETRIES = 3, CTL_RETRY_MS = 30000;   // connecting again for the controller (_ctlRetry)
+// connecting again for the controller (_ctlRetry): at most CTL_RETRIES times, the first CTL_RETRY_MS after the last,
+// each wait twice the one before (30 s to 16 min: about half an hour in all, as long as another renderer was seen to
+// hold the controller after its restart, F373)
+const CTL_RETRIES = 7, CTL_RETRY_MS = 30000;
 
 // the HMI's page animation when a screen opens (the picture shows after it)
 // how long after showing (or connecting) the kit keeps sending frames that differ (_keep): the HMI may show the surface late
@@ -218,8 +221,8 @@ class Display {
         gpu.on('state', (st) => {
             if (this.gpu !== gpu) return;
             clearTimeout(this.frontTimer);
+            this._ctlRetry(gpu, st);
             if (st.front) {
-                this._ctlRetry(gpu);
                 this._frontCcuWanted();
                 this._reclaim();
                 if (this.blocked) { this.blocked = false; this.log.info('display: renderer has the app in front again'); this.lastWords = null; this._syncVisible(); this._grab(); this._hmiBar(); }
@@ -246,17 +249,24 @@ class Display {
     /**
      * In front without the controller: the renderer offers it only if no other renderer held it when this app
      * connected (the Store's open while this app restarts after its update: seen on the car, the controller then
-     * never reached the app). Connected again, at most CTL_RETRIES times, CTL_RETRY_MS apart, so it asks again;
-     * a head unit whose HMI has no controller gate stays without after those. Never on iDrive 8: the Store's
-     * renderer there has no controller to offer (the gate is iDrive 7's HMI only), so every connection would go
-     * again, the picture gone for a moment and every resource uploaded again each time.
+     * never reached the app). Connected again so it asks again, but only once the app is off the screen (the renderer's
+     * and the HMI's): a new
+     * connection in front takes the picture away for a moment (F407). At most CTL_RETRIES times, the waits
+     * doubling from CTL_RETRY_MS; a head unit whose HMI has no controller gate stays without after those. Never on
+     * iDrive 8: the Store's renderer there has no controller to offer (the gate is iDrive 7's HMI only), so every
+     * connection would go again and every resource be uploaded again each time.
      */
-    _ctlRetry(gpu) {
-        const now = Date.now();
-        if (geometryFor(gpu.screen) !== HMI7) return;
-        if (!gpu.native || !gpu.info || gpu.info.controller || !this.ownable() || (this.ctlTries || 0) >= CTL_RETRIES || now - (this.ctlTryT || 0) < CTL_RETRY_MS) return;
-        this.ctlTries = (this.ctlTries || 0) + 1; this.ctlTryT = now;
-        if (gpu.reconnect()) this.log.info('display: in front without the controller, connecting to the renderer again (' + this.ctlTries + '/' + CTL_RETRIES + ')');
+    _ctlRetry(gpu, st) {
+        if (geometryFor(gpu.screen) !== HMI7 || !gpu.native || !gpu.info) return;
+        if (gpu.info.controller) { this.ctlWanted = false; this.ctlTries = 0; return; }
+        if (st.front) {
+            if (this.ownable()) this.ctlWanted = true;
+            return;
+        }
+        const now = Date.now(), tries = this.ctlTries || 0;
+        if (!this.ctlWanted || st.onScreen || this._shown() || tries >= CTL_RETRIES || now - (this.ctlTryT || 0) < CTL_RETRY_MS * Math.pow(2, Math.max(0, tries - 1))) return;
+        this.ctlWanted = false; this.ctlTries = tries + 1; this.ctlTryT = now;
+        if (gpu.reconnect()) this.log.info('display: was in front without the controller, connecting to the renderer again while hidden (' + this.ctlTries + '/' + CTL_RETRIES + ')');
     }
 
     /**
