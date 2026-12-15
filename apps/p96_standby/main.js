@@ -65,6 +65,8 @@ mgu.run({
             return v !== undefined && v !== null ? v : P.DEFAULTS[k];
         };
         const now = () => Date.now();
+        // the read pacing runs on a steady clock: the head unit's own clock can be set back by years (F401)
+        const mono = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
         UI.T.source(() => val('timeZone'));   // times shown in the car's zone (Display card, Time zone)
 
         /* ---------- saved: what this car reports, today's drives ---------- */
@@ -210,8 +212,8 @@ mgu.run({
         let link = null, linkFailed = false, voltAt = 0, reading = false;
         const wantVolts = () => shown && st.page === 'main' && (st.tab === 0 || st.tab === 1) && !live.left && !usingDemo() && !linkFailed;
         async function readVolts() {
-            if (reading || !wantVolts() || now() - voltAt < VOLT_MS) return;
-            reading = true; voltAt = now();
+            if (reading || !wantVolts() || (voltAt && mono() - voltAt < VOLT_MS)) return;
+            reading = true; voltAt = mono();
             try {
                 if (!link) {
                     link = new ReadOnlyDiag(ctx.signals, log);
@@ -245,15 +247,16 @@ mgu.run({
                 parked.feed(t, drives.cur, live.cond);
                 if (parked.dirty) save();    // the card came or went: kept at once, the head unit may switch off soon
             }
-            if (t - histAt >= HIST_MS) {
-                histAt = t;
+            const m = mono();
+            if (!histAt || m - histAt >= HIST_MS) {
+                histAt = m;
                 const d = usingDemo() ? M.Demo.values(t, demoCar()) : live;
                 ['outside', 'volts'].forEach((k) => { hist[k].push(M.isNum(d[k]) ? d[k] : null); if (hist[k].length > HIST_N) hist[k].shift(); });
                 hist.seq++;
             }
             readVolts();
             // the Electric app's charge, range and charging (a plug-in hybrid or an electric car); never there on a petrol car
-            if (t - shareAt >= 10000) { shareAt = t; live.electric = E.electricShare(fs, t); if (live.electric) { seen.mark('electric'); lastCar = t; } }
+            if (!shareAt || m - shareAt >= 10000) { shareAt = m; live.electric = E.electricShare(fs, t); if (live.electric) { seen.mark('electric'); lastCar = t; } }
         }), 250);
         setInterval(safe('save', () => { if (drives.cur || drives.list.length) dirty = true; save(); }), 60000);
 
@@ -315,9 +318,9 @@ mgu.run({
             if (act !== 'toggle' && act !== 'on') return;
             if (usingDemo()) return;
             // right after a start the car may not have said yet whether it has the heating: wait for it a little
-            const t1 = now();
+            const t1 = mono();
             const go = () => {
-                if (!wheel.has()) { if (now() - t1 < 5000) setTimeout(go, 300); return; }
+                if (!wheel.has()) { if (mono() - t1 < 5000) setTimeout(go, 300); return; }
                 wheel.press(act).then((r) => { st.wheelMsg = { text: r.text, ok: r.ok, t: now() }; touch(); });
             };
             go();
@@ -336,6 +339,9 @@ mgu.run({
             const on = d || carPresent();
             st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.now = t;
             st.hasWheel = !d && wheel.has();
+            // the clock was set back (F401): the menu's delay and the wheel's message count from now, not for the hours it went back
+            if (lastTap > t) lastTap = t;
+            if (st.wheelMsg && st.wheelMsg.t > t) st.wheelMsg.t = t;
             if (st.wheelMsg && t - st.wheelMsg.t > 4500) st.wheelMsg = null;
             st.menuA = M.menuAlpha(lastTap, t, st.settings.menuDelay);
             st.nightP = UI.anim('sbnight', M.isNight(String(st.settings.night), d ? null : live.carNight, UI.T.carTime(t)) ? 1 : 0, 1500);

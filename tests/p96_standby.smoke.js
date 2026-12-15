@@ -127,6 +127,14 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     fs.unlinkSync(SB);
     process.emit('exit');
     assert.ok(!fs.existsSync(SB), 'nothing changed: standby.json not written again');
+    // F401: the head unit's clock is set back two hours just after a tap: the menu still hides after its 10 s, not two hours later
+    await tap('p96tab0');
+    const fast = Date.now;
+    Date.now = () => fast() - 7200000;
+    let cv = null;
+    for (let i = 0; i < 40; i++) { await sleep(50); cv = (await frame()) || cv; }
+    assert.ok(cv && cv.targets.some((q) => q.key === 'sbwake') && !cv.targets.some((q) => q.key === 'p96tab1'),
+        'clock set back: the menu hid (' + (cv ? cv.targets.map((q) => q.key).join(',') : 'no frame') + ')');
     settings.set('demo', 'on'); assert.ok(await frame());
     console.log('ok   smoke: Standby ran, 2 trips in the book');
     process.exit(0);
