@@ -2,7 +2,7 @@
   "id": "p96_electric",
   "title": "Electric",
   "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
-  "version": "0.1.113",
+  "version": "0.1.114",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGV1",
@@ -706,6 +706,95 @@
             "max": 1000
           }
         }
+      }
+    ],
+    "motorT": [
+      {
+        "ecu": 26,
+        "did": "DEA6",
+        "fields": {
+          "t1": {
+            "at": 0,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          },
+          "t2": {
+            "at": 2,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          }
+        },
+        "note": "the drive motor's two temperatures at the drive electronics (EME, 26 = 0x1A), raw x 39 / 2500 degC; from the OBDb capture of the 3 Series plug-in hybrid (CC BY-SA 4.0), not yet confirmed on a car; asked only while the Readings page is shown"
+      }
+    ],
+    "inverterT": [
+      {
+        "ecu": 26,
+        "did": "DE8C",
+        "fields": {
+          "u": {
+            "at": 0,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          },
+          "v": {
+            "at": 2,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          },
+          "w": {
+            "at": 4,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          },
+          "charger": {
+            "at": 22,
+            "bytes": 2,
+            "factor": 0.0156,
+            "signed": true,
+            "min": -40,
+            "max": 200
+          }
+        },
+        "note": "the inverter's phase temperatures and the charger board's at the drive electronics (EME), raw x 39 / 2500 degC; same source and the same caveat"
+      }
+    ],
+    "charger": [
+      {
+        "ecu": 21,
+        "did": "DE85",
+        "fields": {
+          "eff": {
+            "at": 1,
+            "bytes": 1,
+            "factor": 1,
+            "min": 50,
+            "max": 100
+          },
+          "kw": {
+            "at": 2,
+            "bytes": 2,
+            "factor": 0.001,
+            "min": 0,
+            "max": 25
+          }
+        },
+        "note": "the on-board charger (21 = 0x15): its DC efficiency (%) and the power it gives the battery (W, shown in kW); same source and the same caveat"
       }
     ],
     "b48": [
