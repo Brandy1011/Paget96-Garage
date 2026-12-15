@@ -342,6 +342,7 @@ test('pages: Settings and How to use draw', () => {
 
 /* ---------- the parking note (parked.js) ---------- */
 const PK = require(path.join(APP, 'parked'));
+const UI = require(path.join(__dirname, '..', 'lib', 'ui'));
 test('parking note: the card comes after a kept drive, with the ignition off or at the drive\'s end, and goes when the car moves', () => {
     const t0 = at(9, 0).getTime();
     // a roll in the car park: no card
@@ -383,14 +384,15 @@ test('parking note: the card comes after a kept drive, with the ignition off or 
 });
 test('parking note: the keyboard types, spaces once, deletes and stops at 100 characters; nothing odd is kept', () => {
     let t = '';
-    'L2'.split('').forEach((k) => { t = PK.press(t, k); });
-    t = PK.press(t, 'space'); t = PK.press(t, 'space');
-    t = PK.press(t, '4'); t = PK.press(t, '1');
+    const press = (s, k) => UI.keyPress(s, k, PK.MAX);
+    'L2'.split('').forEach((k) => { t = press(t, k); });
+    t = press(t, 'space'); t = press(t, 'space');
+    t = press(t, '4'); t = press(t, '1');
     assert.strictEqual(t, 'L2 41');
-    assert.strictEqual(PK.press(t, 'delete'), 'L2 4');
-    assert.strictEqual(PK.press('', 'space'), '');
+    assert.strictEqual(press(t, 'delete'), 'L2 4');
+    assert.strictEqual(press('', 'space'), '');
     let long = '';
-    for (let i = 0; i < 120; i++) long = PK.press(long, 'A');
+    for (let i = 0; i < 120; i++) long = press(long, 'A');
     assert.strictEqual(long.length, PK.MAX);
     assert.strictEqual(PK.clean('a\nb\u0007c'), 'a b c');
     assert.strictEqual(new PK.Parked({ start: 1, at: 2, km: 3, text: 'x'.repeat(300) }).shown().text.length, PK.MAX);

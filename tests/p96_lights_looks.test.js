@@ -13,6 +13,7 @@ const path = require('path');
 const APP = path.join(__dirname, '..', 'apps', 'p96_lights');
 const LK = require(path.join(APP, 'looks'));
 const P = require(path.join(APP, 'pages'));
+const UI = require(path.join(__dirname, '..', 'lib', 'ui'));
 const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
 
 const tests = [];
@@ -49,10 +50,11 @@ test('looks: the kept list reads back safe: 8 places, odd entries empty, values 
 });
 test('looks: the name keyboard types, spaces once, deletes and stops at 16', () => {
     let t = '';
-    ['N', 'I', 'G', 'H', 'T', 'space', 'space', '2'].forEach((k) => { t = LK.press(t, k); });
+    const press = (s, k) => UI.keyPress(s, k, LK.NAME_MAX);
+    ['N', 'I', 'G', 'H', 'T', 'space', 'space', '2'].forEach((k) => { t = press(t, k); });
     assert.strictEqual(t, 'NIGHT 2');
-    assert.strictEqual(LK.press(t, 'delete'), 'NIGHT ');
-    for (let i = 0; i < 30; i++) t = LK.press(t, 'A');
+    assert.strictEqual(press(t, 'delete'), 'NIGHT ');
+    for (let i = 0; i < 30; i++) t = press(t, 'A');
     assert.strictEqual(t.length, LK.NAME_MAX);
     assert.strictEqual(LK.nameOf('a\nb'), 'a b');
 });

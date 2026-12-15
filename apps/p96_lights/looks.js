@@ -8,7 +8,7 @@
  * hand: nothing new goes to the car.
  *
  *   clean(raw) -> [look | null x MAX]      of(name, scene, regions, modes) -> look      same(look, scene, regions, modes)
- *   colours(look) -> up to 4 rgb, the colours it shows      press(text, key) -> the name with one key pressed
+ *   colours(look) -> up to 4 rgb, the colours it shows
  * Node 8: no optional chaining, no object spread, no class fields.
  */
 const MAX = 8, NAME_MAX = 16;
@@ -91,13 +91,5 @@ function colours(look) {
     return out;
 }
 
-/* ---------- the keyboard for a look's name ---------- */
-const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM-'];
-function press(text, k) {
-    text = String(text || '');
-    if (k === 'delete') return text.slice(0, -1);
-    if (k === 'space') return text && text.slice(-1) !== ' ' && text.length < NAME_MAX ? text + ' ' : text;
-    return text.length < NAME_MAX ? text + String(k).slice(0, 1) : text;
-}
-
-module.exports = { MAX, NAME_MAX, FADE_MAX, KEYS, clean, of, same, colours, press, nameOf, fadeStart, fadeNext };
+// a look's name is typed on lib/ui.js keyboard (UI.keyboard, UI.keyPress with NAME_MAX)
+module.exports = { MAX, NAME_MAX, FADE_MAX, clean, of, same, colours, nameOf, fadeStart, fadeNext };

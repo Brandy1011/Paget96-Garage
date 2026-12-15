@@ -64,14 +64,5 @@ class Parked {
     toJSON() { return this.note; }
 }
 
-/* ---------- the keyboard's text: one key at a time ---------- */
-const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM-'];
-/** text with one key pressed: a character, 'space' or 'delete'. */
-function press(text, key) {
-    text = String(text || '');
-    if (key === 'delete') return text.slice(0, -1);
-    if (key === 'space') return text && text.slice(-1) !== ' ' && text.length < MAX ? text + ' ' : text;
-    return text.length < MAX ? text + String(key).slice(0, 1) : text;
-}
-
-module.exports = { Parked, press, clean, engineOff, KEYS, MAX, MIN_KM, STILL_MS };
+// the note is typed on lib/ui.js keyboard (UI.keyboard, UI.keyPress with MAX)
+module.exports = { Parked, clean, engineOff, MAX, MIN_KM, STILL_MS };
