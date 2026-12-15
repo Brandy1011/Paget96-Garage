@@ -42,7 +42,7 @@ Object.keys(RU).forEach((k) => {
     const places = (s) => (s.match(/\{\d\}/g) || []).sort().join();
     assert.strictEqual(places(v), places(k), 'places kept: ' + k);
     assert.strictEqual(v.split('\n').length, k.split('\n').length, 'line breaks kept: ' + k);
-    assert.ok(!/[–—]/.test(v), 'no long dash: ' + k);
+    assert.ok(!/[\u2013\u2014]/.test(v), 'no long dash: ' + k);
     for (const ch of v) {
         const cp = ch.codePointAt(0);
         if (cp === 10 || glyphs.has(cp)) continue;
