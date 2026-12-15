@@ -59,12 +59,37 @@ function rampFree(now) {
     }
     return best && (now - rampSeen[best] >= RAMP_IDLE_MS || rampList.length > RAMP_SLOTS) ? best : 0;
 }
+/*
+ * When every id is held by a cached layer or drawn in the last second, rampFree() finds none and the ids used to grow
+ * past 64 again: the renderer refused each new one (GitHub issues #8, #9, #10, 2026-12-15, Exhaust, Road Conditions and
+ * Standby on iDrive 8: "ramp 158: an app has at most 64 ramps", the gradients then missing). Cached layers are what
+ * held them: up to 120 (gauges.js), each with its own colours, and every new ambient colour makes new ones. So the
+ * layer caches say how to let one go (onRampPressure: drop the least recently used layer that holds a ramp, true if
+ * one went), and when none is left to drop the id drawn longest ago is taken anyway: a colour wrong for one frame
+ * is better than a gradient that never comes. The ids never pass RAMP_SLOTS.
+ */
+const rampPressure = [];
+function onRampPressure(fn) { if (typeof fn === 'function') rampPressure.push(fn); }
+function rampOldest() {
+    let best = 0;
+    for (let id = 1; id < rampList.length; id++) if (!best || rampSeen[id] < rampSeen[best]) best = id;
+    return best;
+}
+function rampSlot(now) {
+    if (rampList.length <= RAMP_SLOTS) return 0;
+    let id = rampFree(now);
+    for (let k = 0; !id && k < 400; k++) {
+        if (!rampPressure.some((fn) => { try { return fn() === true; } catch (e) { return false; } })) break;
+        id = rampFree(now);
+    }
+    return id || rampOldest();
+}
 function rampId(stops) {
     const key = stops.join(',');
     let id = rampIds.get(key);
     const now = rampClock();
     if (id === undefined) {
-        id = rampList.length <= RAMP_SLOTS ? 0 : rampFree(now);
+        id = rampSlot(now);
         if (id) rampIds.delete(rampKey[id]);
         else id = Math.max(1, rampList.length);
         rampIds.set(key, id); rampKey[id] = key; rampVer[id] = (rampVer[id] || 0) + 1;
@@ -499,4 +524,4 @@ function play(words, real) {
     return real;
 }
 
-module.exports = { triangulate, stripTris, Recorder, OP, pack, unpack, rampId, rampList, rampVer, rampTouch, RAMP_SLOTS, _rampClock: (f) => { rampClock = f || Date.now; }, atlasId, atlasList, atlasById, makeLayer, dropLayer, layerById, play, softLayer, setImage, imageChanged, imageById };
+module.exports = { triangulate, stripTris, Recorder, OP, pack, unpack, rampId, rampList, rampVer, rampTouch, onRampPressure, RAMP_SLOTS, _rampClock: (f) => { rampClock = f || Date.now; }, atlasId, atlasList, atlasById, makeLayer, dropLayer, layerById, play, softLayer, setImage, imageChanged, imageById };

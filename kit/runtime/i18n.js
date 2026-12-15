@@ -57,6 +57,9 @@ function template(key, value) {
     parts.forEach((p, i) => { if (i % 2) { order.push(+p); re += '(.+?)'; } else re += escape(p); });
     return { re: new RegExp(re + '$'), order: order, value: value, weight: key.replace(/\{\d\}/g, '').length };
 }
+// A template with little text of its own ("{0} to {1}", "of {0}") takes values, not sentences: matched against an
+// untranslated sentence it turned "add the photos to the issue" into Russian around English (issue #3, 2026-12-15).
+const fits = (tp, m) => tp.weight >= 8 || m.slice(1).every((v) => (v.match(/ /g) || []).length < 4);
 /** The lookups built from dict: one pass per language, not per text. */
 function index() {
     templates = Object.keys(dict).filter((k) => /\{\d\}/.test(k)).map((k) => template(k, dict[k])).sort((a, b) => b.weight - a.weight);
@@ -134,7 +137,7 @@ function t(value) {
         out = s.slice(0, s.indexOf(key)) + caseLike(key, folded[key.toLowerCase()]) + s.slice(s.indexOf(key) + key.length);
     } else if (whole && Object.prototype.hasOwnProperty.call(spaced, key.replace(/\s+/g, ' '))) {
         out = s.slice(0, s.indexOf(key)) + spaced[key.replace(/\s+/g, ' ')] + s.slice(s.indexOf(key) + key.length);
-    } else if (templates.some((tp) => { const m = tp.re.exec(key); if (!m) return false; out = s.slice(0, s.indexOf(key)) + tp.value.replace(/\{(\d)\}/g, (_, n) => { const v = m[tp.order.indexOf(+n) + 1]; return v == null ? '' : part(v); }) + s.slice(s.indexOf(key) + key.length); return true; })) {
+    } else if (templates.some((tp) => { const m = tp.re.exec(key); if (!m || !fits(tp, m)) return false; out = s.slice(0, s.indexOf(key)) + tp.value.replace(/\{(\d)\}/g, (_, n) => { const v = m[tp.order.indexOf(+n) + 1]; return v == null ? '' : part(v); }) + s.slice(s.indexOf(key) + key.length); return true; })) {
         // a sentence with values, turned by its template
     } else {
         // Short words need context: "min 70" is a minimum, "12 min" is minutes.

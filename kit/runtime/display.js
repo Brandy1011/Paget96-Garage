@@ -1028,12 +1028,22 @@ class Display {
         const sb = this.focusKey === 'scroll' && !this.sheet && this.pageScroll;
         if (sb === true) c.strokeRoundRect(hx + 6, FULL.headH + 6, W - hx - 12, H - this.barH() - FULL.headH - 12, 14, 3, G.withAlpha(t.sel || t.accent, 0.8));
         else if (sb && sb.bar) c.roundRect((sb.bar.x - 2) * k + pl.ox, sb.bar.y * k + pl.oy, (sb.bar.w + 4) * k, sb.bar.h * k, (sb.bar.w / 2 + 2) * k, t.sel || t.accent);
-        // the controller's mark: a white ring in a halo of the theme's colour (clear on a filled button too), the button lifted a little
+        // the controller's mark, as the car's own OS X lists and tiles show it (owner photo 2026-12-15, Health's menu: the
+        // white ring in a halo "nije uopste kako treba da bude"): a row (a menu entry, a list line) gets a soft light of
+        // the theme's colour strongest at its left, fading out to the right, with a short bright line at its left edge;
+        // a button or a tile gets a thin line of that colour round it with a faint light outside. No white ring, no fill
+        // over the words. The light is one ramp of fixed colours (no new ramp a frame, record.js rampSlot).
         if (pt) {
             const S = t.sel || t.accent, fx = pt.x * k + pl.ox, fy = pt.y * k + pl.oy, fw = pt.w * k, fh = pt.h * k, fr = (pt.r != null ? pt.r : pt.h / 2) * k;
-            c.roundRect(fx, fy, fw, fh, fr, G.withAlpha('#ffffff', 0.08));
-            c.strokeRoundRect(fx - 8, fy - 8, fw + 16, fh + 16, fr + 8, 6, G.withAlpha(S, 0.55));
-            c.strokeRoundRect(fx - 4, fy - 4, fw + 8, fh + 8, fr + 4, 2.5, '#ffffff');
+            if (pt.w >= 2.5 * pt.h && pt.h <= 90) {
+                const rr = Math.min(10 * k, fh / 2), lh = Math.round(fh * 0.6);
+                c.rampRect(fx, fy, fw, fh, rr, [G.withAlpha(S, 0.34), G.withAlpha(S, 0.16), G.withAlpha(S, 0.04), G.withAlpha(S, 0)]);
+                c.roundRect(fx + 3 * k, fy + (fh - lh) / 2 - 2 * k, 7 * k, lh + 4 * k, 3 * k, G.withAlpha(S, 0.22));
+                c.roundRect(fx + 4 * k, fy + (fh - lh) / 2, 3 * k, lh, 1.5 * k, G.mix(S, '#ffffff', 0.35));
+            } else {
+                c.strokeRoundRect(fx - 4 * k, fy - 4 * k, fw + 8 * k, fh + 8 * k, fr + 4 * k, 5 * k, G.withAlpha(S, 0.2));
+                c.strokeRoundRect(fx - 1.5 * k, fy - 1.5 * k, fw + 3 * k, fh + 3 * k, fr + 1.5 * k, 2 * k, S);
+            }
         }
         // the strip's bottom edge continues under the see-through part
         c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);

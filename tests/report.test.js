@@ -129,14 +129,16 @@ test('the link: GitHub new issue with title and body, decoded back exactly, vers
     assert.ok(b.url.indexOf('https://github.com/Paget96/Paget96-Garage/issues/new?') === 0);
     const d = decode(b.url);
     assert.strictEqual(d.title, 'Report from Health ' + spec('p96_health').version);
-    assert.strictEqual(d.body, b.lines.join('\n'));
+    assert.strictEqual(d.template, 'report.yml');
+    assert.strictEqual(d.report, b.lines.join('\n'));
     assert.ok(b.qr.version <= R.MAX_VERSION, 'version ' + b.qr.version);
     assert.ok(Buffer.byteLength(b.url) <= QR.capacity(b.qr.version, b.ecl));
 });
 
 test('a long log is shortened to fit, the facts never, and the body says so', () => {
     let big = '';
-    for (let i = 0; i < 6; i++) big += line('12:0' + i, 'ERROR', 'a long error message number ' + i + ' with words that take room in the link');
+    const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'];
+    for (let i = 0; i < 6; i++) big += line('12:0' + i, 'ERROR', 'a long error message ' + words[i] + ' with words that take room in the link');
     const f = facts({ logText: big, get: (k) => ({ fps: 30, units: 'imperial', demo: 'on' })[k] });
     [false, true].forEach((vin) => {
         const b = R.build(f, { vin: vin });
@@ -336,7 +338,7 @@ test('the app\'s own report (I46): its lines in the same issue, cleaned, cut fro
     assert.strictEqual(f.details.length, 5);
     assert.ok(f.details.every((x) => x.indexOf(VIN) < 0));
     const b = R.build(f, {});
-    const body = decode(b.url).body;
+    const body = decode(b.url).report;
     assert.ok(/Health report( \(\d+ lines left out to fit\))?:\n  Health 82 of 100/.test(body));
     assert.ok(body.indexOf('2A82 VANOS intake') > 0 && body.indexOf('App: ') < body.indexOf('Health report'));
     assert.ok(R.bodyLines(facts(), {}).every((x) => !/report:/.test(x)));
@@ -347,13 +349,37 @@ test('the app\'s own report (I46): its lines in the same issue, cleaned, cut fro
     assert.ok(Buffer.byteLength(c.url, 'utf8') <= QR.capacity(R.MAX_VERSION, c.ecl));
     assert.strictEqual(c.logN, 0);
     assert.ok(c.detailN > 0 && c.detailN < 14 && c.trimmed);
-    const gb = decode(c.url).body;
+    const gb = decode(c.url).report;
     assert.ok(/lines left out to fit/.test(gb) && /Engine: petrol/.test(gb) && /P0100/.test(gb));
 });
 
 test('Node 8: no optional chaining, nullish coalescing or object spread in lib/report.js', () => {
     const src = fs.readFileSync(path.join(ROOT, 'lib', 'report.js'), 'utf8').replace(/\/\/.*$/gm, '');
     assert.ok(!/\?\.[a-zA-Z_(]/.test(src) && !/\?\?/.test(src) && !/\{\s*\.\.\./.test(src));
+});
+
+test('more to go on (owner 2026-12-15): repeats grouped and counted, perf and each unit\'s answers in the body, all of it in the QR log', () => {
+    let lg = '';
+    for (let i = 0; i < 41; i++) lg += line('17:' + (10 + (i % 40)), 'ERROR', 'fault memory of 0x' + (40 + i % 3) + ': 7F 19 31 request out of range');
+    lg += line('17:59', 'WARN', 'tyre pressure: no value for RL');
+    const s = R.logSummary(lg, 6);
+    assert.strictEqual(s.groups.length, 2);
+    assert.strictEqual(s.groups[0].n, 41);
+    assert.ok(/^41x 17:\d\d ERROR fault memory of 0x4\d: 7F 19 31 request out of range$/.test(R.groupLine(s.groups[0])), R.groupLine(s.groups[0]));
+    const b = R.bodyLines(facts({ logText: lg, perf: '12 min, fps 40 to 55 (avg 50), loop late up to 120 ms', reads: '12 30 ok 2 silent avg 40 max 380 ms (F1A0)' }), {});
+    assert.ok(b.indexOf('Perf: 12 min, fps 40 to 55 (avg 50), loop late up to 120 ms') > 0);
+    assert.ok(b.some((x) => /^Reads: 12 30 ok 2 silent/.test(x)));
+    assert.ok(b.some((x) => /^Log: 41 errors, 1 warning of 2 kinds$/.test(x)), b.join('\n'));
+    // a Reader's answers, by unit, the worst first
+    const Reads = require(path.join(ROOT, 'lib', 'reads'));
+    const rd = Object.create(Reads.Reader.prototype); rd.timing = {};
+    rd._time(0x12, [0xF1A0], 380, null); rd._time(0x12, [0x4000], 40, [0x62, 0x40, 0x00, 1]); rd._time(0x40, [0x1000], 20, [0x7F, 0x22, 0x31]);
+    Reads.Reader.all.push(rd);
+    const r = R.readsLine(false);
+    assert.ok(/^12 1 ok 1 silent avg 210 max 380 ms \(F1A0\); 40 0 ok 1 refused avg 20 max 20 ms/.test(r), r);
+    R.watch(null);
+    const d = R.diagText(lg);
+    assert.ok(/^== diagnostics/.test(d) && /\nperf \d+ min/.test(d) && /\nreads 12 /.test(d) && /\nkind 41x /.test(d), d);
 });
 
 (async function () {

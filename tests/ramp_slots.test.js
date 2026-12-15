@@ -43,4 +43,18 @@ for (let i = 0; i < 70; i++) { now += 2000; rec.rampId([[1, 2, i, 255], [3, 4, i
 assert.notDeepStrictEqual(rec.rampList[a], ['#010101', '#020202'], 'the id unused longest went to other colours');
 c._ensureRamp(a);
 assert.strictEqual(sent.length, 2, 'sent again with its new colours');
+
+// every id held by a cached layer and each new colour a new layer (the gauges' cache, 120 layers, ambient colours
+// changing): the ids still stay within RAMP_SLOTS (issues #8, #9, #10, 2026-12-15: "ramp 158: an app has at most 64")
+const G = require('../kit/runtime/gauges');
+const dropped = [];
+G.onLayerDrop((id) => dropped.push(id));
+let top = 0;
+for (let i = 0; i < 300; i++) {
+    now += 16;
+    G.layer('card' + i, 100, 40, (cv) => cv.rampRect(0, 0, 100, 40, 4, [[i % 256, 9, 9, 255], [9, (i * 3) % 256, 9, 255]]));
+    top = Math.max(top, rec.rampList.length - 1);
+}
+assert.ok(top <= rec.RAMP_SLOTS, 'ids stay within ' + rec.RAMP_SLOTS + ' with every one held by a layer, got ' + top);
+assert.ok(dropped.length > 0, 'least recently used layers holding ramps were let go');
 console.log('ok   colour ramps stay within the renderer\'s 64 an app, held ones kept, a reused id sent again');

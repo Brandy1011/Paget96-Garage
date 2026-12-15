@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to send a report from the car
+    url: https://github.com/Paget96/Paget96-Garage#send-a-report
+    about: The steps, with pictures, Settings, Send a report, then Settings, Log as QR.

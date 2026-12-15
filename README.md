@@ -904,6 +904,15 @@ Something wrong, or a value your car has that an app does not show? Every app ca
 repository's [issues](https://github.com/Paget96/Paget96-Garage/issues), from Settings, **Send a report**.
 Reports from real cars are what speed up development the most: each one tells us at once what car and setup it is.
 
+**Every issue needs the app's report.** An issue without it cannot be looked at, because it says nothing about the
+car, the iDrive or what the app did. The issue form asks for it. Four steps, in the car:
+
+1. In the app that has the problem: **Settings** (the gear), **Send a report**, **Make QR code**.
+2. Scan the code with your phone camera. The issue form opens on the phone with the report filled in.
+3. Back in the car: **Settings**, **Log as QR** in the same app. Take a photo of each code (Next shows the next one) and
+   add the photos to the issue. They carry the full log and how the app ran: frames, memory, each unit's answers.
+4. Write what happened and press **Create**.
+
 **How it works.** The car needs no internet and no account. The app shows a QR code with a GitHub "new issue" link
 whose title and text are already filled in. You scan it with your phone camera, sign in to GitHub on the phone if
 it asks (a free account: an email, a password and a user name at [github.com/signup](https://github.com/signup)),
@@ -918,7 +927,9 @@ sent until you press Submit, and nothing at all is sent from the car.
 | iDrive, firmware | iDrive 7 or 8 from the screen the renderer reports, and the head unit's firmware train (e.g. P18_23w44.2-1-3) |
 | Engine | what the app found on your car (fuel, cylinders, engine units, turbos, filter), or "not found yet" |
 | Settings | only the settings you changed from their defaults |
-| Log | how many warnings and errors the app recorded, and the newest few, short (time and the first line) |
+| Perf | how the app ran since it started: frames a second, the worst frame, how late the app's work ran, its memory |
+| Reads | each car unit's answers: how many came, were refused or never came, and how long they took (the slowest named) |
+| Log | how many warnings and errors the app recorded, each kind once with how many times it came (e.g. `41x`) |
 | VIN | only if you tick "Add the VIN" (Health, which reads it from the car) |
 
 **Never sent:** your location, anything about your phone or contacts, names, the full log, or the VIN unless you
@@ -933,7 +944,10 @@ module against another encoder and read back with a QR decoder in the tests.
 |---|---|---|
 | ![](docs/media/report/settings.png) | ![](docs/media/report/explain.png) | ![](docs/media/report/qr.png) |
 
-You can also open an issue by hand with the [report template](.github/ISSUE_TEMPLATE/report.md).
+The QR log's codes (Settings, **Log as QR**) end with the same facts in full: a sample every 20 seconds, every unit,
+every kind of warning and error. `kit/tools/qrlog_decode.py` turns the photos back into text.
+
+You can also open an issue by hand with the [report form](https://github.com/Paget96/Paget96-Garage/issues/new?template=report.yml).
 
 ## Your data
 

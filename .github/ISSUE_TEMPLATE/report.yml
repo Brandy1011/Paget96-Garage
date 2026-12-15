@@ -1,0 +1,45 @@
+name: Report a problem
+description: Something wrong in an app, or a value your car has that an app does not show. The app's report is required.
+title: "Report from <app> <version>"
+labels: [report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Every problem needs the app's report.** Without it we cannot see your car, your iDrive or what the app did,
+        and an issue without it is closed. It takes a minute, from the car:
+
+        1. In the app that has the problem, open **Settings** (the gear), then **Send a report**.
+        2. Press **Make QR code** and scan the code with your phone camera. This page opens with the report filled in.
+        3. Back in the car, open **Settings**, **Log as QR** in the same app and take a photo of each code it shows
+           (press Next for the next one). Add the photos below: they hold the full log and how the app ran.
+        4. Write what happened, then press **Create**.
+
+        Nothing is sent from the car. Never post your VIN, location or anything personal unless you mean to.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, what you expected. Which page of the app. A photo of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The app's report
+      description: Filled in for you when you scan the code from Settings, Send a report. Do not change it.
+      placeholder: |
+        App: Lights 0.6.160
+        iDrive 8, firmware ...
+        Engine: ...
+        Perf: ...
+        Log: ...
+    validations:
+      required: true
+  - type: textarea
+    id: qrlog
+    attributes:
+      label: Photos of the QR log
+      description: Settings, Log as QR in the same app. Drag the photos of its codes here (one photo a code).
+    validations:
+      required: true

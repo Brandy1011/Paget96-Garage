@@ -92,6 +92,16 @@ function logText(file) {
     return out.join('\n').replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, '<VIN>');
 }
 
+/**
+ * The log and, at its end (so on page 1, the newest), the app's diagnostics when it keeps them (lib/report.js diagText:
+ * frames, the event loop, memory over time, each unit's answers, every kind of warning and error, owner 2026-12-15).
+ */
+function withDiag(text) {
+    let d = '';
+    try { d = typeof process.__p96Diag === 'function' ? String(process.__p96Diag() || '') : ''; } catch (e) { d = ''; }
+    return d ? (text ? text + '\n' : '') + d.replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, '<VIN>') : text;
+}
+
 /** A page's lines with each time after the first as "+<seconds>" since the line before (a step back: the time again). */
 function relTimes(lines) {
     let last = null;
@@ -174,7 +184,7 @@ function qrLogSheet(opts) {
     const o = opts || {};
     const st = { size: 'medium', page: 0, list: null, codes: {} };      // Medium each time it opens
     const load = () => {
-        const head = (o.app || 'app') + ' ' + (o.version || ''), text = o.text ? o.text() : logText(o.file);
+        const head = (o.app || 'app') + ' ' + (o.version || ''), text = o.text ? o.text() : withDiag(logText(o.file));
         st.list = o.plain ? plainPages(text, st.size, head) : pages(text, st.size, head);
         st.page = Math.min(st.page, st.list.length - 1);
         st.codes = {};

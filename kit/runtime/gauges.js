@@ -35,7 +35,7 @@
  * ~0.3 s to settle). Apps can use smooth(key, value) for their own drawings.
  */
 const { mix, ramp, withAlpha } = require('./canvas');
-const { makeLayer, dropLayer } = require('./record');
+const { makeLayer, dropLayer, onRampPressure } = require('./record');
 const { getLanguage, t: localizeLabel } = require('./i18n');
 /** Tabs, buttons, choices and picks show their labels as written, a size up from the capitals they replace. */
 const labelText = (value) => localizeLabel(String(value));
@@ -143,6 +143,17 @@ function layer(key, w, h, draw, textScale) {
     return L;
 }
 function onLayerDrop(fn) { layerDrop = fn; }
+// colour ramps run short (record.js rampSlot): the least recently used layer that holds one goes, and is drawn again
+// with its colours the next time it is asked for
+onRampPressure(() => {
+    for (const [k, L] of layers) {
+        if (!L.ramps || !L.ramps.size) continue;
+        layers.delete(k); dropLayer(L);
+        if (layerDrop) layerDrop(L.layerId);
+        return true;
+    }
+    return false;
+});
 
 /** Colour of value v: the zone it falls in, else `base` (default accent). */
 function zoneColor(t, g, v, base) {

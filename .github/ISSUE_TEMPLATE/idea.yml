@@ -1,0 +1,16 @@
+name: Idea or request
+description: A new feature, a language, a value you would like to see. For a problem, use Report a problem.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What you would like and why. Your car (model, engine, iDrive 7 or 8) helps.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The app's report (if the idea is about values your car has)
+      description: Settings, Send a report in the app, scan the code, and this field is filled in for you.
