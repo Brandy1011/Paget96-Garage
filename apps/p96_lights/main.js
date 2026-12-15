@@ -146,7 +146,9 @@ mgu.run({
         setInterval(safe('search', () => { if (search) search.tick(); }), 1000);
         setInterval(safe('link', () => { if (!lamps && shown && armed()) return link(); }), 10000);      // a link that did not open: tried again
         // another tool colouring the same lights (comfort.js): ours writes nothing meanwhile, and says so on the page
+        let comfortNear = false;          // the Comfort tool runs, its own colours off (the page says so when ours fail)
         const lookComfort = () => {
+            comfortNear = CO.running(require('fs'));
             const on = CO.colouring(require('fs'));
             if (on === comfort) return;
             comfort = on;
@@ -762,7 +764,7 @@ mgu.run({
             const beatF = V.playAt != null || !armed() ? ((t - (V.playAt || t0)) / PF.msOf(p, store)) % PF.BEATS : 0, beat = Math.floor(beatF);
             return {
                 armed: armed(), moving: usingDemo() ? false : moving(), presets: presets, preset: V.preset, beatF: beatF, smoothOf: (q) => PF.smoothOf(q, store), msOf: (q) => PF.msOf(q, store), group: V.group, edit: V.edit, mineCount: store.mine.length, playing: V.playAt != null, beat: beat, flash: V.flash,
-                ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
+                ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed(), comfortNear: !comfort && armed() && comfortNear },
                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,

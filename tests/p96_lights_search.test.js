@@ -65,6 +65,8 @@ test('the Comfort tool: on only while it runs and colours the cabin, unreadable 
     assert.strictEqual(CO.colouring(fs(false, '{"ambient":{"on":true}}')), false);
     assert.strictEqual(CO.colouring(fs(true, '{"ambient":{"on":true}}')), true);
     assert.strictEqual(CO.colouring(fs(true, '{"ambient":{"on":false,"modes":{"on":true}}}')), true);
+    assert.strictEqual(CO.running(fs(true, '{"ambient":{"on":false}}')), true);
+    assert.strictEqual(CO.running(fs(false, '')), false);
     assert.strictEqual(CO.colouring(fs(true, '{"ambient":{"on":false,"modes":{"on":false}}}')), false);
     assert.strictEqual(CO.colouring(fs(true, '{"seats":{}}')), false);
     assert.strictEqual(CO.colouring(fs(true, err('ENOENT'))), false);

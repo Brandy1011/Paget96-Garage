@@ -317,6 +317,10 @@ class Lights extends EventEmitter {
             }, once);
         }
         this._release = this._ownRelease();
+        // nothing of ours on the lights yet (a start, or the car had them): every bus given back first, as Stop all does,
+        // then the colour. On the owner's G20 a colour went on only after Stop all (2026-12-15: "moram uvek stop all da
+        // kliknem da bi app proradila"): Stop all gave the buses back, and the colours sent after it showed
+        if (!this._last.size) this._primeBuses();
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
@@ -442,6 +446,13 @@ class Lights extends EventEmitter {
     }
 
     stop() { this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+
+    /** Every bus of the lights known given back once (NAD 0, the car's own colour), ahead of the writes. */
+    _primeBuses() {
+        const buses = [];
+        this.lights.forEach((l) => { if (buses.indexOf(l.bus) < 0) buses.push(l.bus); });
+        buses.forEach((bus) => { if (!this._release.some((r) => r.bus === bus && !r.light)) this._release.push({ bus }); });
+    }
 
     /** Every bus with a light of ours on it given back (one write each), then once more. */
     _giveBack() {

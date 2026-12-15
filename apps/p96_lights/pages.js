@@ -203,6 +203,8 @@ function gateLine(v, what) {
         if (a.state === 'none') return ['The car\'s ambient lights did not answer. Lights asks again every 2 minutes.', C.amber];
         // blind (lights.js _tryBlind): the body module took a test write but never said which lights it has, so nothing
         // proves the colour shows (a 2023 XM on iDrive 8, 2026-12-11: the cabin stayed blue): say so, BMW colours beside
+        // the Comfort tool runs with its own colours off: it may still hold the lights (comfort.js running)
+        if (a.comfortNear && (a.blind || a.error)) return ['The Comfort tool is running. Cabin not changing? Close its ambient light.', C.amber];
         if (a.blind) return ['Not confirmed by the car. Cabin not changing? Try BMW colours.', C.amber];
     }
     if (what !== 'ambient' && v.moving !== false) return [v.moving ? 'Only while the car stands still.' : 'Waiting for the car\'s speed: stand still with the engine on.', C.amber];
