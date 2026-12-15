@@ -122,9 +122,9 @@ mgu.run({
                     // init() never throws: without its link everything after it failed for good, and said nothing
                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
-                    lights = new Lights({ diag, log, known: settings.get('lightsKnown') });
+                    lights = new Lights({ diag, log, known: settings.get('lightsKnown'), bdc: settings.get('lightsBdc') });
                     footwells();
-                    lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
+                    lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); if (settings.get('lightsBdc') !== lights.bdc) settings.set('lightsBdc', lights.bdc, 'app'); } catch (e) { /* not saved */ } });
                     lamps = new Lamps({ diag, log, allowed: (w) => (V.run ? allowed(w === 'fogs' ? 'fogs' : 'lamps') : 'you stopped it'), hold: (on) => lights.hold('strobe', on), units: () => val('units') });
                     if (comfort) lights.hold('comfort', true);
                     // looked for only with someone in the car; a car that never says so: only while the app is on screen

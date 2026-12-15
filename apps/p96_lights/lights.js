@@ -100,7 +100,10 @@ class Lights extends EventEmitter {
         this._holds = new Set(); this._idle = [];
         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
-        this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
+        // where the body module's light functions answer (0x40; another address: _findBdc, or the one that answered at an
+        // earlier start, o.bdc: a G09 XM's answer only at the gateway, 0x10, and at 0x40 nothing came back all drive)
+        this.bdc = Number.isInteger(o.bdc) && o.bdc > 0 && o.bdc < 0x100 ? o.bdc : BDC;
+        this.answered = null;          // the last find(): true when the lights answered (or blind writes were taken)
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
         this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
@@ -123,7 +126,7 @@ class Lights extends EventEmitter {
         // (in lines of 12: a log line is cut at 300 characters)
         if (!list.length) this.log.info('lights: units answering: none');
         for (let i = 0; i < list.length; i += 12) this.log.info('lights: units answering' + (i ? ' (more)' : '') + ': ' + list.slice(i, i + 12).join(' '));
-        const BODY = ['0F2680', '0F2050', '0F19C0'];        // BDC_G05, BDC_G11, BDC
+        const BODY = ['0F2680', '0F2050', '0F19C0', '0F28B0'];   // BDC_G05, BDC_G11, BDC, a G09 XM's (car-read 2026-12-15)
         const tries = [0x10].concat(Array.from(units.keys()).filter((a) => a !== BDC && a !== 0x10 && BODY.indexOf(idx(units.get(a))) >= 0));
         for (const at of tries) {
             const did = BUSES[0].read;
@@ -135,6 +138,19 @@ class Lights extends EventEmitter {
             if (got && got.length) { this.bdc = at; this.log.info('lights: the body module\'s lights answer at ' + at.toString(16).toUpperCase() + ': using it'); return true; }
         }
         return false;
+    }
+
+    /** The light read (bus 1) at the other address (0x10 <-> 0x40) -> true when it answered with lights (this.bdc moves there). */
+    async _other() {
+        const at = this.bdc === 0x10 ? BDC : 0x10, did = BUSES[0].read;
+        let r = null;
+        try { r = await this.diag.physical(at, 0x22, did, 15000, echo(0x22, did), { pendingTimeoutMs: 15000 }); } catch (e) { r = null; }
+        const got = r ? parseStatus(0, r) : null;
+        this.log.info('lights: nothing at ' + this.bdc.toString(16).toUpperCase() + ', the light read at ' + at.toString(16).toUpperCase() + ': '
+            + (got && got.length ? got.length + ' lights, using it' : r ? 'no lights' : 'no answer'));
+        if (!(got && got.length)) return false;
+        this.bdc = at; this.kind = undefined; this._last.clear(); this._fails = 0; this._pauseTill = 0;
+        return true;
     }
 
     /**
@@ -157,7 +173,7 @@ class Lights extends EventEmitter {
         if (!took.length) return false;
         this.lights = took.map((bus) => ({ bus, nad: ALL, loc: 0, name: 'All lights, bus ' + (bus + 1), part: 'upper', x: 0.5, y: 0.35 + 0.3 * bus,
             x2: null, y2: null, rgb: [0, 0, 0], bright: 0, fault: false, blind: true }));
-        this.blind = true; this.error = null;
+        this.blind = true; this.error = null; this.answered = true;
         this.state = this.scene ? 'ours' : 'car';
         this.log.info('lights: the body module takes writes but not the light reads: one colour on all lights (bus ' + took.map((b) => b + 1).join(', ') + ')');
         this.emit('found', this.lights.map((l) => Object.assign({}, l)));
@@ -179,13 +195,14 @@ class Lights extends EventEmitter {
         const force = !!(opts && opts.force);
         if (this.blind && !force) {
             this.log.info('lights: one colour on all lights (the light reads hang on this car), not read again; "Look again" reads');
+            this.answered = true;
             this._kick();
             return this.lights;
         }
         if (this.writeFirst && !force && !this.lights.length) {
             if (await this._tryBlind('the light reads failed before')) return this.lights;
             // no write taken either: the body module is asleep or hung, and a read now would only keep it so
-            this.readFail = true;
+            this.readFail = true; this.answered = false;
             if (this.state !== 'none') { this.state = 'none'; this.emit('change'); }
             this.log.warn('lights: none found (writes not taken, reads left out)');
             return this.lights;
@@ -222,6 +239,11 @@ class Lights extends EventEmitter {
                 this.log.info('lights: bus ' + (bus + 1) + ' no answer after ' + Math.round((this.now() - t0) / 1000) + ' s: ' + how + (this.error ? ' (' + this.error + ')' : ''));
             }
         }
+        // every bus silent at this address: the light read once at the other one (0x10, the gateway, or back at 0x40),
+        // every search, not once a start. A G09 XM (Denis, 2026-12-15) answered at 0x10 only, while 0x40 still answered
+        // its session read, so _findBdc below never ran: Lights wrote to 0x40 all drive, with the 31 lights known from
+        // the start before, until another ambient app had found 0x10.
+        if (!found.length && silent.length === BUSES.length && await this._other()) return this.find(opts);
         // every bus silent: is the body module there at all? One read every module answers (its session, 22 F186),
         // once a start, says whether the light reads alone go unanswered or nothing reaches it (#197)
         if (!found.length && silent.length === BUSES.length && !this._probed) {
@@ -235,6 +257,7 @@ class Lights extends EventEmitter {
             if (!r && await this._findBdc()) return this.find(opts);
         }
         this.readFail = !found.length && hung === BUSES.length;
+        this.answered = found.length > 0;
         if (this.readFail && !had.length && await this._tryBlind('the light reads failed')) return this.lights;
         if (!found.length && had.length) {
             this.log.warn('lights: no answer' + (this.error ? ': ' + this.error : '') + ', the ' + had.length + ' known kept');
