@@ -35,11 +35,18 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN;
 const ctlFace = UI.ctlFace;
 const lit = { literal: true };
 const TITLE = 'LIGHTS';
+/** The settings rows on a car that warns of an open door by itself: Open door red greyed to the one choice, the car's own. */
+function nativeRows() {
+    return APP_ROWS.filter((r) => r.key !== 'doorTwo').map((r) => (r.key !== 'doorRed' ? r : Object.assign({}, r, {
+        hint: 'This car shows its own open door warning: Lights leaves the door\'s line to it', options: [['car', 'Car\'s own']] })));
+}
 const TABS = ['Ambient', 'Shows', 'Outside'];
 
 const APP_ROWS = [
-    { key: 'doorRed', label: 'Open door red', hint: 'The line on an open door blinks red, as the car\'s own warning does', type: 'choice', default: 'on',
-        options: [['on', 'On'], ['off', 'Off']] },
+    // Car's own by default (owner 2026-12-15: "Moj sistem ima to vec po defaultu"): many cars blink the open door's line
+    // themselves, and our red over it fought the car's own warning
+    { key: 'doorRed', label: 'Open door red', hint: 'Car\'s own: the open door\'s line goes back to the car, so its own warning shows (cars that have it). Ours: Lights blinks it red', type: 'choice', default: 'car',
+        options: [['car', 'Car\'s own'], ['on', 'Ours'], ['off', 'Off']] },
     { key: 'doorTwo', label: 'Open door red, second strip', hint: 'For a door line in two parts: both blink, about half as fast', type: 'choice', default: 'off',
         options: [['off', 'Off'], ['on', 'On']] },
     // the charge light (charge.js, D43): off by default
@@ -274,10 +281,12 @@ function pageAmbient(cv, v, st, t, act) {
     // the same setting, the line on an open door blinks red until it shuts
     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
-    const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
+    // (on: ours; off: the car's own warning, the default. Greyed, no switch, on a car seen to warn by itself, 2026-12-15)
+    const dOn = ((st && st.settings && st.settings.doorRed) || 'car') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
     const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
-    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
+    cv.text('Open door red', L + 20, dy + 6, 16, v.doorNative ? C.dim : C.text, { font: 'bold', literal: true });
+    if (v.doorNative) cv.text('The car\'s own', L + 20 + dw + 12, dy + 6, 14, C.dim, { literal: true });
+    else UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'car'), 'ldoorred');
     const x = L + lw + 14, w = R - x;
     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
@@ -986,7 +995,7 @@ function draw(cv, v, st, t, act) {
         head(cv, st, act);
         pageCoding(cv, v, st, t, act);
     } else if (st.page === 'settings') {
-        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: true, title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
+        UI.settingsPage(cv, v.doorNative ? nativeRows() : APP_ROWS, st.settings, act.set, { car: true, title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
     } else {
         head(cv, st, act);

@@ -380,13 +380,46 @@ mgu.run({
         let openDoors = [];
         // with a door open the footwells are the car's own: its bright white entry light, not a colour of ours
         const footwells = () => { if (lights) lights.carOwn('entry', openDoors.length ? (l) => /^Footwell/.test((l && l.name) || '') : null); };
+        // Open door red "Car's own" (the default; always on a car seen to warn by itself, owner 2026-12-15: "Moj sistem ima to
+        // vec po defaultu"): the open door's line is the car's while the door is open, so the body module's own warning
+        // shows and no colour of ours fights it
+        const doorMode = () => (settings.get('doorNative') ? 'car' : val('doorRed'));
+        const carDoors = () => {
+            if (!lights) return;
+            const two = val('doorTwo') === 'on';
+            lights.carOwn('door', openDoors.length && doorMode() === 'car' ? (l) => openDoors.some((k) => DR.lightsOf(lights.lights, k, two).indexOf(l) >= 0) : null);
+        };
+        // does the car warn by itself? With the door's line the car's, that door's bus is read up to three times (1.5 s,
+        // 2.2 s, 2.9 s after it opened: the car's warning blinks); red on the line alone (door.js nativeRed) is kept
+        // (doorNative) and Open door red shows greyed with the reason (owner 2026-12-15: "gray out ukoliko auto to ima")
+        let nativeBusy = false;
+        const nativeCheck = async (k) => {
+            if (nativeBusy || !lights || lights.blind || settings.get('doorNative')) return;
+            const door = DR.lightsOf(lights.lights, k, false);
+            if (!door.length) return;
+            nativeBusy = true;
+            try {
+                for (const ms of [1500, 700, 700]) {
+                    await new Promise((r) => setTimeout(r, ms));
+                    if (openDoors.indexOf(k) < 0 || !lights || lights.held || doorMode() !== 'car') return;
+                    const r = await lights.readFront(door.map((l) => l.loc)).catch(() => null);
+                    if (r && r.lights && DR.nativeRed(r.lights, door)) {
+                        settings.set('doorNative', true, 'app');
+                        log.info('lights: the car blinks the open door\'s line red itself: Open door red left to it');
+                        return;
+                    }
+                }
+            } finally { nativeBusy = false; }
+        };
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
                 const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
                 if (now2.join() === openDoors.join()) return;
                 const was = openDoors; openDoors = now2;
                 footwells();
-                if (!armed() || val('doorRed') !== 'on' || bmw) return;
+                carDoors();
+                if (armed() && !bmw && doorMode() === 'car') now2.filter((k) => was.indexOf(k) < 0).slice(0, 1).forEach((k) => { nativeCheck(k).catch((e) => log.warn('door check: ' + e)); });
+                if (!armed() || doorMode() !== 'on' || bmw) return;
                 link().then(() => {
                     if (!lights) return;
                     was.filter((k) => now2.indexOf(k) < 0).forEach((k) => lights.overlay('door|' + k, null));
@@ -763,7 +796,7 @@ mgu.run({
             const p = presets[V.preset] || presets[0];
             const beatF = V.playAt != null || !armed() ? ((t - (V.playAt || t0)) / PF.msOf(p, store)) % PF.BEATS : 0, beat = Math.floor(beatF);
             return {
-                armed: armed(), moving: usingDemo() ? false : moving(), presets: presets, preset: V.preset, beatF: beatF, smoothOf: (q) => PF.smoothOf(q, store), msOf: (q) => PF.msOf(q, store), group: V.group, edit: V.edit, mineCount: store.mine.length, playing: V.playAt != null, beat: beat, flash: V.flash,
+                doorNative: !!settings.get('doorNative'), armed: armed(), moving: usingDemo() ? false : moving(), presets: presets, preset: V.preset, beatF: beatF, smoothOf: (q) => PF.smoothOf(q, store), msOf: (q) => PF.msOf(q, store), group: V.group, edit: V.edit, mineCount: store.mine.length, playing: V.playAt != null, beat: beat, flash: V.flash,
                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed(), comfortNear: !comfort && armed() && comfortNear },
                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
