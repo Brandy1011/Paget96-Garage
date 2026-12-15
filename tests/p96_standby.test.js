@@ -421,7 +421,12 @@ test('parking note: Glance shows the card with Write, the Clock the note, the ke
     const keys = [];
     const kact = Object.assign({}, ACT, { noteKey: (k) => keys.push(k), noteSave() {}, noteCancel() {}, noteRemove() {} });
     let k;
-    for (let i = 0; i < 30; i++) { k = new Recorder(1600, 520); P.draw(k, v, Object.assign({}, baseSt, { tab: 1, noteEdit: { text: 'L2' } }), 1 + i / 60, kact); }
+    // the dialog opens over 220 ms of the clock and its buttons take a tap once it is half open: the 30 frames are drawn a
+    // 60th of a second apart, or a fast PC draws them all before that
+    const clock = Date.now, from = clock();
+    try {
+        for (let i = 0; i < 30; i++) { Date.now = () => from + i * 1000 / 60; k = new Recorder(1600, 520); P.draw(k, v, Object.assign({}, baseSt, { tab: 1, noteEdit: { text: 'L2' } }), 1 + i / 60, kact); }
+    } finally { Date.now = clock; }
     const kt = k.targets.filter((q) => /^sbkey\|/.test(q.key));
     assert.strictEqual(kt.length, 37 + 2);
     assert.ok(k.targets.some((q) => q.key === 'p96dlg|2'), 'Save');
