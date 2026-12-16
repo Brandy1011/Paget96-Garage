@@ -97,6 +97,13 @@ function sleepGuard(log) {
 }
 /** How many watches this app has on an interface now. */
 const watching = (iface) => watched.get(iface) || 0;
+// A cap on held registrations (F446 b): a page that watches again each time it opens, and never shuts the old watch,
+// would hold one more proxy and subscription on the head unit per visit. Past the cap a watch is refused with an
+// error and one warning per interface; the app goes on. No app of ours needs near this many on one interface.
+const MAX_WATCHES = 24;
+const MAX_ON = 24;              // the same for on(): subscriptions to one name on one proxy
+const capWarned = new Set();
+const onCount = new WeakMap();  // proxy -> { name: count }
 
 /**
  * Build a proxy and subscribe to fields. handlers = { fieldName: fn(value) }.
@@ -110,6 +117,11 @@ const watching = (iface) => watched.get(iface) || 0;
 async function watch(iface, instance, handlers, log, opts) {
     const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
     if (!someip) { res.error = 'someip native module not available'; return res; }
+    if (watching(iface) >= MAX_WATCHES) {
+        res.error = 'too many watches on ' + iface + ' (' + MAX_WATCHES + '): shut the old ones down';
+        if (log && !capWarned.has(iface)) { capWarned.add(iface); log.warn('signals ' + res.error); }
+        return res;
+    }
     // counted from the call on (a watch still being set up counts), until it is shut down or fails
     let counted = true;
     const uncount = () => { if (counted) { counted = false; watched.set(iface, watched.get(iface) - 1); } };
@@ -209,6 +221,15 @@ function set(p, field, value, timeoutMs) {
 
 /** Subscribe to a broadcast/event or field on a proxy from proxy(). */
 function on(p, name, fn, log) {
+    if (p && typeof p === 'object') {
+        let c = onCount.get(p);
+        if (!c) { c = { n: {}, warned: {} }; onCount.set(p, c); }
+        if ((c.n[name] || 0) >= MAX_ON) {
+            if (log && !c.warned[name]) { c.warned[name] = true; log.warn('signals: too many subscriptions to ' + name + ' (' + MAX_ON + '), this one is not made'); }
+            return Promise.resolve(null);
+        }
+        c.n[name] = (c.n[name] || 0) + 1;
+    }
     return nativeTick(() => p.subscribe({ name, onReceive: (v) => { try { fn(v); } catch (e) { if (log) log.warn(name + ': ' + e); } } }), true);
 }
 
@@ -218,4 +239,4 @@ function onAvailable(p, fn) {
         .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
 }
 
-module.exports = { watch, watching, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
+module.exports = { MAX_WATCHES, MAX_ON, watch, watching,live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
