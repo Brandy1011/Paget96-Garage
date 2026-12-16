@@ -44,9 +44,18 @@ test('tyres: pressure by its size, temperature by the car\'s own temperature uni
     Bus.setUnits({ unitOfMeasurementAirPressure: 3, unitOfMeasurementTemperature: 1 }); near(Bus.tyreTemp(70), 30);
     Bus.setUnits({ unitOfMeasurementAirPressure: 1, unitOfMeasurementTemperature: 2 }); near(Bus.tyreTemp(126), 30);
     Bus.setUnits({ unitOfMeasurementAirPressure: 'PSI', unitOfMeasurementTemperature: 'F' }); near(Bus.tyreTemp(126), 30);
-    // no unit sent: a car in psi is taken for one in °F, as before
-    Bus.setUnits(null); Bus.tyreBar(350); near(Bus.tyreTemp(126), 30);
+    // no unit sent: psi goes with °C and with °F, so a car in psi gets no temperature, never a guessed °F (F223);
+    // bar and kPa go with °C
+    Bus.setUnits(null); Bus.tyreBar(350); assert.strictEqual(Bus.tyreTemp(126), null); assert.strictEqual(Bus.tyreTemp(70), null);
     Bus.tyreBar(24); Bus.tyreBar(24); Bus.tyreBar(24); near(Bus.tyreTemp(70), 30);
+    Bus.setUnits(null); Bus.tyreBar(2400); near(Bus.tyreTemp(70), 30);
+    // the units alone, for an app that starts no 'boost'
+    let seen = null;
+    Bus.setUnits(null);
+    Bus.units({ signals: { watch: (i, v, h) => { seen = i; h.statusNewCurrentUnitsStatusExt({ unitOfMeasurementAirPressure: 3, unitOfMeasurementTemperature: 2 }); } } });
+    assert.strictEqual(seen, 'de.bmw.infotainment.vehicle.Vehicle');
+    near(Bus.tyreTemp(126), 30);
+    Bus.unit.askedAt = 0; Bus.setUnits(null);
 });
 
 test('tyres: one nearly flat tyre does not switch the unit, three tyres do; a bigger unit is believed at once (I366)', () => {

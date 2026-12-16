@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD",
   "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
-  "version": "0.1.154",
+  "version": "0.1.155",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,
@@ -23,8 +23,9 @@
       "statusShowTimeDate": "rs"
     },
     "de.bmw.infotainment.vehicle.Vehicle": {
-      "_optional": "the car's day or night, for the Sunrise / sunset theme",
-      "statusDayNightChangeOver": "rs"
+      "_optional": "the car's day or night, for the Sunrise / sunset theme; the car's units, for the tyre pressure and temperature",
+      "statusDayNightChangeOver": "rs",
+      "statusNewCurrentUnitsStatusExt": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_optional": "which engine the car has (read once)",
