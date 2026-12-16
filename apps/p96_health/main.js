@@ -342,7 +342,10 @@ mgu.run({
                     ctx.signals.watch(KOMBI, '1', {
                         ccList: names, newCCMessage: names,
                         cbsDataServiceList: (v) => {
-                            const arr = Array.isArray(v) ? v : (v && (v.cbsDataServiceList || v.value)) || [];
+                            // a list, a struct around one, one item alone or an object of items; anything else is none
+                            const inner = Array.isArray(v) ? v : (v && typeof v === 'object' && (v.cbsDataServiceList || v.value)) || v;
+                            const arr = Array.isArray(inner) ? inner
+                                : (inner && typeof inner === 'object') ? ('cBSIdentifier' in inner ? [inner] : Object.values(inner)) : [];
                             const list = arr.map((e) => {
                                 const s = find(e, 'cBSIdentifier') || {};
                                 return { id: s.cBSIdentifier, name: txt(s.cBSServcieName || s.cBSServiceName), way: txt(s.cBSServiceWay), date: txt(s.cBSServiceDate), colour: s.cBSColor };
