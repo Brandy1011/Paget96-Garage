@@ -303,8 +303,12 @@ test('CBS: items in order, left text, colours, which are resettable', () => {
         { id: 0x02, way: '800 km', date: '', colour: 3 }, { id: 0x20, way: '', date: '10/2026', colour: 1 },
     ], now);
     assert.deepStrictEqual(it.map((x) => x.name), ['Engine oil', 'Front brakes', 'Brake fluid', 'Inspection']);
-    assert.strictEqual(it[0].left, '4 200 km left');
+    assert.strictEqual(it[0].left, '4 200 km left, due 09/2027', 'the nearer first, the other beside it (I416)');
     assert.strictEqual(it[0].color, 'ok');
+    // the date nearer than the distance: months first, the distance after it
+    const near = M.cbsItems([{ id: 0x01, way: '28 000 km', date: '02/2027', colour: 3 }], now);
+    assert.strictEqual(near[0].left, '3 months left, or 28 000 km left');
+    assert.deepStrictEqual(M.dueMonth('2027년 9월'), { y: 2027, mo: 9 });
     assert.strictEqual(it[1].color, 'warm');                  // under 1000 km
     assert.strictEqual(it[2].left, '8 months left');
     assert.strictEqual(it[3].color, 'bad');

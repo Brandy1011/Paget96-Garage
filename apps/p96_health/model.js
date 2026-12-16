@@ -365,15 +365,20 @@ function parseWay(s) {
  * sends year, a word, month, a word; "9 2027") -> whole months from now (negative: overdue); null when unknown.
  */
 function parseDue(s, now) {
+    const ym = dueMonth(s);
+    if (!ym) return null;
+    const d = CT.carTime(now || Date.now());
+    return (ym.y - d.getFullYear()) * 12 + (ym.mo - 1 - d.getMonth());
+}
+/** The due date's month and year from the same texts as parseDue: { y, mo } or null. */
+function dueMonth(s) {
     const str = String(s || '');
     let y, mo;
     let m = /(\d{1,2})[./](\d{4})/.exec(str);
     if (m) { mo = Number(m[1]); y = Number(m[2]); } else if ((m = /(\d{4})-(\d{1,2})/.exec(str))) { y = Number(m[1]); mo = Number(m[2]); }
     else if ((m = /(?:^|\D)(\d{4})\D+(\d{1,2})(?!\d)/.exec(str))) { y = Number(m[1]); mo = Number(m[2]); }
     else if ((m = /(?:^|\D)(\d{1,2})\D+(\d{4})(?!\d)/.exec(str))) { mo = Number(m[1]); y = Number(m[2]); } else return null;
-    if (!(mo >= 1 && mo <= 12)) return null;
-    const d = CT.carTime(now || Date.now());
-    return (y - d.getFullYear()) * 12 + (mo - 1 - d.getMonth());
+    return mo >= 1 && mo <= 12 ? { y: y, mo: mo } : null;
 }
 const CBS_COLOURS = { DEFAULT: 0, RED: 1, YELLOW: 2, GREEN: 3, ORANGE: 4 };
 /**
@@ -390,11 +395,14 @@ function cbsItems(list, now, units) {
         if (monthsLeft != null && def.months) fr.push(monthsLeft / def.months);
         const frac = fr.length ? Math.max(0, Math.min(1, Math.min.apply(null, fr))) : null;
         let left = '';
+        // the nearer of the two first, the other one beside it (I416): "27 510 km left, due 06/2028"
+        const ym = dueMonth(e.date), dueText = ym ? 'due ' + (ym.mo < 10 ? '0' : '') + ym.mo + '/' + ym.y : '';
+        const wayText = kmLeft == null ? '' : kmLeft < 0 ? distText(-kmLeft, units) + ' over' : distText(kmLeft, units) + ' left';
         if (kmLeft != null && (monthsLeft == null || (def.km && (!def.months || kmLeft / def.km <= monthsLeft / def.months)))) {
-            left = kmLeft < 0 ? distText(-kmLeft, units) + ' over' : distText(kmLeft, units) + ' left';
+            left = wayText + (dueText ? ', ' + dueText : '');
         } else if (monthsLeft != null) {
-            left = monthsLeft < 0 ? -monthsLeft + (monthsLeft === -1 ? ' month' : ' months') + ' over'
-                : monthsLeft === 0 ? 'this month' : monthsLeft + (monthsLeft === 1 ? ' month' : ' months') + ' left';
+            left = (monthsLeft < 0 ? -monthsLeft + (monthsLeft === -1 ? ' month' : ' months') + ' over'
+                : monthsLeft === 0 ? 'this month' : monthsLeft + (monthsLeft === 1 ? ' month' : ' months') + ' left') + (wayText ? ', or ' + wayText : '');
         }
         const col = typeof e.colour === 'number' ? e.colour : CBS_COLOURS[String(e.colour)] || 0;
         const due = (kmLeft != null && kmLeft <= 1000) || (monthsLeft != null && monthsLeft <= 1);
@@ -1039,7 +1047,7 @@ module.exports = {
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
-    CBS, RESETTABLE, parseWay, parseDue, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,
+    CBS, RESETTABLE, parseWay, parseDue, dueMonth, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,
     CYL_DIDS, ENGINE_DIDS, ENGINE_CAPS, DRIVE_DIDS, cylinderReads, decodeNum, cylStatus, MISFIRE_NORMS, engineFamily, misfireNorm, DRIVE_NORM, misfireNormWords, capsForCar, CYL_FMT,
     slopePerWeek, WHEELS, WHEEL_NAMES, tyreCheck, score, weekly, ago, dateText, dayMonth, report,
     parseReadiness, readiness, readinessChanges, ENGINE_UNITS, isEngine, clearDefaults, clearWarning, CLEAR_ENGINE_WARNING,
