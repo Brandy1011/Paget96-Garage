@@ -7,7 +7,7 @@
 //   node tests/readonly_diag_hold.test.js
 const assert = require('assert');
 const path = require('path');
-const { ReadOnlyDiag, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS } = require(path.join(__dirname, '..', 'kit', 'runtime', 'readonly-diag'));
+const { ReadOnlyDiag, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, REFUSE_STRIKES } = require(path.join(__dirname, '..', 'kit', 'runtime', 'readonly-diag'));
 
 const quiet = { info() {}, warn() {}, error() {} };
 /** A pretend head unit: the engine unit answers every read while s.answer is set, else says nothing. */
@@ -82,23 +82,42 @@ test('another unit is not held back by a quiet one', async () => {
     s.answer = true;
     assert.ok(await ro.read(0x18, 0x4A2D, 50));
 });
-test('an identifier refused as out of range is given the same refusal for 30 s without a request (I135)', async () => {
+test('an identifier refused as out of range three times in a row is given the same refusal for 30 s without a request (I135, F244)', async () => {
     const s = pretend();
     let t = 1e6;
     const ro = new ReadOnlyDiag(s, quiet, { gapMs: 1, now: () => t });
     await ro.init();
     s.refuse = true;
-    assert.deepStrictEqual(Array.from(await ro.read(0x12, 0xF40F, 50)), [0x7F, 0x22, 0x31]);
-    const n = s.calls;
+    for (let i = 1; i < REFUSE_STRIKES; i++) {
+        const before = s.calls;
+        assert.deepStrictEqual(Array.from(await ro.read(0x12, 0xF40F, 50)), [0x7F, 0x22, 0x31]);
+        assert.strictEqual(s.calls, before + 1, 'refusal ' + i + ' of ' + REFUSE_STRIKES + ': still asked (it may be another app\'s)');
+    }
+    s.refuse = false;
+    assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'an answer clears the count');
+    s.refuse = true;
+    for (let i = 1; i < REFUSE_STRIKES; i++) await ro.read(0x12, 0xF40F, 50);
+    let n = s.calls;
+    await ro.read(0x12, 0xF40F, 50);
+    assert.strictEqual(s.calls, n + 1, 'counted again from the answer');
+    n = s.calls;
     assert.deepStrictEqual(Array.from(await ro.read(0x12, 0xF40F, 50)), [0x7F, 0x22, 0x31], 'the same refusal back');
     assert.strictEqual(s.calls, n, 'not sent again');
     s.refuse = false;
     assert.ok(await ro.read(0x12, 0xF40C, 50), 'another identifier still goes');
     assert.strictEqual(ro.silent(0x12), false, 'a refusal is an answer, not a miss');
     t += REFUSED_MS;
-    assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'asked again after 30 s');
     s.refuse = true;
+    n = s.calls;
     await ro.read(0x12, 0xF40F, 50);
+    assert.strictEqual(s.calls, n + 1, 'asked again after 30 s');
+    await ro.read(0x12, 0xF40F, 50);
+    assert.strictEqual(s.calls, n + 1, 'one refusal more rests it again');
+    t += REFUSED_MS;
+    s.refuse = false;
+    assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'and an answer after the rest is taken');
+    s.refuse = true;
+    for (let i = 0; i < REFUSE_STRIKES; i++) await ro.read(0x12, 0xF40F, 50);
     ro.wake(0x12);
     s.refuse = false;
     assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'a wake of the unit forgets the refusal');

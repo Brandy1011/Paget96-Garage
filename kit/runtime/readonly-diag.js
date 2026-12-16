@@ -21,7 +21,8 @@
  * to RETRY_MAX_MS, and its first answer lets everything through again. Before, a held unit was asked again only
  * once the car had been parked and woke, so a DME quiet for a few seconds while driving stayed dropped for the
  * rest of the drive (Datalog's air and pressure cards went to dashes after 1.5 h of driving).
- * An identifier a unit refused as out of range (7F 22 31) on its own is not asked again for REFUSED_MS: read() gives
+ * An identifier a unit refused as out of range (7F 22 31) REFUSE_STRIKES times in a row on its own is not asked again
+ * for REFUSED_MS (one refusal more after that rests it again; an answer clears the count): read() gives
  * the same refusal back without sending (I135; a page polling ten identifiers a unit lacks sent ten requests a
  * second for nothing). A wake of the unit or of the car forgets the refusals. engine(rpm), fed the engine speed,
  * probes every held unit at once when the engine starts (I365).
@@ -44,6 +45,9 @@ const MAX_DIDS = 8;                   // identifiers in one 22 request
 const RETRY_MIN_MS = 2000;            // a held unit: the first probe after this long
 const RETRY_MAX_MS = 16000;           // and the gap doubles up to this
 const REFUSED_MS = 30000;             // an identifier refused as out of range: not asked again for this long
+// refusals in a row of its own single reads before an identifier rests: a refusal names no identifier and every app
+// sees every reply, so one may be another app's (F244)
+const REFUSE_STRIKES = 3;
 const ENGINE_RUN_RPM = 400;           // engine(rpm): at or above this the engine runs (kit/runtime/car.js reads lower as stopped)
 const DISCOVER = Object.freeze([0xF1, 0x50]);
 const LINKS = new WeakMap();          // ReadOnlyDiag -> its Diag, out of reach of the app
@@ -165,10 +169,14 @@ class ReadOnlyDiag {
     /** One identifier from one unit: its reply (positive 62 or refusal 7F 22), or null. */
     read(target, did, timeoutMs) {
         const key = target + ':' + did, r = this.refused[key];
-        if (r && this.now() < r.until) return Promise.resolve(r.uds.slice());
-        delete this.refused[key];
+        if (r && r.until && this.now() < r.until) return Promise.resolve(r.uds.slice());
+        // a rest that ran out: asked again, and one more refusal rests it again at once
+        if (r && r.until) { r.until = 0; r.n = REFUSE_STRIKES - 1; }
         return this.readMany(target, [did], timeoutMs).then((uds) => {
-            if (uds && uds[0] === 0x7F && uds[2] === 0x31) this.refused[key] = { until: this.now() + REFUSED_MS, uds: uds.slice() };
+            if (uds && uds[0] === 0x7F && uds[2] === 0x31) {
+                const was = this.refused[key], n = (was ? was.n : 0) + 1;
+                this.refused[key] = { n, until: n >= REFUSE_STRIKES ? this.now() + REFUSED_MS : 0, uds: uds.slice() };
+            } else if (uds && uds[0] !== 0x7F) delete this.refused[key];
             return uds;
         });
     }
@@ -225,4 +233,4 @@ class ReadOnlyDiag {
     }
 }
 
-module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, ENGINE_RUN_RPM };
+module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, REFUSE_STRIKES, ENGINE_RUN_RPM };
