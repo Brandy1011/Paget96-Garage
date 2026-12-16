@@ -119,19 +119,26 @@ async function watch(iface, instance, handlers, log, opts) {
         // never left unread for good; its answer, if it still comes, is dropped.
         let round = 0;
         const asking = {};      // field -> { round, at } of its unanswered read
-        const fetchAll = () => fields.forEach((f) => {
-            if (down || !(cfg.fields && cfg.fields[f] && cfg.fields[f].getter)) return;
+        // fetchOne(f): a promise of true when f's value came and went to its handler, false otherwise (no getter, a
+        // read of f still unanswered, the provider gone, no answer)
+        const fetchOne = (f) => {
+            if (down || !handlers[f] || !(cfg.fields && cfg.fields[f] && cfg.fields[f].getter)) return Promise.resolve(false);
             const was = asking[f];
-            if (was && was.round === round && steady() - was.at < ((opts && opts.stuckMs) || STUCK_MS)) return;
+            if (was && was.round === round && steady() - was.at < ((opts && opts.stuckMs) || STUCK_MS)) return Promise.resolve(false);
             const mine = round, ask = { round: mine, at: steady() };
             asking[f] = ask;
             const end = () => { if (asking[f] === ask) delete asking[f]; };
-            p.getValue(f, 3000).then((v) => {
+            return Promise.resolve().then(() => p.getValue(f, 3000)).then((v) => {
                 const latest = asking[f] === ask;          // a read sent after this one owns the field now
                 end();
-                if (latest && mine === round && !down) handlers[f](v);
-            }).catch(end);
-        });
+                if (!(latest && mine === round && !down)) return false;
+                try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); }
+                return true;
+            }, () => { end(); return false; });
+        };
+        const fetchAll = () => fields.forEach(fetchOne);
+        // one field, now, with the same one-read-in-flight rule (Car.fastRpm asks the engine speed this way)
+        res.read = (f) => (res.available && !down ? fetchOne(f) : Promise.resolve(false));
         // on demand, the same re-read: a parked car notifies nothing that does not change (F275)
         res.refresh = () => { if (res.available && !down) setImmediate(fetchAll); };
         await nativeTick(() => {

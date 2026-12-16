@@ -80,6 +80,9 @@ const SIGNALS = {
 /* No engine runs below this. A hybrid's engine stopping leaves its last value of the run-down as
  * the signal (160 rpm seen with the engine off), so anything lower reads as stopped. */
 const ENGINE_STOPPED_RPM = 400;
+// Car.fastRpm: ask after 40 ms without a value (so at most 25 a second), back off up to 2 s, look again once a second
+// while there is nothing to ask
+const FAST_RPM = { gapMs: 40, maxMs: 2000, idleMs: 1000 };
 const engineRpm = (v) => (typeof v === 'number' && v < ENGINE_STOPPED_RPM ? 0 : v);
 
 /**
@@ -188,10 +191,10 @@ class Car {
         Object.keys(extra || {}).forEach((iface) => Object.keys(extra[iface]).forEach((f) => add(iface, f, extra[iface][f])));
         // a parked car sends nothing new for minutes (fields are notified on change), so "no data for
         // a while" doesn't mean "no car": once a signal's provider is there, stay on live data
-        this.subs = [];
+        this.subs = []; this.subBy = {};
         this.t0 = Date.now();
         Object.keys(watches).forEach((iface) => ctx.signals.watch(iface, '1', watches[iface], this.log)
-            .then((s) => { this.subs.push(s); this.log.info('signal ' + iface.split('.').pop() + (s.error ? ' error: ' + s.error : ' subscribed')); }));
+            .then((s) => { this.subs.push(s); this.subBy[iface] = s; this.log.info('signal ' + iface.split('.').pop() + (s.error ? ' error: ' + s.error : ' subscribed')); }));
 
         // demo feed (20 Hz), only while the demo is on; with the car's data it looks once a second whether the demo is
         // wanted (the app in the background, on a car, costs no timer 20 times a second). On a busy or slow CPU the
@@ -277,6 +280,39 @@ class Car {
     /** Re-read every watched field that has a getter, once: a standing car notifies nothing that does not change, so a
      * check that needs fresh values (Datalog's xDrive gates) asks for them (F275). Each value keeps its own time (at). */
     refresh() { (this.subs || []).forEach((s) => { if (s && typeof s.refresh === 'function') try { s.refresh(); } catch (e) { /* the next one */ } }); }
+    /**
+     * fastRpm(true): the engine speed is also asked for whenever none came for 40 ms (a shift light needs it sooner
+     * than the car notifies it): at most 25 reads a second, one in flight. A read that brings no value waits longer,
+     * doubling up to 2 s; an engine at rest is asked every 2 s. Nothing is asked in demo or while the provider is
+     * away. fastRpm(false) stops it. Needs the group 'rpm'.
+     */
+    fastRpm(on) {
+        if (!on) { if (this.fast && this.fast.timer) clearTimeout(this.fast.timer); this.fast = null; return; }
+        if (this.fast) return;
+        const [iface, field] = SIGNALS.rpm;
+        const F = this.fast = { wait: 0, timer: null };
+        const next = (ms) => {
+            if (this.fast !== F) return;
+            F.timer = setTimeout(tick, Math.max(0, ms));
+            if (F.timer.unref) F.timer.unref();
+        };
+        const tick = () => {
+            F.timer = null;
+            if (this.fast !== F) return;
+            const sub = this.subBy[iface];
+            if (this.demoActive || !sub || typeof sub.read !== 'function' || !sub.available) return next(FAST_RPM.idleMs);
+            const since = Date.now() - (this.at.rpm || 0);
+            if (since < FAST_RPM.gapMs) return next(FAST_RPM.gapMs - since);
+            const t0 = Date.now();
+            Promise.resolve().then(() => sub.read(field)).catch(() => false).then((got) => {
+                const fresh = got && (this.at.rpm || 0) >= t0;
+                F.wait = !fresh ? Math.min(FAST_RPM.maxMs, Math.max(FAST_RPM.gapMs * 2, F.wait * 2))
+                    : this.live.rpm === 0 ? FAST_RPM.maxMs : 0;
+                next(Math.max(F.wait, FAST_RPM.gapMs - (Date.now() - t0)));
+            });
+        };
+        next(0);
+    }
     /** The demo drive's rev limit (the app's redline). */
     setRedline(rpm) { this.sim.setRedline(rpm); }
 
