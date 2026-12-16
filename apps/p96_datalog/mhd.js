@@ -239,7 +239,8 @@ class MhdLink {
         const { ReadOnlyDiag } = kit('readonly-diag');
         const diag = new Diag(signals, log);
         diag.quiet = true;
-        PRIVATE.set(this, { diag: diag, ro: new ReadOnlyDiag(signals, log), ready: null, wake: { at: 0, gap: 0 } });
+        // reads: a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224)
+        PRIVATE.set(this, { diag: diag, ro: new ReadOnlyDiag(signals, log, { busyMs: 50 }), ready: null, wake: { at: 0, gap: 0 } });
     }
     init() {
         const p = PRIVATE.get(this);

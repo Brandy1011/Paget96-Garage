@@ -65,6 +65,13 @@ test('moving, or a speed that is old or missing: no DTC and no DSC off, but DSC 
     const r = rig().car('DSC_EIN').press('off'); r.speed = 5; r.press('off'); assert.deepStrictEqual(r.sent, [], 'it moved off between the two presses');
     r.speed = 0; r.press('off'); assert.deepStrictEqual(r.sent, [], 'and the first press is gone');
 });
+test('main.js gives the speed its own time, and asks a standing car again on the Drift page (F275)', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    const at = src.indexOf('new DS.Stability('), wire = src.slice(at, src.indexOf('});', at));
+    assert(/car: \(\) => \(\{ speed: L\.speed, t: car && car\.at \? car\.at\.speed : null \}\)/.test(wire), 'the time of the speed itself, not of the last sample');
+    assert(!/t: L\.speedT/.test(wire), 'a fresh rpm sample must not make an old speed fresh');
+    assert(/m\.ui\.page === 'Drift' &&\s*m\.setting\(DS\.SETTING\) === true && t - dsAsked >= 1000\) \{ dsAsked = t; car\.refresh\(\); \}/.test(src), 'asked once a second while the buttons show');
+});
 test('a car that does not say how its DSC stands: only DSC on', () => {
     const r = rig().press('dtc').press('off').press('off'); assert.deepStrictEqual(r.sent, []);
     r.press('on'); assert.deepStrictEqual(r.sent, ['DSC_EINSCHALTEN']);

@@ -154,8 +154,17 @@ mgu.run({
         const DS = require('./stability');
         const ds = m.ds = new DS.Stability({ log, demo: () => m.isDemo(), on: () => m.setting(DS.SETTING) === true,
             write: (v) => (tpms && tpms.available ? ctx.signals.set(tpms.proxy, 'chassisControl', v) : null),
-            car: () => ({ speed: L.speed, t: L.speedT }),
+            // the speed's own time, not the last sample's: a fresh rpm never passes a standstill test with an old speed (F275)
+            car: () => ({ speed: L.speed, t: car && car.at ? car.at.speed : null }),
             onChange: () => UI.frameWake() });
+        // a standing car sends its speed only when it changes: while the buttons are on and the Drift page shows, the
+        // car's values are asked for once a second, so a car that stands still stays known as standing (F275)
+        let dsAsked = 0;
+        setInterval(safe('stability ask', () => {
+            const t = Date.now();
+            if (car && car.refresh && !m.isDemo() && shown && m.ui.view === 'main' && m.ui.page === 'Drift' &&
+                m.setting(DS.SETTING) === true && t - dsAsked >= 1000) { dsAsked = t; car.refresh(); }
+        }), 500);
         // the driving mode, for the Kickdown table of the Shifts page (T200): only listened to
         ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', { statusDSCSwitchHMI: (v) => ds.state(v, Date.now()),
             statusFESVehicleDynamicSwitchHMI: (v) => { const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v; if (raw !== undefined && raw !== null && raw !== '' && raw !== 'SIGNAL_UNBEFUELLT') L.mode = raw; } }, log)
@@ -222,7 +231,8 @@ mgu.run({
             if (!dme) {
                 if (!opening) {
                     opening = (async () => {
-                        link = new ReadOnlyDiag(ctx.signals, log);
+                        // a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224)
+                        link = new ReadOnlyDiag(ctx.signals, log, { busyMs: 50 });
                         await link.init();
                         // the cooling reads (T102) only on an engine known to burn petrol (lib/engine.js)
                         dme = new DmeReader(link, { log, onValues: safe('engine values', onValues), onError: (e) => appGuard.fail('engine unit loop', e), units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });
