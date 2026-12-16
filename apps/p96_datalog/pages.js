@@ -215,6 +215,8 @@ function pageNow(cv, m, t) {
     const outsideGap = isNum(v.intake) && isNum(v.outside) ? v.intake - v.outside : null;
     const chargeGap = isNum(v.charge) && isNum(v.intake) ? v.charge - v.intake : null;
     const rw = runWords(m, now), last = log.last, running = log.state === 'run';
+    // after hard driving, while the car stands: the turbo cool-down count leads the cards (T92), a hint only
+    const cool = m.coolDown ? m.coolDown() : null;
     const lastSpeeds = last ? thin(column(last, 'v'), 40).map(U.speed) : null;
     // [the value the card needs, the card]: only the ones this car reports, in this order, as many as fit
     const cards = [
@@ -244,6 +246,10 @@ function pageNow(cv, m, t) {
                 sub: lo ? 'lowest: ' + lo + ', of the four' : 'from the tyre sensors', info: INFO.tyresNow };
         })()],
     ].filter((c) => !c[0] || m.has(c[0])).map(oldMark(m));
+    if (cool) {
+        cards.unshift(cool.done ? { label: 'Turbo cool-down', value: 'OK', unit: '', sub: 'fine to switch off', color: 'ok', info: INFO.coolDown }
+            : { label: 'Turbo cool-down', value: cool.left, decimals: 0, unit: 's', sub: 'keep idling, then switch off', color: 'amber', info: INFO.coolDown });
+    }
     // with the boost ring: 3 x 2 cards beside it; without: 4 x 2 over the whole width
     // (three cards or fewer: one row, each the full height, so the page is not half empty)
     // (four cards beside the ring: two by two, so none is left alone on a row)

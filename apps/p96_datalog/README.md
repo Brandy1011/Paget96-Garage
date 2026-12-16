@@ -83,6 +83,11 @@ value (remembered for this car). Demo data shows everything a car of the chosen 
 | How to use | ![](../../docs/media/p96_datalog/help.png) |
 | Settings | ![](../../docs/media/p96_datalog/settings.png) |
 
+**Turbo cool-down.** After hard driving (boost over 1 bar or the engine over 5000 rpm for a few seconds), the Now page
+puts a Turbo cool-down card first while the car stands with the engine running: the seconds left of a 90 s count from
+the last hard moment, then "fine to switch off" for 10 s. A gentle drive home counts too. It is only a hint: Datalog
+never switches the engine off.
+
 The screenshots and GIFs come from the upstream emulator (the car's own draw engine) on demo data.
 
 **What it reads from the car.** It reads; the only requests that are not reads are the switches below, each off until you turn it on. From the car's own broadcasts: speed, engine speed, engine

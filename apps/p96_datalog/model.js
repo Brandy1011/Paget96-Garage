@@ -32,6 +32,7 @@ const { StartLights } = require('./startlights');
 const { Slide, Quiet } = require('./slide');
 const { Laps } = require('./laps');
 const { LapDemo } = require('./lapdemo');
+const { CoolDown } = require('./cooldown');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -339,6 +340,10 @@ class Model {
         if (!this[ug]) this[ug] = new M.UpshiftGrade();
         this[ug].feed(t, num(this.v.gear), num(this.v.rpm), () => { const st = this.warmup(); return { at: st.shift, limit: st.cold ? st.rpm : st.redline }; });
         this._limitsFeed(t);
+        // the turbo cool-down count after hard driving (T92): the demo and the car each their own
+        const cd = demo ? 'coolDemo' : 'coolReal';
+        if (!this[cd]) this[cd] = new CoolDown();
+        this[cd].feed(t, this.v);
         // tyre pressures when the session started: the first full set
         const p = this.v.tyres && this.v.tyres.p;
         if (!this.cold && p && M.WHEELS.every((k) => typeof p[k] === 'number')) this.cold = Object.assign({}, p);
@@ -426,6 +431,12 @@ class Model {
 
     /** The newest graded upshift of the last 3 s (T282): { word, rpm, gear } or null. */
     upshift() { const g = this[this.isDemo() ? 'upDemo' : 'upReal']; return g ? g.shown(this.lastT || Date.now(), 3000) : null; }
+
+    /** The turbo cool-down prompt now (T92, cooldown.js): null, or { left: s, done, peak: bar }. Engines only. */
+    coolDown() {
+        const c = this[this.isDemo() ? 'coolDemo' : 'coolReal'];
+        return c && (this.has('boost') || this.has('rpm')) && this.car().engine !== false ? c.state(this.lastT || Date.now()) : null;
+    }
 
     /** The runs of the session going on now (less than 2 h since the last run), newest last. */
     sessionRuns() {

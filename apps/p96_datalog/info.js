@@ -319,6 +319,11 @@ const INFO = {
             'intercooler needs time; a rising oil line during a session is normal up to about ' + M.ZONES.oil.hot + ' °C.',
         note: 'Let the engine idle a minute after hard runs, the turbo cools down.',
     },
+    coolDown: { label: 'Turbo cool-down', title: 'Let the turbo cool before you switch off', draw: A.boostArt,
+        text: 'After hard driving (boost over 1 bar or the engine over 5000 rpm for a few seconds), this card counts 90 s from ' +
+            'the last hard moment while the car stands with the engine running. Driving gently home counts too, so often there is ' +
+            'nothing left to wait for when you stop.',
+        note: 'Only a hint: Datalog never switches the engine off and sends nothing to the car. The 90 s is a rule of thumb, not tested on every car.' },
     oil: { label: 'Engine oil', title: 'Engine oil temperature', draw: THERMO('oil'),
         text: 'From the car\'s engine signals. Cold oil is thick and protects less; the engine unit limits revs and power until it is warm.',
         note: 'Ready from ' + M.ZONES.oil.cold + ' °C, normal up to ' + M.ZONES.oil.hot + ' °C, too hot over ' + M.ZONES.oil.limit + ' °C.' },
