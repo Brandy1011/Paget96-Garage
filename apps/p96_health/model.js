@@ -685,19 +685,35 @@ const WHEEL_NAMES = { FL: 'Front left', FR: 'Front right', RL: 'Rear left', RR: 
 /**
  * Tyres: which one is low now (warn bar below the average of the others) and which one loses air over the weeks
  * faster than the other three (the weather moves all four alike). cold: { FL: [[t, bar]] ... } daily cold pressures. Returns
- * { low: wheel | null, lowBy, lowByText, leak: wheel | null, perWeek, perWeekText, slopes, color, text, hint }; units: the
- * Units setting, for the texts only (bar or psi, lib/units.js); every number stays in bar.
+ * { low: wheel | null, lowBy, lowByText, leak: wheel | null, perWeek, perWeekText, slopes, color, text, hint, dev: { wheel: bar
+ * against the car's target }, under: wheel | null, underBy, target }; units: the Units setting, for the texts only (bar or
+ * psi, lib/units.js); every number stays in bar. target: { FL... } the car's own target pressures (TPMS), or null.
  */
-function tyreCheck(now, cold, warn, units) {
+function tyreCheck(now, cold, warn, units, target) {
     warn = warn || 0.1;
     const pu = UN.of(units), pt = (b) => pu.press(b).toFixed(pu.pressD) + ' ' + pu.pressU;
-    const out = { low: null, lowBy: 0, leak: null, perWeek: 0, slopes: {}, color: 'dim', text: 'no pressures yet', hint: '' };
+    const out = { low: null, lowBy: 0, leak: null, perWeek: 0, slopes: {}, color: 'dim', text: 'no pressures yet', hint: '',
+        dev: {}, under: null, underBy: 0, target: null };
     const have = WHEELS.filter((w) => now && now[w] != null);
+    // each wheel against the pressure the car itself asks for (I206): the headline when the car sends it. Only a wheel
+    // under it by the warning step or more matters; a warm tyre over it after a drive is normal and says nothing
+    WHEELS.forEach((w) => {
+        const t = target && target[w], p = now && now[w];
+        if (typeof t === 'number' && t > 0.5 && typeof p === 'number') out.dev[w] = Math.round((p - t) * 100) / 100;
+    });
+    const devs = Object.keys(out.dev);
+    if (devs.length) {
+        out.target = target;
+        devs.forEach((w) => { if (out.dev[w] <= -warn + 1e-9 && -out.dev[w] > out.underBy) { out.under = w; out.underBy = -out.dev[w]; } });
+    }
     if (have.length === 4) {
+        // with the car's target on all four, each wheel's distance from its own target is compared, so a car that asks
+        // more at the rear than at the front is not one low front tyre
         let worst = null, by = 0;
+        const rel = (x) => (devs.length === 4 ? out.dev[x] : now[x]);
         WHEELS.forEach((w) => {
-            const others = WHEELS.filter((x) => x !== w).map((x) => now[x]);
-            const diff = others.reduce((a, b) => a + b, 0) / 3 - now[w];
+            const others = WHEELS.filter((x) => x !== w).map(rel);
+            const diff = others.reduce((a, b) => a + b, 0) / 3 - rel(w);
             if (diff > by) { by = diff; worst = w; }
         });
         if (by >= warn - 1e-9) { out.low = worst; out.lowBy = Math.round(by * 100) / 100; }
@@ -721,14 +737,19 @@ function tyreCheck(now, cold, warn, units) {
         out.color = 'warm';
         out.text = 'Losing about ' + out.perWeekText + ' a week more than the others.';
         out.hint = 'A slow leak is likely: check the valve and tread for a nail.';
+    } else if (out.under) {
+        out.color = 'warm';
+        out.text = WHEEL_NAMES[out.under] + ' is ' + pt(out.underBy) + ' under the car\'s target.';
+        out.hint = 'The car asks for ' + pt(target[out.under]) + ' there: fill it when the tyres are cold.';
     } else if (out.low) {
         out.color = 'warm';
         out.text = WHEEL_NAMES[out.low] + ' is ' + out.lowByText + ' lower than the others.';
         out.hint = 'Check it cold and fill it to the door pillar value.';
     } else {
         out.color = 'ok';
-        out.text = 'All four hold their pressure.';
-        out.hint = 'Compared with each other and over the weeks.';
+        out.text = devs.length === 4 ? 'All four at the car\'s target.' : 'All four hold their pressure.';
+        out.hint = devs.length === 4 ? 'None under it by ' + pt(warn) + ' or more, and none losing air over the weeks.'
+            : 'Compared with each other and over the weeks.';
     }
     return out;
 }
@@ -1007,7 +1028,7 @@ function derive(S, values, textOf) {
     // the engine's own items only where the car has that engine: no plugs on a diesel, no oil or air filter on an EV
     const eng = S.engine;
     if (eng && eng.fuel) S.ours = S.ours.filter((o) => !(o.key === 'plugs' && !eng.petrol) && !((o.key === 'oil' || o.key === 'air') && eng.engine === false));
-    S.tyres = has(caps, 'tpms') ? tyreCheck(S.pressures, S.cold, vals.tyreWarn || 0.1, vals.units) : null;
+    S.tyres = has(caps, 'tpms') ? tyreCheck(S.pressures, S.cold, vals.tyreWarn || 0.1, vals.units, S.targets) : null;
     const fl = S.units && has(caps, 'faults') ? listOf(S.units, 'fault').concat(has(caps, 'perm') ? listOf(S.units, 'perm') : []) : null;
     const oil = !has(caps, 'oilLevel') || !S.fluids || S.fluids.oilCl == null ? null : S.fluids.oilCl < 20 ? 'low' : 'ok';
     const bat = has(caps, 'volts') && S.battery ? S.battery.rest : null;

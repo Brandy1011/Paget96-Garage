@@ -389,6 +389,16 @@ test('tyres: a slow leak in one while the others hold, and a low one', () => {
     const even = M.tyreCheck({ FL: 2.2, FR: 2.2, RL: 2.2, RR: 2.21 }, {}, 0.1);
     assert.strictEqual(even.color, 'ok');
     assert.strictEqual(M.tyreCheck({}, {}).color, 'dim');
+    // I206: the car's own target first; under it by the warning step matters, over it (a warm tyre) does not
+    const tg = { FL: 2.5, FR: 2.5, RL: 2.8, RR: 2.8 };
+    const under = M.tyreCheck({ FL: 2.5, FR: 2.52, RL: 2.6, RR: 2.75 }, {}, 0.1, 'metric', tg);
+    assert.strictEqual(under.under, 'RL');
+    assert.strictEqual(under.dev.RL, -0.2);
+    assert.ok(under.color === 'warm' && /Rear left is 0.20 bar under the car's target/.test(under.text), under.text);
+    const warmTyres = M.tyreCheck({ FL: 2.8, FR: 2.8, RL: 3.1, RR: 3.1 }, {}, 0.1, 'metric', tg);
+    assert.ok(warmTyres.under === null && warmTyres.color === 'ok' && /at the car's target/.test(warmTyres.text), warmTyres.text);
+    // no target or a no-value target (0): as before, the four against each other
+    assert.strictEqual(M.tyreCheck({ FL: 2.2, FR: 2.2, RL: 2.2, RR: 2.21 }, {}, 0.1, 'metric', { FL: 0, FR: null }).text, 'All four hold their pressure.');
 });
 test('F329: a slow leak is still found when the weather cools all four tyres', () => {
     const DAYMS = 86400000, t0 = Date.UTC(2026, 9, 1);

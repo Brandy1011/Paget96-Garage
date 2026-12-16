@@ -261,6 +261,14 @@ mgu.run({
                     if (M.WHEELS.every((w) => t[w] == null)) return;
                     live.tyreTemps = t; live.tAt = Date.now();
                 },
+                // the pressure the car itself asks for on each wheel (I206), as Datalog and HUD read it
+                statusTargetTyrePressure: (v) => {
+                    const bar = Bus.tyreBar;
+                    const t = { FL: bar(v && v.targetPressureTyreFLH), FR: bar(v && v.targetPressureTyreFRH),
+                        RL: bar(v && v.targetPressureTyreRLH), RR: bar(v && v.targetPressureTyreRRH) };
+                    if (M.WHEELS.every((w) => t[w] == null)) return;
+                    live.targets = t; live.tgAt = Date.now();
+                },
             }],
             // the Drive check's outside air and gearbox oil (as Datalog reads them)
             ['de.bmw.infrastructure.EnvironmentalInformation', {
@@ -870,6 +878,7 @@ mgu.run({
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
                     parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now),
                     pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
+                    targets: live.targets && Date.now() - live.tgAt < 5 * 60000 ? live.targets : null,
                     fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow },
                     warm: P.warm ? { oil: P.warm.oil, coolant: P.warm.coolant, minutes: Math.max(1, P.warm.oil.length / 2), when: M.ago(P.warm.at, now) } : null,
                     scores: P.scores, changes: P.changes, obd: P.obd, eng: eng, misfires: misfires.list, events: evlog.list,

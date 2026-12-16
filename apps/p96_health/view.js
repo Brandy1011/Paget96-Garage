@@ -764,7 +764,9 @@ function tyres(cv, S, V, A, t) {
     const lw = UI.pw(700), pr = S.pressures || {}, ty = S.tyres || {}, u = UNITS.of((S.values || {}).units);
     UI.card(cv, X0, TOP, lw, UI.hh(), 'Pressure now' + (S.coldNow ? ' (cold)' : ''), { info: info('pressure') });
     const cx = X0 + lw / 2, cy = TOP + Math.round(UI.hh() / 2) + 8, ck = Math.min(1.5, (UI.hh() - 60) / 310), cols = {};
-    const tyc = (w) => (pr[w] == null ? 'dim' : ty.leak === w || ty.low === w ? 'warm' : 'ok');
+    const dev = ty.dev || {}, warn = ((S.values || {}).tyreWarn) || 0.1;
+    const under = (w) => dev[w] != null && dev[w] <= -warn + 1e-9;
+    const tyc = (w) => (pr[w] == null ? 'dim' : ty.leak === w || ty.low === w || under(w) ? 'warm' : 'ok');
     M.WHEELS.forEach((w) => { cols[w] = col(tyc(w)); });
     UI.carWithTyres(cv, cx, cy, ck, cols);
     [['FL', -1, -1], ['FR', 1, -1], ['RL', -1, 1], ['RR', 1, 1]].forEach((q) => {
@@ -775,6 +777,8 @@ function tyres(cv, S, V, A, t) {
         // under it the tyre's temperature from the same sensor, where the car sends it
         const tt = (S.tyreTemps || {})[w];
         cv.text((tt == null ? '' : Math.round(u.temp(tt)) + ' ' + u.tempU + '  ') + w, ax, ty0 + 28, 16, C.dim, { align: al, literal: true });
+        // under the car's target: by how much, only where it matters (I206)
+        if (under(w)) cv.text(u.press(-dev[w]).toFixed(u.pressD) + ' ' + u.pressU + ' under target', ax, ty0 + 50, 16, C.amber, { align: al, literal: true });
     });
     // the trend of the wheel that matters (the leaking or low one, else rear left), with the others' mean
     const rx = X0 + lw + 14, rw = X1 - rx, w = ty.leak || ty.low || 'RL';
