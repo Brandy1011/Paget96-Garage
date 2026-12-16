@@ -23,7 +23,8 @@
  * rest of the drive (Datalog's air and pressure cards went to dashes after 1.5 h of driving).
  * An identifier a unit refused as out of range (7F 22 31) on its own is not asked again for REFUSED_MS: read() gives
  * the same refusal back without sending (I135; a page polling ten identifiers a unit lacks sent ten requests a
- * second for nothing). A wake of the unit or of the car forgets the refusals.
+ * second for nothing). A wake of the unit or of the car forgets the refusals. engine(rpm), fed the engine speed,
+ * probes every held unit at once when the engine starts (I365).
  * stats: requests sent, replies and the time they took (ms / timed), ones without an answer (missed),
  * refused requests (blocked).
  *
@@ -43,6 +44,7 @@ const MAX_DIDS = 8;                   // identifiers in one 22 request
 const RETRY_MIN_MS = 2000;            // a held unit: the first probe after this long
 const RETRY_MAX_MS = 16000;           // and the gap doubles up to this
 const REFUSED_MS = 30000;             // an identifier refused as out of range: not asked again for this long
+const ENGINE_RUN_RPM = 400;           // engine(rpm): at or above this the engine runs (kit/runtime/car.js reads lower as stopped)
 const DISCOVER = Object.freeze([0xF1, 0x50]);
 const LINKS = new WeakMap();          // ReadOnlyDiag -> its Diag, out of reach of the app
 
@@ -105,6 +107,20 @@ class ReadOnlyDiag {
         if (this.retry) delete this.retry[target];
         const r = this.refused || {};
         Object.keys(r).forEach((k) => { if (k.split(':')[0] === String(target)) delete r[k]; });
+    }
+
+    /**
+     * The engine speed, as the app gets it (Car's rpm): when the engine starts (from below ENGINE_RUN_RPM to above
+     * it) every held unit is probed at its next read, with the gap back at its start, since units that slept with the
+     * engine off often answer once it runs (I365). The misses stay: a unit that is still quiet stays held.
+     */
+    engine(rpm) {
+        if (typeof rpm !== 'number' || !isFinite(rpm)) return;
+        const runs = rpm >= ENGINE_RUN_RPM, was = this.runs;
+        this.runs = runs;
+        if (!runs || was !== false) return;
+        const t = this.now();
+        Object.keys(this.misses).forEach((k) => { if (this.silent(Number(k))) this.retry[k] = { at: t, gap: RETRY_MIN_MS / 2 }; });
     }
 
     /** A held unit: may a probe go now? Sets the next one (the gap doubles up to RETRY_MAX_MS). */
@@ -209,4 +225,4 @@ class ReadOnlyDiag {
     }
 }
 
-module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS };
+module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, ENGINE_RUN_RPM };

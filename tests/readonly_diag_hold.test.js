@@ -103,6 +103,39 @@ test('an identifier refused as out of range is given the same refusal for 30 s w
     s.refuse = false;
     assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'a wake of the unit forgets the refusal');
 });
+test('an engine start probes a held unit at once, and only a start does (I365)', async () => {
+    const s = pretend();
+    let t = 1e6;
+    const ro = new ReadOnlyDiag(s, quiet, { gapMs: 1, now: () => t });
+    await ro.init();
+    s.answer = false;
+    for (let i = 0; i < 5; i++) await ro.read(0x12, 0x4A2D, 50);
+    assert.strictEqual(ro.silent(0x12), true);
+    let n = s.calls;
+    ro.engine(0); ro.engine(150);              // off, and the 160 rpm an engine at rest sends
+    await ro.read(0x12, 0x4A2D, 50);
+    assert.strictEqual(s.calls, n, 'engine off: held, no probe');
+    ro.engine(800);                            // it starts
+    await ro.read(0x12, 0x4A2D, 50);
+    assert.strictEqual(s.calls, n + 1, 'probed at once on the start');
+    await ro.read(0x12, 0x4A2D, 50);
+    assert.strictEqual(s.calls, n + 1, 'then the gap again');
+    n = s.calls;
+    ro.engine(2500); ro.engine(NaN); ro.engine(undefined);
+    await ro.read(0x12, 0x4A2D, 50);
+    assert.strictEqual(s.calls, n, 'running on, or no value: no new probe');
+    ro.engine(0); s.answer = true; ro.engine(900);
+    assert.ok(await ro.read(0x12, 0x4A2D, 50), 'the next start probes again and the unit is back');
+    assert.strictEqual(ro.silent(0x12), false);
+    const r2 = new ReadOnlyDiag(s, quiet, { gapMs: 1, now: () => t });
+    await r2.init();
+    s.answer = false;
+    for (let i = 0; i < 5; i++) await r2.read(0x18, 0x4A2D, 50);
+    n = s.calls;
+    r2.engine(3000);                           // the app started with the engine running: not a start
+    await r2.read(0x18, 0x4A2D, 50);
+    assert.strictEqual(s.calls, n, 'a first value that runs is not a start');
+});
 
 (async function () {
     let failed = 0;
