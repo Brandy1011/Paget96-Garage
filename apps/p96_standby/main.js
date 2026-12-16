@@ -109,9 +109,12 @@ mgu.run({
         const hist = { outside: [], volts: [], seq: 0 };
         let lastCar = 0;
         const fuelMean = new M.FuelMean();
-        let speedAt = 0;                         // when the car last sent its speed
-        const SPEED_OLD_MS = 30000;              // no speed for this long: the car went silent, the last one is not fed on (F276)
-        const put = (k, v) => { live[k] = v; if (v !== null && v !== undefined) { seen.mark(k); lastCar = now(); } };
+        // F276: the car sends its speed only when it changes, so an old speed is fed on, but not once the car went silent:
+        // no signal at all for 30 s, or no speed for 10 min (then a drive cut off while moving ends at its last sign of life)
+        let speedAt = 0, busAt = 0;              // when the car last sent its speed, and any signal
+        const BUS_QUIET_MS = 30000, SPEED_OLD_MS = 600000;
+        const speedNow = (t) => (t - busAt <= BUS_QUIET_MS && t - speedAt <= SPEED_OLD_MS ? live.speed : null);
+        const put = (k, v) => { live[k] = v; busAt = now(); if (v !== null && v !== undefined) { seen.mark(k); lastCar = now(); } };
         const onOff = (x) => (x === true || x === 1 || /(_EIN|_ON|^EIN|^ON)$/.test(String(x)) ? true : x === false || x === 0 || /(_AUS|_OFF|^AUS|^OFF)$/.test(String(x)) ? false : null);
         const entries = (v, key, out) => {
             out = out || [];
@@ -245,7 +248,7 @@ mgu.run({
             if (!usingDemo()) {
                 const was = drives.cur;
                 // a speed the car stopped sending is not fed on: a drive cut off while moving ends instead of adding km
-                drives.feed(t, t - speedAt <= SPEED_OLD_MS ? live.speed : null, live.outside, live.fuelAvg);
+                drives.feed(t, speedNow(t), live.outside, live.fuelAvg);
                 const c = drives.cur;
                 if (booking()) book.level(live.fuelL, t, c ? c.km : 0);
                 if (c && c !== was) { book.mark(c); c.odo0 = live.odo; }
