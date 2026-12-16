@@ -30,7 +30,7 @@ files.forEach((f) => {
         ? Object.entries(JSON.parse(text))
         : text.split(/\r?\n/).filter((l) => l.indexOf('\t') >= 0).map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]);
     pairs.forEach(([k, v]) => {
-        if (typeof v === 'string' && /[–—]/.test(v)) bad.push(path.relative(root, f) + ': ' + k);
+        if (typeof v === 'string' && /[\u2013\u2014]/.test(v)) bad.push(path.relative(root, f) + ': ' + k);
     });
 });
 if (bad.length) {
