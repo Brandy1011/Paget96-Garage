@@ -24,6 +24,7 @@ and only the service items the car itself can reset get a Reset. The screenshots
 | Faults: details and freeze frame | ![](../../docs/media/p96_health/fault-details.png) |
 | Faults: history (every scan kept) | ![](../../docs/media/p96_health/faults-history.png) |
 | Faults: readiness (engine light and emission monitors) | ![](../../docs/media/p96_health/faults-readiness.png) |
+| Faults: the car, each unit that answered where it sits | ![](../../docs/media/p96_health/faults-car.png) |
 | Clear faults: the confirmation (the engine unit not ticked) | ![](../../docs/media/p96_health/clear.png) |
 | Clear faults: the engine unit ticked, with its warning | ![](../../docs/media/p96_health/clear-engine.png) |
 | Clear faults: what came back | ![](../../docs/media/p96_health/cleared.png) |
@@ -33,6 +34,7 @@ and only the service items the car itself can reset get a Reset. The screenshots
 | Service: add a part | ![](../../docs/media/p96_health/service-add.png) |
 | Service: reset one of the car's items | ![](../../docs/media/p96_health/service-reset.png) |
 | Tyres: pressures and the 4 week trend | ![](../../docs/media/p96_health/tyres.png) |
+| Tyres: your summer, winter and all-season sets, which one is on the car | ![](../../docs/media/p96_health/tyre-sets.png) |
 | Fluids: levels and warm-up | ![](../../docs/media/p96_health/fluids.png) |
 | Engine: one value at a time (misfires, rough running, ignition), a bar per cylinder bank by bank, the normal band shaded; knock, camshafts, lambda, rail | ![](../../docs/media/p96_health/engine.png) |
 | Events: what happened to the engine one after the other (misfire, knock, lean or rich, low rail, hot), every value of that moment and the 20 s before it | ![](../../docs/media/p96_health/events.png) |
