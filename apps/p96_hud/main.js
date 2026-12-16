@@ -371,7 +371,7 @@ mgu.run({
 
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false };
         st.report = Report.forApp(ctx);
-        const go = (i) => { st.page = 'main'; st.tab = (i + P.TABS.length) % P.TABS.length; };
+        const go = (i) => { st.page = 'main'; st.tab = (i + P.TABS.length) % P.TABS.length; if (P.TABS[st.tab] === 'Setup') readSwitchesNow(); };
         const LIM = { hudSize: [60, 140], hudX: [-200, 200], hudY: [-160, 160] };
         const act = {
             tab: (i) => go(i), help: () => { st.page = 'help'; }, settings: () => { st.page = 'settings'; }, back: () => { st.page = 'main'; },
@@ -392,7 +392,27 @@ mgu.run({
                 settings.set('hudX', 0, 'user'); settings.set('hudY', 0, 'user'); settings.set('hudSize', 100, 'user');
             },
             demoOff: () => settings.set('demo', 'off', 'user'),
+            // Setup (T477): ask the owning app to change its own setting (lib/ui.js askSwitch); its own value shows again
+            // once it has taken the ask, or after ASK_SHOW_MS
+            flip: (app, key, v) => {
+                try { UI.askSwitch(fs, null, app, key, v); st.asked[app + '/' + key] = v; askedAt[app + '/' + key] = now(); log.info('switches: asked ' + app + ' ' + key + ' ' + (v ? 'on' : 'off')); } catch (e) { log.warn('switches: ' + String(e && e.message || e).slice(0, 80)); }
+                readSwitchesNow();
+            },
         };
+        // the other apps' switches (T477), read every 2 s while Setup is open; the HUD's own are in its Settings
+        const ASK_SHOW_MS = 4000, askedAt = {};
+        st.switches = []; st.asked = {};
+        function readSwitchesNow() {
+            let list = [];
+            try { list = (UI.readSwitches ? UI.readSwitches(fs) : []).filter((a) => a.app !== (ctx.spec || {}).id); } catch (e) { list = []; }
+            st.switches = list;
+            const t = now();
+            Object.keys(st.asked).forEach((id) => {
+                const a = list.filter((x) => id.indexOf(x.app + '/') === 0)[0], it = a && a.items.filter((x) => a.app + '/' + x.key === id)[0];
+                if ((it && !!it.value === st.asked[id]) || !it || t - askedAt[id] > ASK_SHOW_MS || t < askedAt[id]) { delete st.asked[id]; delete askedAt[id]; }
+            });
+        }
+        setInterval(() => { if (st.page === 'main' && P.TABS[st.tab] === 'Setup') readSwitchesNow(); }, 2000);
         ui.onClick('BTN_PAGE', () => go(st.tab + 1));
         ui.onClick('BTN_PREV', () => go(st.tab - 1));
         ui.onClick('BTN_SETTINGS', () => { st.page = st.page === 'settings' ? 'main' : 'settings'; });
@@ -418,7 +438,7 @@ mgu.run({
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)
             const cd = car.data() || {};
-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.diag, st.mapLine, st.placeMode, cd.rpm, cd.speed, cd.gear]);
+            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.diag, st.mapLine, st.placeMode, st.switches, st.asked, cd.rpm, cd.speed, cd.gear]);
             if (!UI.frameDue(sig, t)) return;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);

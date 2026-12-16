@@ -25,7 +25,7 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN;
 const ctlFace = UI.ctlFace;
 const lit = { literal: true };
 const TITLE = 'HUD';
-const TABS = ['HUD', 'Position'];
+const TABS = ['HUD', 'Position', 'Setup'];
 
 const LAYOUTS = [['drive', 'Drive', 'Your values'], ['track', 'Track', 'Shift lights'], ['turn', 'Turn', 'Next turn'], ['minimal', 'Minimal', 'Gear, speed']];
 const MODE_CHOICES = [['same', 'As set'], ['drive', 'Drive'], ['track', 'Track'], ['minimal', 'Minimal'], ['hidden', 'Hidden']];
@@ -87,6 +87,9 @@ const INFO = {
             'Turn: the next turn with its distance and street, while a route runs.\n\nMinimal: the gear and the speed.' },
     position: { label: 'Position', title: 'Where it sits on the glass', draw: ART.positionArt,
         text: 'Every HUD shows a slightly different part of its picture, and every driver sits a little differently. Move the picture and change its size until all of it is in view and it does not cover BMW\'s own speed and limit sign.' },
+    setup: { label: 'Setup', title: 'The Garage apps\' switches in one place',
+        text: 'Each Garage app can offer some of its on and off settings here. A switch changes that app\'s own setting, as its Settings would, within about two seconds.\n\n' +
+            'An app shows here once it has been opened since the car started. Nothing is sent to the car and no button of the car is used.' },
 };
 const TOPICS = [
     { title: 'Put it on the glass', draw: ART.showArt, note: 'New, seen on one car so far: start with Test.',
@@ -291,7 +294,45 @@ function shown(f, u) {
     return out;
 }
 
-const PAGES = [pageHud, pagePosition];
+/**
+ * Setup (T477, I417): the on and off switches the other Garage apps offer (lib/ui.js T627: each app publishes the ones
+ * marked "menu" in its app.json). A tap asks that app to change its own setting; the app takes it within 2 s and its
+ * new value shows here. Settings only: nothing is sent to the car. st.switches: [{ app, label, items: [{ key, label,
+ * value }] }]; st.asked: { 'app/key': value } while an ask is under way.
+ */
+function switchRows(list) {
+    const rows = [];
+    (list || []).forEach((a) => {
+        const items = (a.items || []).filter((it) => it && typeof it.key === 'string');
+        if (!items.length) return;
+        rows.push({ head: String(a.label || a.app) });
+        items.forEach((it) => rows.push({ app: a.app, key: it.key, label: String(it.label || it.key), value: !!it.value }));
+    });
+    return rows;
+}
+function pageSetup(cv, f, st, act) {
+    const hh = UI.hh(), w = R - L;
+    UI.card(cv, L, T, w, hh, 'Switches of the Garage apps', { info: INFO.setup });
+    const rows = switchRows(st.switches), ix = L + 24, iw = w - 48;
+    if (!rows.length) {
+        UI.explain(cv, ix, T + 66, iw, 'No Garage app offers a switch here yet. An app that does shows its on and off settings here once it has been opened since the car started.');
+        return;
+    }
+    UI.explain(cv, ix, T + 66, iw, 'A switch changes that app\'s own setting, as its Settings would. Nothing is sent to the car.');
+    // two columns, each row 46 high; what does not fit says how many more
+    const top = T + 112, step = 46, per = Math.max(1, Math.floor((hh - (top - T) - 20) / step)), cw = (iw - 40) / 2;
+    const fit = rows.slice(0, per * 2), more = rows.filter((r) => !r.head).length - fit.filter((r) => !r.head).length;
+    fit.forEach((r, i) => {
+        const cx = ix + (i >= per ? cw + 40 : 0), cy = top + (i % per) * step + step / 2;
+        if (r.head) { UI.fitText(cv, r.head, cx, cy + 6, 15, C.dim, lit, cw); return; }
+        const id = r.app + '/' + r.key, asked = st.asked && Object.prototype.hasOwnProperty.call(st.asked, id), on = asked ? st.asked[id] : r.value;
+        UI.fitText(cv, r.label, cx + 12, cy + 6, 16, asked ? C.dim : C.text, lit, cw - 90);
+        UI.toggle(cv, cx + cw, cy, on, (v) => act.flip(r.app, r.key, v), 'hudsw|' + id);
+    });
+    if (more > 0) UI.fitText(cv, 'and ' + more + ' more in the apps\' own Settings', ix, T + hh - 18, 13, C.dim, lit, iw);
+}
+
+const PAGES = [pageHud, pagePosition, pageSetup];
 function draw(cv, f, st, t, act) {
     const u = UNITS.of((st.settings || {}).units);
     f = shown(f, u);
@@ -310,4 +351,4 @@ function draw(cv, f, st, t, act) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, shown, glassLine, TABS, TOPICS, APP_ROWS, INFO, DEFAULTS, LAYOUTS, TITLE, placeOf };
+module.exports = { draw, shown, glassLine, switchRows, TABS, TOPICS, APP_ROWS, INFO, DEFAULTS, LAYOUTS, TITLE, placeOf };
