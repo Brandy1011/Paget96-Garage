@@ -40,6 +40,8 @@ const APP_ROWS = [
     { key: 'clusterWhen', label: 'Cluster picture in', hint: 'Comfort and Eco Pro give BMW\'s cluster back', type: 'choice', default: 'sport', options: [['sport', 'Sport only'], ['always', 'Every mode']] },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
+    // T433: the Track layout's lights as today's segments, or ten lamps in stages (blue building, green to shift, red at the limit)
+    { key: 'shiftLights', label: 'Shift lights', hint: 'Track layout: segments, or ten lamps in stages: blue builds, green to shift, red at the limit', type: 'choice', default: 'segments', options: [['segments', 'Segments'], ['stages', 'Stages']] },
     // T196, T367: oil and water only while cold, warming or hot; the outside air at 3 °C and under
     { key: 'hudTemps', label: 'Temperatures', hint: 'Oil and water on the HUD: always, or only while cold, warming or hot', type: 'choice', default: 'always', options: [['always', 'Always'], ['matter', 'When they matter'], ['warm', 'Until warm']] },
     // T197: a small tyre picture only when one is off the car's own target pressure
@@ -78,7 +80,7 @@ const TOPICS = [
     { title: 'Drive', draw: ART.driveArt,
         text: 'The gear big in the middle, up to four values beside it and the revs as a bar: a yellow mark at your shift point, the red zone always shown.\n\nWhile the oil is cold the red zone starts lower and climbs as it warms.\n\nThe gear is the car\'s own. A manual that does not send it gets it from the revs and the speed, in mint.' },
     { title: 'Track', draw: ART.trackArt, note: 'Only on a closed track, never on the road.',
-        text: 'Twelve shift lights count you into the shift and all flash at it. Beside them the gear, the lap time and how far you are ahead of or behind your best.' },
+        text: 'Twelve shift lights count you into the shift and all flash at it. Beside them the gear, the lap time and how far you are ahead of or behind your best.\n\nShift lights in Settings, Stages: ten lamps, faint blue at rest, brighter blue building over the last 2000 rpm, all green just before the shift point and all red, flashing, at the limit.' },
     { title: 'Turn', draw: ART.turnArt,
         text: 'While a route runs (BMW\'s navigation, Android Auto or CarPlay): the next turn, its distance and its street. The arrival time shows on the turn card when the phone\'s time and the car\'s clock agree.\n\nThe switch The next turn while a route runs, on the HUD page, turns it on and off.' },
     { title: 'Minimal', draw: ART.minimalArt, text: 'The gear and the speed, with the revs as a fine scale under them. For when less is more.' },

@@ -28,7 +28,8 @@
  *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit),
  *       letter: null | 'D' | 'S' | 'M' (the drive letter before the gear, T397),
  *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal),
- *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213) }
+ *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213),
+ *       lightStyle: 'segments' | 'stages' (the Track layout's shift lights, T433), blink4: the 4 Hz flash at the limit }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -131,8 +132,30 @@ function rpmText(cv, x, y, f, align) {
     T(cv, v == null ? '--' : v.toLocaleString('en-US').replace(/,/g, ' '), x, y, 30, f.cue && f.cue.limiter && f.blink ? P.high : P.text, { font: 'bold', align: align || 'left' });
     T(cv, 'rpm', x, y + 20, 18, P.sub, { align: align || 'left' });
 }
+/**
+ * The shift lights in stages (T433, I376; the setting Shift lights: Stages): ten lamps always faint blue, brighter blue
+ * building left to right over the last STAGE_RPM before the shift point, all green from GREEN_RPM before it, all red at the
+ * limit (the cold guard's while the oil is cold), flashing four times a second (f.blink4).
+ */
+const STAGE_RPM = 2000, GREEN_RPM = 100;
+const STAGE_FAINT = [42, 74, 115, 255], STAGE_BLUE = [[58, 111, 176], [158, 210, 255]];
+function stagedLights(cv, x, y, w, h, f) {
+    const n = 10, gap = 10, sw = (w - gap * (n - 1)) / n, cue = f.cue || {};
+    const rpm = isNum(cue.rpm) ? cue.rpm : isNum(f.rpm) ? f.rpm : 0, at = isNum(cue.at) ? cue.at : f.shift;
+    const limit = !!cue.limiter || (isNum(f.redline) && isNum(f.rpm) && f.rpm >= f.redline);
+    const green = !limit && isNum(at) && (cue.shift || rpm >= at - GREEN_RPM);
+    const on = isNum(at) ? Math.max(0, Math.min(n, Math.ceil((rpm - (at - STAGE_RPM)) / STAGE_RPM * n))) : 0;
+    for (let i = 0; i < n; i++) {
+        let c = STAGE_FAINT;
+        if (limit) c = f.blink4 === false ? STAGE_FAINT : P.high;
+        else if (green) c = P.good;
+        else if (i < on) { const q = n > 1 ? i / (n - 1) : 0, a = STAGE_BLUE[0], b = STAGE_BLUE[1]; c = [0, 1, 2].map((j) => Math.round(a[j] + (b[j] - a[j]) * q)).concat([255]); }
+        cv.roundRect(x + i * (sw + gap), y, sw, h, 4, c);
+    }
+}
 /** The shift lights as OS X's segment bar: they count in from f.cue.from to f.cue.at, all flash at the shift. */
 function lights(cv, x, y, w, h, f) {
+    if (f.lightStyle === 'stages') { stagedLights(cv, x, y, w, h, f); return; }
     const n = 12, gap = 6, sw = (w - gap * (n - 1)) / n, cue = f.cue || {};
     // cue.rpm: the revs a little ahead on a fast pull (shiftcue.js, T227), else the revs as they are
     const flash = cue.shift || cue.limiter, rpm = isNum(cue.rpm) ? cue.rpm : isNum(f.rpm) ? f.rpm : 0;
@@ -350,4 +373,4 @@ function draw(canvas, f) {
     return canvas;
 }
 
-module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), layoutOf, segCol, bandOf, drawable, P, LETTER };
+module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), layoutOf, segCol, bandOf, drawable, P, LETTER, STAGE_RPM, GREEN_RPM };

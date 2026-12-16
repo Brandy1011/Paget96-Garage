@@ -46,6 +46,10 @@ and Minimal; none when all are fine or the car sends no target. Drive letter (se
 (D3), the letter alone when no gear is in; a gear lost for under 0.6 s in a shift is held. The car's selector says only
 P, R, N and D, so S and M get no letter yet. Not tried on a car yet.
 
+Shift lights (settings): the Track layout's twelve segments (the default), or Stages: ten lamps always faint blue,
+brighter blue building left to right over the last 2000 rpm before the shift point, all green from 100 rpm before it, all
+red at the limit (the cold oil's limit while it warms), flashing four times a second.
+
 Turn arrows (settings, on by default): two arrows at the sides of the picture while the indicator flashes, the flashing one
 in step with the car (each flash starts on the car's own pulse, `de.bmw.body.Light` StatusFunctionsIndicators2, a 640 ms
 timer between them; no pulse for 1.5 s puts them out), the other steady and dim; hazards light both. Not on Track. Colour
@@ -84,7 +88,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/track.gif" width="400" alt="Track"></td>
-<td><b>3. Track</b><br><br>Twelve shift lights count you into the shift and all flash at it. Beside them the gear, the lap time and how far you are ahead of or behind your best.<br><br><b>Only on a closed track, never on the road.</b></td>
+<td><b>3. Track</b><br><br>Twelve shift lights count you into the shift and all flash at it. Beside them the gear, the lap time and how far you are ahead of or behind your best.<br><br>Shift lights in Settings, Stages: ten lamps, faint blue at rest, brighter blue building over the last 2000 rpm, all green just before the shift point and all red, flashing, at the limit.<br><br><b>Only on a closed track, never on the road.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/turn.gif" width="400" alt="Turn"></td>

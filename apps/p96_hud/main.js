@@ -159,6 +159,9 @@ mgu.run({
         function frame(t) {
             const f = frameOf(t);
             f.band = H.bandOf(f, val('shiftBand'));
+            // the Track layout's shift lights as segments or in stages (T433), the stages' limit flash 4 times a second
+            f.lightStyle = val('shiftLights') === 'stages' ? 'stages' : 'segments';
+            f.blink4 = Math.floor((t - t0) / 125) % 2 === 0;
             // the turn arrows (T213): the car's signal, or both lit for a while after a change of their settings, standing
             const live = car.carPresent() && !usingDemo(), kmh = live ? car.data().speed : null;
             const placing = now() < arrowPreview && !(typeof kmh === 'number' && kmh >= Ind.PREVIEW_KMH);

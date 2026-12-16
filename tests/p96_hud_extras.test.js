@@ -121,6 +121,25 @@ H.LAYOUTS.forEach((layout) => [-80, 0, 80].forEach((dy) => {
     H.draw(c, Object.assign(D.frameAt(1200), { layout, arrows: Ind.arrowsOf(null, Object.assign({}, S, { arrowY: dy, arrowGap: 20, arrowSize: 160, arrowBright: 100 }), true) }));
 }));
 
+// the shift lights in stages (T433): faint, blue building over the last 2000 rpm, green from 100 before, red flashing at the limit
+const lamp = (rpm, i, extra) => {
+    const f = Object.assign(D.frameAt(1200), { layout: 'track', lightStyle: 'stages', rpm, shift: 6000, redline: 6500, cold: null, blink4: true,
+        cue: { from: 4500, at: 6000, rpm, shift: false, limiter: rpm >= 6500 } }, extra || {});
+    const c = new Canvas(H.IW, H.IH); H.draw(c, f);
+    const x = Math.round((70 + i * 67 + 28) * H.IW / H.DW), y = Math.round(47 * H.IW / H.DW), p = (y * H.IW + x) * 4;
+    return [c.d[p], c.d[p + 1], c.d[p + 2]];
+};
+const faint = lamp(3000, 5);
+assert.ok(faint[2] > faint[0] && faint[2] < 140, 'faint blue below the stages: ' + faint);
+assert.ok(lamp(5000, 4)[2] > lamp(5000, 6)[2] + 40, 'the fifth lamp lit at 5000 rpm, the seventh not');
+const gr = lamp(5950, 5);
+assert.ok(gr[1] > gr[0] && gr[1] > gr[2], 'green just before the shift point: ' + gr);
+const rd = lamp(6600, 5);
+assert.ok(rd[0] > rd[1] && rd[0] > rd[2], 'red at the limit: ' + rd);
+assert.deepStrictEqual(lamp(6600, 5, { blink4: false }), faint, 'the limit flash: dark half');
+// segments stay the default look
+assert.strictEqual(P.DEFAULTS.shiftLights, 'segments');
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);
