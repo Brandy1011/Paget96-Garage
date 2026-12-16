@@ -329,13 +329,22 @@ function faultDetail(cv, S, V, A, t, rx, rw) {
     const snap = (S.snapshots || {})[d.code] || (V.context && V.context.rows ? V.context : null);
     if (V.context && V.context.reading) cv.text('Reading from ' + M.unitName(d.addr) + '...', fx, TOP + 208, 17, C.dim, { literal: true });
     else if (snap && snap.wide && snap.rows.length) {
-        // every record the unit kept, one per line (I414): four lines fit, the rest counted on the last
-        const ww = X1 - 24 - fx, rows = snap.rows.length > 4 ? snap.rows.slice(0, 3).concat([['and ' + (snap.rows.length - 3) + ' more records', '']]) : snap.rows;
+        // every record the unit kept, one per line (I414): four lines fit, the rest counted on the last; records on one
+        // identifier (T474) keep two lines and are drawn as a line under them
+        const tr = snap.trend, fit = tr ? 2 : 4;
+        const ww = X1 - 24 - fx, rows = snap.rows.length > fit ? snap.rows.slice(0, fit - 1).concat([['and ' + (snap.rows.length - fit + 1) + ' more records', '']]) : snap.rows;
         rows.forEach((r, i) => {
             const cy = TOP + 210 + i * 34, vw = r[1] ? Math.ceil(cv.textWidth(r[1], 17, { font: 'bold' })) : 0;
             UI.fitText(cv, r[0], fx, cy, 16, C.dim, { literal: true }, Math.max(80, ww - vw - 16));
             if (r[1]) cv.text(r[1], fx + ww, cy, 17, C.text, { font: 'bold', align: 'right', literal: true });
         });
+        if (tr) {
+            const nw = Math.ceil(Math.max(cv.textWidth(String(tr.hi), 14), cv.textWidth(String(tr.lo), 14))) + 12, top = TOP + 284, h = 52;
+            UI.fitText(cv, tr.label, fx, TOP + 272, 14, C.dim, { literal: true }, ww);
+            cv.text(String(tr.hi), fx + ww, top + 12, 14, C.dim, { align: 'right', literal: true });
+            cv.text(String(tr.lo), fx + ww, top + h, 14, C.dim, { align: 'right', literal: true });
+            UI.spark(cv, fx, top, ww - nw, h, tr.values, 'info', { minSpan: 1 });
+        }
     } else if (snap && snap.rows && snap.rows.length) {
         snap.rows.slice(0, 8).forEach((r, i) => {
             const cw = (X1 - 24 - fx) / 2, cx = fx + (i % 2) * cw, cy = TOP + 210 + Math.floor(i / 2) * 34;

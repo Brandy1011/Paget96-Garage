@@ -203,7 +203,7 @@ function contextRows(c) {
     // the identifier's ISO 14229 range after it (T290), as we have no names for them
     const rg = (did) => { const r = didRange(did); return r ? ', ' + r.text : ''; };
     if (recs.length > 1 || (recs.length === 1 && !s)) {
-        return { wide: true, rows: recs.map((r) => (r.refused != null ? ['Record ' + r.record, 'refused (' + hex([r.refused]) + ')']
+        return { wide: true, trend: contextTrend(c), rows: recs.map((r) => (r.refused != null ? ['Record ' + r.record, 'refused (' + hex([r.refused]) + ')']
             : r.silent ? ['Record ' + r.record, 'no answer']
                 : ['Record ' + r.record + (r.did != null ? ', id ' + id4(r.did) + rg(r.did) : ''), r.data.length ? hex(r.data.slice(0, 8)) + (r.data.length > 8 ? ' ...' : '') : 'no values'])) };
     }
@@ -213,6 +213,23 @@ function contextRows(c) {
         for (let i = 0; i < s.data.length && rows.length < 8; i += 2) rows.push(['Bytes ' + (i + 1) + '-' + (i + 2), hex(s.data.slice(i, i + 2))]);
     }
     return { rows: rows };
+}
+
+/**
+ * Records that keep the same identifier, one after another (I466, T474): two or more with values, every one with
+ * values on one identifier and of one length, drawn as a line in the details. We have no names for the bytes, so
+ * the line is the first two bytes as one number (the first byte alone for a one byte record), said so in its label.
+ * Returns { did, label, values, records: [record numbers], lo, hi } or null.
+ */
+function contextTrend(c) {
+    const recs = ((c && c.records) || []).filter((r) => r.refused == null && !r.silent && r.did != null && r.data && r.data.length);
+    if (recs.length < 2) return null;
+    const did = recs[0].did, len = recs[0].data.length;
+    if (recs.some((r) => r.did !== did || r.data.length !== len)) return null;
+    const values = recs.map((r) => (len >= 2 ? r.data[0] * 256 + r.data[1] : r.data[0]));
+    const id4 = ('000' + did.toString(16).toUpperCase()).slice(-4);
+    return { did: did, values: values, records: recs.map((r) => r.record), lo: Math.min.apply(null, values), hi: Math.max.apply(null, values),
+        label: 'id ' + id4 + ' over records ' + recs[0].record + ' to ' + recs[recs.length - 1].record + ', ' + (len >= 2 ? 'first two bytes as one number' : 'its byte') };
 }
 
 /**
@@ -1109,7 +1126,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, didRange, byUnit, listOf,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
     CBS, RESETTABLE, parseWay, parseDue, dueMonth, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,

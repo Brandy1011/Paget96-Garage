@@ -714,8 +714,24 @@ test('fault details: every snapshot record (at most 8, 3 s each), refusals and s
     for (let i = 1; i <= 6; i++) recs.push({ record: i, did: 0x400A, data: [i, 0x10] });
     const tc = textCanvas(), A = new Proxy({}, { get: () => () => {} });
     VIEW.draw(tc.cv, S, { page: 1, mode: 'main', mem: 'fault', first: 0, detail: d, context: M.contextRows({ records: recs, snapshot: recs[0] }) }, A, 0);
-    assert.ok(tc.texts.indexOf('Record 3, id 400A, BMW\'s own') >= 0 && tc.texts.indexOf('03 10') >= 0, 'a record on its line');
-    assert.ok(tc.texts.indexOf('and 3 more records') >= 0 && !tc.texts.some((x) => /^Record 4/.test(x)), tc.texts.join(' | '));
+    // six records on one identifier (T474): two lines, then the line of their values
+    assert.ok(tc.texts.indexOf('Record 1, id 400A, BMW\'s own') >= 0 && tc.texts.indexOf('01 10') >= 0, 'a record on its line');
+    assert.ok(tc.texts.indexOf('and 5 more records') >= 0 && !tc.texts.some((x) => /^Record 2/.test(x)), tc.texts.join(' | '));
+    assert.ok(tc.texts.indexOf('id 400A over records 1 to 6, first two bytes as one number') >= 0, tc.texts.join(' | '));
+    assert.ok(tc.texts.indexOf(String(6 * 256 + 16)) >= 0 && tc.texts.indexOf(String(256 + 16)) >= 0, 'its highest and lowest');
+    // T474: a line only for two or more records with values on one identifier and one length
+    const tr = M.contextTrend({ records: [{ record: 1, did: 0x400A, data: [0, 5] }, { record: 2, refused: 0x31 }, { record: 3, did: 0x400A, data: [1, 0] }] });
+    assert.deepStrictEqual([tr.values, tr.records, tr.lo, tr.hi], [[5, 256], [1, 3], 5, 256]);
+    assert.strictEqual(M.contextTrend({ records: [{ record: 1, did: 0x400A, data: [7] }, { record: 2, did: 0x400A, data: [9] }] }).label, 'id 400A over records 1 to 2, its byte');
+    assert.strictEqual(M.contextTrend({ records: [{ record: 1, did: 0x400A, data: [0, 5] }, { record: 2, did: 0x400B, data: [0, 6] }] }), null);
+    assert.strictEqual(M.contextTrend({ records: [{ record: 1, did: 0x400A, data: [0, 5] }, { record: 2, did: 0x400A, data: [0, 6, 1] }] }), null);
+    assert.strictEqual(M.contextTrend({ records: [{ record: 1, did: 0x400A, data: [0, 5] }, { record: 2, silent: true }] }), null);
+    assert.strictEqual(M.contextRows(c).trend.label, 'id 400A over records 1 to 2, first two bytes as one number');
+    // records on more than one identifier keep four lines, the rest counted
+    const mixed = recs.map((r, i) => Object.assign({}, r, { did: 0x4000 + i }));
+    const tc2 = textCanvas();
+    VIEW.draw(tc2.cv, S, { page: 1, mode: 'main', mem: 'fault', first: 0, detail: d, context: M.contextRows({ records: mixed, snapshot: mixed[0] }) }, A, 0);
+    assert.ok(tc2.texts.indexOf('and 3 more records') >= 0 && tc2.texts.indexOf('03 10') >= 0, tc2.texts.join(' | '));
 });
 test('clear goes to each ticked unit, never to all units at once; readiness reads only 01 01 / 01 41', async () => {
     const sent = [];
