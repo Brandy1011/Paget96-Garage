@@ -103,6 +103,14 @@ road, with the best of each kept. A lift or a brake ends the try; where the acce
 throttle, a gear change aside. The button on the Runs page goes from Runs today to Brakes to Rolling.
 Only on closed roads or a strip.
 
+**Gearbox: shift times.** The Gearbox page after Dyno, from what the car sends anyway (revs, speed, gear, torque, pedal, forward g); nothing is
+asked of the gearbox. Each upshift under load is timed from where the revs stop climbing in the old gear to where they
+match the new gear (within 3 %), with each gear's ratio learned only under load: the count, the average, the quickest
+tenth from ten shifts on and the last, per change. Kickdown: the time from the pedal to full throttle to the torque at
+85 % of the most seen at those revs, per driving mode, with the times the gearbox held the gear; only with the oil
+warm and never within a second of a gear change. The same upshifts by gearbox oil temperature, and the forward g at
+full throttle per gear and 250 rpm. Kept in `datalog_shifts.json`.
+
 **Shift arrow.** Where the car sends its own shift recommendation (CDS statusGearIndicator), the Cockpit's Gear tile
 says shift up or shift down and the Engine speed tile SHIFT UP or SHIFT DOWN, only while the value is fresh and in a
 forward gear, never in P, N or R. Not yet seen working in a car.
@@ -341,56 +349,60 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 <td><b>8. Dyno sheet</b><br><br>In 2nd or 3rd gear, from about 2 000 rpm, go full throttle to the shift point. Datalog keeps the pull and draws power and torque over the rpm, corrected to standard air.<br><br>The Dyno page shows the widest pull of the session, its peaks marked.<br><br><b>Estimated at the engine, not a real dyno.</b></td>
 </tr>
 <tr>
+<td width="400"><img src="../../docs/media/p96_datalog/howto/shift-times.gif" width="400" alt="Shift times"></td>
+<td><b>9. Shift times</b><br><br>The Gearbox page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.<br><br>Drive as you always do. Each change fills its row; Best 10 % shows from ten shifts on. Kickdown is timed per driving mode, and "Held" counts the times the gearbox answered without changing down.<br><br>By gearbox oil shows the same shifts by how warm the oil was. Pull per gear fills in as you drive at full throttle.<br><br><b>Only on closed roads for full throttle. Never in traffic.</b></td>
+</tr>
+<tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/weather-correction.gif" width="400" alt="Weather correction"></td>
-<td><b>9. Weather correction</b><br><br>Warm or thin air costs power. Datalog corrects every time to standard air (SAE J1349) from the intake air temperature and the outside pressure, so runs on different days can be compared.<br><br>Correction shows the three air temperatures, the pressure and the factor.<br><br><b>The raw time is always next to the corrected one.</b></td>
+<td><b>10. Weather correction</b><br><br>Warm or thin air costs power. Datalog corrects every time to standard air (SAE J1349) from the intake air temperature and the outside pressure, so runs on different days can be compared.<br><br>Correction shows the three air temperatures, the pressure and the factor.<br><br><b>The raw time is always next to the corrected one.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/boost.gif" width="400" alt="Boost"></td>
-<td><b>10. Boost</b><br><br>Boost is how much the turbo pushes the air in. Datalog reads the manifold pressure and the outside pressure from the engine unit and shows both, and the boost between them.<br><br>Set your boost target in Settings; Boost shows when the run reached it, and the wastegate when your engine has one.<br><br><b>Boost = manifold pressure minus outside pressure.</b></td>
+<td><b>11. Boost</b><br><br>Boost is how much the turbo pushes the air in. Datalog reads the manifold pressure and the outside pressure from the engine unit and shows both, and the boost between them.<br><br>Set your boost target in Settings; Boost shows when the run reached it, and the wastegate when your engine has one.<br><br><b>Boost = manifold pressure minus outside pressure.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/bottleneck.gif" width="400" alt="Bottleneck"></td>
-<td><b>11. Bottleneck</b><br><br>Do a few full throttle pulls (3 s or more each, 2nd or 3rd gear from about 2 500 rpm). Bottleneck judges each pull: turbo and boost, the intercooler, the intake air, knock, spark, fuel, exhaust, engine and gearbox heat, and whether later pulls lose power.<br><br>The top red row is what holds the car back; tap any row for the evidence, what to do and its values live.<br><br><b>Only on closed roads or a strip. Never in traffic.</b></td>
+<td><b>12. Bottleneck</b><br><br>Do a few full throttle pulls (3 s or more each, 2nd or 3rd gear from about 2 500 rpm). Bottleneck judges each pull: turbo and boost, the intercooler, the intake air, knock, spark, fuel, exhaust, engine and gearbox heat, and whether later pulls lose power.<br><br>The top red row is what holds the car back; tap any row for the evidence, what to do and its values live.<br><br><b>Only on closed roads or a strip. Never in traffic.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/tyres-and-temps.gif" width="400" alt="Tyres and temps"></td>
-<td><b>12. Tyres and temps</b><br><br>Tyres shows each tyre's pressure and temperature from the car's tyre sensors, and how much each grew from cold to hot this session.<br><br>Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.<br><br>Changed a part, a map or the oil? On Temps tap Before and after, then Mark a change twice within 5 s, before you drive off. After a drive the table shows each peak before and after the mark and whether it changed by more than the drives before differed among themselves. It needs 3 drives of 3 minutes or more before the mark.<br><br><b>Set pressures cold, check them hot.</b></td>
+<td><b>13. Tyres and temps</b><br><br>Tyres shows each tyre's pressure and temperature from the car's tyre sensors, and how much each grew from cold to hot this session.<br><br>Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.<br><br>Changed a part, a map or the oil? On Temps tap Before and after, then Mark a change twice within 5 s, before you drive off. After a drive the table shows each peak before and after the mark and whether it changed by more than the drives before differed among themselves. It needs 3 drives of 3 minutes or more before the mark.<br><br><b>Set pressures cold, check them hot.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/xdrive.gif" width="400" alt="xDrive"></td>
-<td><b>13. xDrive</b><br><br>xDrive shows the drivetrain from above: the rear axle always driven, the front axle through the transfer case while xDrive is normal, each wheel's speed, and whether the DSC says xDrive is normal or off. Where the car sends its own torque split (BasicDataSet, marked valid by its qualifier), the share at each axle shows in %; where it does not, the transfer case's torque to the front axle shows in Nm while the page is open; neither is checked on a car yet.<br><br>A car that sends no wheel speeds gets them from its brake unit (DSC_G30N and IB_G05 only); on IB_G05 a wheel the car brakes by itself turns red. Not checked on a car yet either.<br><br>The page is there only when the car's transfer case answers, so a rear-wheel drive car never shows it.<br><br><b>Reads only: this page never changes the car.</b></td>
+<td><b>14. xDrive</b><br><br>xDrive shows the drivetrain from above: the rear axle always driven, the front axle through the transfer case while xDrive is normal, each wheel's speed, and whether the DSC says xDrive is normal or off. Where the car sends its own torque split (BasicDataSet, marked valid by its qualifier), the share at each axle shows in %; where it does not, the transfer case's torque to the front axle shows in Nm while the page is open; neither is checked on a car yet.<br><br>A car that sends no wheel speeds gets them from its brake unit (DSC_G30N and IB_G05 only); on IB_G05 a wheel the car brakes by itself turns red. Not checked on a car yet either.<br><br>The page is there only when the car's transfer case answers, so a rear-wheel drive car never shows it.<br><br><b>Reads only: this page never changes the car.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/incline.gif" width="400" alt="Incline"></td>
-<td><b>14. Incline</b><br><br>Incline shows how steeply the car stands: pitch from the side (nose up or down, and the grade in %) and roll from behind (which side is down), in degrees, from the airbag unit's sensor while the page is open.<br><br>Stand on flat ground and tap Zero here once; Clear zero takes it back. Nothing is shown over 40 km/h.<br><br>The page is there only when the car's airbag unit is the one this read is known on.<br><br><b>Reads only: this page never changes the car.</b></td>
+<td><b>15. Incline</b><br><br>Incline shows how steeply the car stands: pitch from the side (nose up or down, and the grade in %) and roll from behind (which side is down), in degrees, from the airbag unit's sensor while the page is open.<br><br>Stand on flat ground and tap Zero here once; Clear zero takes it back. Nothing is shown over 40 km/h.<br><br>The page is there only when the car's airbag unit is the one this read is known on.<br><br><b>Reads only: this page never changes the car.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/cockpit-sets.gif" width="400" alt="Cockpit sets"></td>
-<td><b>15. Cockpit sets</b><br><br>Cockpit has sets of tiles, named above them: tap a name to show that set, + makes a new one.<br><br>Hold a name (or tap Arrange) to put the sets in the order you like, rename them, delete one or open its tiles. There, drag any of the tiles onto the cockpit, or tap it; drag a tile to move it, x takes it away.<br><br><b>Your sets are kept on the head unit.</b></td>
+<td><b>16. Cockpit sets</b><br><br>Cockpit has sets of tiles, named above them: tap a name to show that set, + makes a new one.<br><br>Hold a name (or tap Arrange) to put the sets in the order you like, rename them, delete one or open its tiles. There, drag any of the tiles onto the cockpit, or tap it; drag a tile to move it, x takes it away.<br><br><b>Your sets are kept on the head unit.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/clips.gif" width="400" alt="Clips"></td>
-<td><b>16. Clips</b><br><br>Clip recording keeps the last minute of driving in memory and saves it when you brake hard or the g forces pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back. Settings, Clip channels picks what a clip keeps besides speed, revs, pedal and gear, which are always in it: 16 values at most, and a change starts with the next clip.<br><br><b>Clip recording is off until you turn it on in Settings.</b></td>
+<td><b>17. Clips</b><br><br>Clip recording keeps the last minute of driving in memory and saves it when you brake hard or the g forces pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back. Settings, Clip channels picks what a clip keeps besides speed, revs, pedal and gear, which are always in it: 16 values at most, and a change starts with the next clip.<br><br><b>Clip recording is off until you turn it on in Settings.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/fuel-mix.gif" width="400" alt="Fuel mix"></td>
-<td><b>17. Fuel mix</b><br><br>Fuel mix shows the ethanol share in the tank when your engine reports it. Most do not; then it says so. With an MHD map, Ethanol from an MHD map in Settings reads it from the map (off until you turn it on).<br><br>The E85 blend calculator tells you how many litres of E85 and of petrol to add to reach the share you want when you fill up. Set the tank size with the first row; it is kept.<br><br><b>Only run a blend your engine and its tune are made for.</b></td>
+<td><b>18. Fuel mix</b><br><br>Fuel mix shows the ethanol share in the tank when your engine reports it. Most do not; then it says so. With an MHD map, Ethanol from an MHD map in Settings reads it from the map (off until you turn it on).<br><br>The E85 blend calculator tells you how many litres of E85 and of petrol to add to reach the share you want when you fill up. Set the tank size with the first row; it is kept.<br><br><b>Only run a blend your engine and its tune are made for.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/log-and-compare.gif" width="400" alt="Log and compare"></td>
-<td><b>18. Log and compare</b><br><br>Log keeps every run, by session. Tap a run to open it, then pick it as A or B.<br><br>Compare puts the two runs side by side: every split, their boost and charge air, and the air difference.<br><br><b>Demo runs are never saved.</b></td>
+<td><b>19. Log and compare</b><br><br>Log keeps every run, by session. Tap a run to open it, then pick it as A or B.<br><br>Compare puts the two runs side by side: every split, their boost and charge air, and the air difference.<br><br><b>Demo runs are never saved.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/what-the-car-must-report.gif" width="400" alt="What the car must report"></td>
-<td><b>19. What the car must report</b><br><br>Speed, rpm, oil, coolant, gearbox, outside temperature and the tyres come from the car's own signals.<br><br>Intake air, charge air, manifold pressure and the outside pressure are read from the engine unit, and only while Datalog is on the screen. A value your car does not report shows as --.<br><br><b>Datalog only reads, except the switches in Settings that stay off until you turn them on.</b></td>
+<td><b>20. What the car must report</b><br><br>Speed, rpm, oil, coolant, gearbox, outside temperature and the tyres come from the car's own signals.<br><br>Intake air, charge air, manifold pressure and the outside pressure are read from the engine unit, and only while Datalog is on the screen. A value your car does not report shows as --.<br><br><b>Datalog only reads, except the switches in Settings that stay off until you turn them on.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/howto/send-a-report.gif" width="400" alt="Send a report"></td>
-<td><b>20. Send a report</b><br><br>Something wrong, or a value missing? Settings, Send a report. First a screen shows every line that goes in: the app and its version, iDrive and firmware, the engine as the app found it, your changed settings and the last warnings and errors of the app. No location, nothing about your phone, and the VIN only if you tick it.<br><br>Then a QR code: scan it with your phone camera, sign in to GitHub (free), check the text and press Submit. The car needs no internet and no account, and every report helps us fix things faster.<br><br><b>Nothing is sent until you press Submit on your phone.</b></td>
+<td><b>21. Send a report</b><br><br>Something wrong, or a value missing? Settings, Send a report. First a screen shows every line that goes in: the app and its version, iDrive and firmware, the engine as the app found it, your changed settings and the last warnings and errors of the app. No location, nothing about your phone, and the VIN only if you tick it.<br><br>Then a QR code: scan it with your phone camera, sign in to GitHub (free), check the text and press Submit. The car needs no internet and no account, and every report helps us fix things faster.<br><br><b>Nothing is sent until you press Submit on your phone.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/your-data.gif" width="400" alt="Your data"></td>
-<td><b>21. Your data</b><br><br>Everything the app reads or works out stays in its own folder on the head unit: settings, runs, trips, faults and its log. No account, no analytics, no ads, no tracking.<br><br>Your position is used only by Datalog's lap timer and the HUD's Speed limit, kept in the car and never sent. The VIN stays in the car and goes into a report only if you tick it. Only Health (Describe faults) and the HUD (a speed limit map) use the internet, through your phone and only when you ask, and they send nothing about the car.<br><br><b>The whole page: docs/DATA.md on github.com/Paget96/Paget96-Garage.</b></td>
+<td><b>22. Your data</b><br><br>Everything the app reads or works out stays in its own folder on the head unit: settings, runs, trips, faults and its log. No account, no analytics, no ads, no tracking.<br><br>Your position is used only by Datalog's lap timer and the HUD's Speed limit, kept in the car and never sent. The VIN stays in the car and goes into a report only if you tick it. Only Health (Describe faults) and the HUD (a speed limit map) use the internet, through your phone and only when you ask, and they send nothing about the car.<br><br><b>The whole page: docs/DATA.md on github.com/Paget96/Paget96-Garage.</b></td>
 </tr>
 </table>
 <!-- /howto -->

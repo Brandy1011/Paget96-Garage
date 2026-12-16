@@ -127,7 +127,11 @@ mgu.run({
             if (num(b('boost'))) busBoost(b('boost'));
             // torque: the engine unit's own while it is read (the screen shown), else the car's torque signal
             L.torque = fresh(L.dmeT) && typeof L.torqueDme === 'number' ? L.torqueDme : d.torque;
-            m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined });
+            // the car's own pedal on the bus, while fresh, for the rolling times and the Shifts page; the gearbox oil, the
+            // engine oil and the driving mode for the Shifts page (T200)
+            const pb = b('pedal'), pedalBus = num(pb) && (bus.age('pedal') || 0) < 1500 ? pb : undefined;
+            m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined,
+                pedalBus: pedalBus, gearbox: L.gearbox, oil: d.oil, mode: L.mode });
         });
 
         // tyres: the car's TPMS in the car's own units (lib/bus.js, the same for Health)
@@ -152,7 +156,9 @@ mgu.run({
             write: (v) => (tpms && tpms.available ? ctx.signals.set(tpms.proxy, 'chassisControl', v) : null),
             car: () => ({ speed: L.speed, t: L.speedT }),
             onChange: () => UI.frameWake() });
-        ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', { statusDSCSwitchHMI: (v) => ds.state(v, Date.now()) }, log)
+        // the driving mode, for the Kickdown table of the Shifts page (T200): only listened to
+        ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', { statusDSCSwitchHMI: (v) => ds.state(v, Date.now()),
+            statusFESVehicleDynamicSwitchHMI: (v) => { const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v; if (raw !== undefined && raw !== null && raw !== '' && raw !== 'SIGNAL_UNBEFUELLT') L.mode = raw; } }, log)
             .then((s) => log.info('signal DSC state ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         setInterval(safe('stability', () => ds.tick(Date.now())), 500);
 

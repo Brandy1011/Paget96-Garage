@@ -391,6 +391,24 @@ const INFO = {
             'The road\'s grade comes from the car\'s acceleration sensor, with the same pull on a flat road beside it. Downhill the ' +
             'hill pushes too: past the Downhill runs limit, such a pull is no best.',
         note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
+    shifts: { label: 'Upshifts', title: 'How fast the gearbox changes up', draw: A.shiftArt,
+        text: 'Each upshift under load (over 150 Nm, or 0.08 g forward): from the moment the revs stop climbing in the old gear to the moment ' +
+            'they match the new gear (within 3 %). Datalog learns each gear\'s ratio from the revs and the speed, only under load, so a lift or a ' +
+            'coast never teaches it a wrong one.\n\nAverage is every counted shift of that change; Best 10 % is the quickest tenth, shown from ten shifts on.',
+        note: 'From what the car sends anyway (revs, speed, gear, torque): nothing is asked of the gearbox.' },
+    kickdown: { label: 'Kickdown', title: 'How long it takes to answer your foot', draw: A.kickArt,
+        text: 'A kickdown is the pedal going to full throttle and the engine\'s torque rising by 150 Nm to at least 85 % of the most it has ' +
+            'given at those revs. The time runs from your foot to that torque, per driving mode.\n\n"Held" counts the times the gearbox answered ' +
+            'without changing down. A change of gear that had already started is never counted as a kickdown.',
+        note: 'Only when the oil is warm: a cold gearbox is slower on purpose.' },
+    oilBands: { label: 'By gearbox oil', title: 'Cold oil, slower shifts', draw: A.shiftArt,
+        text: 'The same upshifts, sorted by the gearbox oil temperature at the time. Cold oil is thick, so the gearbox shifts softer and slower ' +
+            'until it is warm. A warm gearbox that gets slower over the months is worth a look at a workshop.',
+        note: 'Every change counted together here; the left table has each change. Only where the car sends the gearbox oil.' },
+    pullGrid: { label: 'Pull per gear', title: 'How hard each gear pulls', draw: A.pullArt,
+        text: 'The forward g in each gear at each 250 rpm, from full throttle only. Brighter is more pull. An empty square is a gear and rev ' +
+            'range not driven at full throttle yet.',
+        note: 'A tune or a change shows up here as brighter squares in the same gear.' },
     myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
         text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
             'When the value stays past it for a second, its card leads the Now page and the header says WARNING on every page.\n\n' +
@@ -502,6 +520,11 @@ const TOPICS = [
         text: 'In 2nd or 3rd gear, from about 2 000 rpm, go full throttle to the shift point. Datalog keeps the pull and draws ' +
             'power and torque over the rpm, corrected to standard air.\n\nThe Dyno page shows the widest pull of the session, ' +
             'its peaks marked.' },
+    { title: 'Shift times', needs: 'gear', draw: A.shiftArt, note: 'Only on closed roads for full throttle. Never in traffic.',
+        text: 'The Gearbox page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.\n\n' +
+            'Drive as you always do. Each change fills its row; Best 10 % shows from ten shifts on. Kickdown is timed per driving mode, ' +
+            'and "Held" counts the times the gearbox answered without changing down.\n\n' +
+            'By gearbox oil shows the same shifts by how warm the oil was. Pull per gear fills in as you drive at full throttle.' },
     { title: 'Weather correction', needs: 'intake', draw: A.correctionArt, note: 'The raw time is always next to the corrected one.',
         text: 'Warm or thin air costs power. Datalog corrects every time to standard air (SAE J1349) from the intake air ' +
             'temperature and the outside pressure, so runs on different days can be compared.\n\n' +

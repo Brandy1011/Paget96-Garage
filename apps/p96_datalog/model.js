@@ -38,6 +38,7 @@ const WR = require('./warnings');
 const { ShiftArrow } = require('./shiftarrow');
 const BR = require('./brakes');
 const RL = require('./rolling');
+const SH = require('./shifts');
 const ST = require('./steering');
 const BA = require('./beforeafter');
 function need(local, repo) {
@@ -124,6 +125,8 @@ class Model {
         // rolling times from any pull (T117, rolling.js): 100 to 200 and 200 to 250 km/h
         this.realRolls = new RL.RollLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_rolling.json') : null, windows: () => RL.windows(miles()), log: this.o.log });
         this.demoRolls = null;
+        // upshift and kickdown times, the pull per gear (T200, shifts.js)
+        this.realShifts = new SH.ShiftLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_shifts.json') : null, log: this.o.log });
         // the drives before and after a marked change (T546, I454): kept in a file; the demo its own, in memory
         this.realDrives = new BA.DriveLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_drives.json') : null, log: this.o.log });
         this.demoDrives = null;
@@ -358,7 +361,10 @@ class Model {
         this.real.sample(t, d);
         this.realDyno.feed(t, d);
         this.realBrakes.sample(t, d.speed, d.gLong);
-        this.realRolls.sample(t, d.speed, d.pedal, d.gLong);
+        // the pedal: the engine unit's while it is read, else the car's own on the bus (d.pedalBus)
+        const pedal = typeof d.pedal === 'number' ? d.pedal : d.pedalBus;
+        this.realRolls.sample(t, d.speed, pedal, d.gLong);
+        this.realShifts.feed(t, { rpm: d.rpm, speed: d.speed, gear: d.gear, torque: d.torque, pedal: pedal, gLong: d.gLong, gearbox: d.gearbox, oil: d.oil, mode: d.mode });
     }
 
     /** The head unit's clock was set (o.clockSet): what was being timed is thrown away, the histories go on from now. */
@@ -568,6 +574,8 @@ class Model {
     brakes() { return this.isDemo() && this.demoBrakes ? this.demoBrakes : this.realBrakes; }
     /** The rolling times (T117, rolling.js): the demo's while it runs. */
     rolls() { return this.isDemo() && this.demoRolls ? this.demoRolls : this.realRolls; }
+    /** What the Shifts page shows (T200, shifts.js): made up numbers while the demo runs. */
+    shifts() { return this.isDemo() ? SH.demoView() : this.realShifts.view(this.v ? this.v.gearbox : null); }
 
     /** The car's own shift arrow now (T398): 'up', 'down' or null; never with the demo. */
     shift() { return this.isDemo() ? null : this.shiftArrow.state(Date.now(), num(this.v.gear)); }

@@ -44,7 +44,7 @@ const SB = need('./garage_shiftband', '../../lib/shiftband');
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
 // Warm-up second, under Now (owner, Q7 and Q8, 2026-12-02)
-const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
+const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Gearbox', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
     // Incline (T447) and Steering (T278) only once the menu has an icon of its own for each (ICON_OF in lib/ui.js, lane A's)
     .filter((n) => (n !== 'Incline' && n !== 'Steering') || UI.iconFor(n) !== 'list');
 /** Warm-up needs a combustion engine that reports its engine oil, its gearbox oil or its coolant. */
@@ -77,6 +77,8 @@ function tabsFor(m) {
         Drift: () => m.has('slip'),
         // Steering (T278): the steering wheel at least; the turn and the g come once the car sends them
         Steering: () => m.has('steer'),
+        // Gearbox, the shift times (T200): the gear and the revs
+        Gearbox: () => m.has('gear') && m.has('rpm'),
         // Fuel mix (I49): a petrol engine; never a diesel, an electric car or one whose fuel is not known yet
         'Fuel mix': () => hasPetrol(m),
         // xDrive (owner 2026-12-10): only a car whose transfer case answered (xdview.js); never a rear wheel drive car
@@ -916,6 +918,95 @@ function pageLapTimes(cv, m, t) {
 function pageDrift(cv, m) {
     const now = m.lastT || Date.now();
     DH.pageDrift(cv, m, { U: units(m), info: INFO, when: (ms) => (dayName(ms, now) === 'Today' ? clock(ms) : dayName(ms, now)) });
+}
+
+/* ---------- Shifts (T200, shifts.js): upshift and kickdown times, by gearbox oil, the pull per gear ---------- */
+
+const sec = (x) => x.toFixed(2) + ' s';
+function shiftsUp(cv, x, y, w, h, D) {
+    UI.card(cv, x, y, w, h, 'Upshifts under load', { info: INFO.shifts });
+    const c1 = x + 150, c2 = x + 200, c3 = x + w - 190, c4 = x + w - 100, c5 = x + w - 20, hy = y + 58;
+    ltext(cv, 'CHANGE', x + 20, hy, 13, C.dim, 'bold');
+    rtext(cv, 'SHIFTS', c1, hy, 13, C.dim, 'bold');
+    ltext(cv, 'AVERAGE', c2, hy, 13, C.dim, 'bold');
+    rtext(cv, 'BEST 10 %', c4, hy, 13, C.dim, 'bold');
+    rtext(cv, 'LAST', c5, hy, 13, C.dim, 'bold');
+    const rows = D.ups.slice(0, Math.max(1, Math.floor((h - 92) / 26))), pitch = Math.min(40, (h - 92) / rows.length);
+    rows.forEach((r, i) => {
+        const ry = y + 92 + i * pitch;
+        cv.line(x + 16, ry - pitch / 2 - 4, x + w - 16, ry - pitch / 2 - 4, 1, C.hair);
+        ltext(cv, r.ch, x + 20, ry, 19, C.text, 'bold');
+        rtext(cv, r.n ? String(r.n) : '--', c1, ry, 18, r.n ? C.soft : C.dim);
+        if (r.avg != null) {
+            rtext(cv, sec(r.avg), c3 - 10, ry, 19, C.text, 'num');
+            UI.bar(cv, c2, ry - 10, Math.max(10, c3 - c2 - 84), 10, Math.min(1, r.avg / 0.5), r.avg > 0.3 ? C.amber : C.green, 'shup' + i);
+        } else ltext(cv, 'not seen yet', c2, ry, 16, C.dim);
+        rtext(cv, r.best != null ? sec(r.best) : '--', c4, ry, 18, r.best != null ? C.green : C.dim, 'num');
+        rtext(cv, r.last != null ? sec(r.last) : '--', c5, ry, 18, r.last != null ? C.soft : C.dim, 'num');
+    });
+}
+function shiftsKick(cv, x, y, w, h, D) {
+    UI.card(cv, x, y, w, h, 'Kickdown', { info: INFO.kickdown });
+    if (!D.kick.some((r) => r.n || r.held)) {
+        UI.wrap(cv, 'No kickdown yet. With the oil warm, press the pedal fully from a steady speed.', 16, w - 40).slice(0, 3)
+            .forEach((ln, i) => ltext(cv, ln, x + 20, y + 72 + i * 22, 16, C.dim));
+        return;
+    }
+    const hy = y + 62;
+    ltext(cv, 'MODE', x + 20, hy, 12, C.dim, 'bold');
+    rtext(cv, 'AVERAGE', x + w - 170, hy, 12, C.dim, 'bold');
+    rtext(cv, 'BEST', x + w - 96, hy, 12, C.dim, 'bold');
+    rtext(cv, 'HELD', x + w - 20, hy, 12, C.dim, 'bold');
+    const rows = D.kick.slice(0, Math.max(1, Math.floor((h - 96) / 22))), pitch = Math.min(30, (h - 96) / rows.length);
+    rows.forEach((r, i) => {
+        const ry = y + 94 + i * pitch, any = r.n || r.held;
+        ltext(cv, r.mode, x + 20, ry, 16, any ? C.text : C.dim, 'bold', w - 230);
+        rtext(cv, r.avg != null ? sec(r.avg) : '--', x + w - 170, ry, 16, r.avg != null ? C.text : C.dim, 'num');
+        rtext(cv, r.best != null ? sec(r.best) : '--', x + w - 96, ry, 16, r.best != null ? C.green : C.dim, 'num');
+        rtext(cv, any ? r.held + ' of ' + (r.n + r.held) : '--', x + w - 20, ry, 15, any ? C.soft : C.dim);
+    });
+}
+function shiftsOil(cv, x, y, w, h, D, U) {
+    UI.card(cv, x, y, w, h, 'By gearbox oil', { info: INFO.oilBands });
+    // the bands in the driver's units: 40, 70 and 100 degrees C
+    const deg = (c) => Math.round(U.temp(c)) + ' ' + U.tempU, band = [
+        'under ' + deg(40), deg(40) + ' to ' + deg(70), deg(70) + ' to ' + deg(100), 'over ' + deg(100)];
+    const pitch = Math.min(30, (h - 70) / D.oil.length);
+    D.oil.forEach((r, i) => {
+        const ry = y + 62 + i * pitch;
+        ltext(cv, band[i] || r.band, x + 20, ry, 14, r.n ? C.soft : C.dim, null, w - 110);
+        rtext(cv, r.avg != null ? sec(r.avg) : '--', x + w - 20, ry, 15, r.avg != null ? C.text : C.dim, 'num');
+        if (r.avg != null) UI.bar(cv, x + 20, ry + 4, w - 40, 6, Math.min(1, r.avg / 0.5), r.avg > 0.3 ? C.amber : C.green, 'shoil' + i);
+    });
+    if (D.gearbox != null) ltext(cv, 'Now ' + deg(D.gearbox), x + 20, y + h - 12, 13, C.dim);
+}
+function shiftsPull(cv, x, y, w, h, D) {
+    UI.card(cv, x, y, w, h, 'Pull per gear', { info: INFO.pullGrid });
+    const gx = x + 40, gy = y + 58, gw = w - 56, rows = D.pull.length, cols = D.pull[0].length;
+    const cw = gw / cols, chh = Math.max(4, Math.min(16, (h - 58 - 40) / rows));
+    let max = 0;
+    D.pull.forEach((r) => r.forEach((g) => { if (g != null && g > max) max = g; }));
+    D.pull.forEach((r, gi) => {
+        ltext(cv, String(gi + 1), x + 20, gy + gi * chh + chh - 3, 12, C.dim, 'bold');
+        r.forEach((g, ci) => {
+            const cx = gx + ci * cw, cy = gy + gi * chh;
+            if (g == null || !(max > 0)) { cv.roundRect(cx + 1, cy + 1, cw - 2, chh - 2, 2, C.track); return; }
+            cv.alpha(0.2 + 0.8 * g / max);
+            cv.roundRect(cx + 1, cy + 1, cw - 2, chh - 2, 2, C.orange);
+            cv.alpha(1);
+        });
+    });
+    const by = gy + rows * chh + 16;
+    ['2', '3', '4', '5', '6'].forEach((k, i) => cv.text(k, gx + (i * 4) * cw, by, 12, C.dim, { align: 'center', font: 'label', literal: true }));
+    ltext(cv, 'x 1 000 rpm, a row per gear', gx, by + 18, 12, C.dim, null, w - 60);
+}
+function pageShifts(cv, m) {
+    const D = m.shifts(), U = units(m);
+    const lw = UI.pw(760), gap = 14, x2 = L + lw + gap, w2 = R - x2, kh = Math.round(UI.hh() * 0.47), bw = Math.floor((w2 - gap) * 0.42);
+    shiftsUp(cv, L, T, lw, UI.hh(), D);
+    shiftsKick(cv, x2, T, w2, kh, D);
+    shiftsOil(cv, x2, T + kh + gap, bw, UI.hh() - kh - gap, D, U);
+    shiftsPull(cv, x2 + bw + gap, T + kh + gap, w2 - bw - gap, UI.hh() - kh - gap, D);
 }
 
 /* ---------- Dyno ---------- */
@@ -2019,7 +2110,7 @@ function dscWarning(m) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
+const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Gearbox: pageShifts, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
 
 /** Draw one frame of what model.ui shows. t: seconds (the animations). */
 function draw(cv, m, t) {
