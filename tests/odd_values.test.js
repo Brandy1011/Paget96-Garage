@@ -5,23 +5,18 @@
  * Every app takes null, nothing, wrong types and far out of range values in every field it watches, and a cut or
  * empty diagnostic answer, and its page still draws after them (T425, I372: tools/odd_values.js does the run).
  *
- * The problems below were there when the test came; each names the part that throws and the lane that owns it. A
- * new problem fails the test. A listed one that no longer shows up is said, so its line can go.
+ * A problem listed below names the part that throws and the lane that owns it. A new problem fails the test. A
+ * listed one that no longer shows up is said, so its line can go. An app run stopped from outside with no result is
+ * run once more by the tool (F448).
  *
  *   node tests/odd_values.test.js        (about two minutes: every app is started)
  */
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const KNOWN = [
-    // the kit's own car fields with no struct at all: kit/runtime/car.js reads a field of it (lane H)
-    { lane: 'H', re: /sent (nothing|null): .* at kit\/runtime\/car\.js:/ },
-    // tyre pressures and temperatures with no struct at all (lane B for Datalog, lane E for the HUD)
-    { lane: 'B', re: /^p96_datalog: vehicle\.TPMS\.\w+ sent (nothing|null): .* at apps\/p96_datalog\/main\.js:/ },
-    { lane: 'E', re: /^p96_hud: vehicle\.TPMS\.\w+ sent (nothing|null): .* at apps\/p96_hud\/main\.js:/ },
-    // the service list as a struct that is not a list (lane D)
-    { lane: 'D', re: /^p96_health: KombiInterface_2\.cbsDataServiceList sent .*: TypeError: arr\.map is not a function at apps\/p96_health\/main\.js:/ },
-];
+// Every problem listed when the test came (kit/runtime/car.js, Datalog's and the HUD's TPMS, Health's service list) is
+// fixed by its lane; a new one goes here as { lane, re } only while its lane fixes it.
+const KNOWN = [];
 
 const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'odd_values.js')], { encoding: 'utf8', timeout: 1500000 });
 const lines = String(r.stdout || '').split('\n').filter(Boolean);

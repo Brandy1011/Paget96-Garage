@@ -182,10 +182,19 @@ if (process.argv[2] === '--one') {
     const ids = process.argv.length > 2 ? process.argv.slice(2)
         : fs.readdirSync(APPS).filter((a) => fs.existsSync(path.join(APPS, a, 'main.js'))).sort();
     let bad = 0;
+    const run = (id) => spawnSync(process.execPath, [__filename, '--one', id], { encoding: 'utf8', timeout: 240000 });
+    // a child stopped from outside (exit 143 or a signal) before it printed anything: a busy machine, not the app (F448).
+    // It runs once more and says so; a second stop, our own 240 s limit (a hang) or a child that ran and failed is
+    // reported as it is.
+    const killed = (r) => !r.error && !String(r.stdout || '').trim() && (r.status === 143 || r.status === 137 || !!r.signal);
     ids.forEach((id) => {
-        const r = spawnSync(process.execPath, [__filename, '--one', id], { encoding: 'utf8', timeout: 240000 });
+        let r = run(id);
+        if (killed(r)) {
+            console.log('note ' + id + ': stopped from outside with no result (' + (r.signal || 'exit ' + r.status) + '), run once more');
+            r = run(id);
+        }
         let p;
-        try { p = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { p = ['no result (' + (r.error || 'exit ' + r.status) + '): ' + String(r.stderr).split('\n').slice(-4).join(' ')]; }
+        try { p = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { p = ['no result (' + (r.error || r.signal || 'exit ' + r.status) + '): ' + String(r.stderr).split('\n').slice(-4).join(' ')]; }
         if (r.stderr) process.stderr.write(r.stderr.split('\n').filter((l) => /^p96_/.test(l)).map((l) => '     ' + l + '\n').join(''));
         if (!p.length) console.log('ok   ' + id + ': every odd value taken, the page still draws');
         else { bad++; p.forEach((s) => console.log('FAIL ' + id + ': ' + s)); }
