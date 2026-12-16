@@ -81,8 +81,8 @@ matched while the car stands. The map of a region is fetched once, the first tim
 Internet uplink on, from this repository's release `maps` (one pack per region, rebuilt every month from Geofabrik's
 extracts by `.github/workflows/speedmaps.yml`, regions in `maps/regions.json`): only the map is asked for, nothing about the
 car is sent, and the file is checked before it is used. At most two regions are kept (a driver who crosses a border every
-day keeps both) in at most 110 MiB: a third deletes the one used least lately first, and the app's disk limit (128 MiB)
-holds them. Map limits can be wrong or out of date: the signs on the road come
+day keeps both) in at most 78 MiB: a third deletes the one used least lately first, two that do not fit together keep only the new
+one, and the app's disk limit (96 MiB) holds them. Map limits can be wrong or out of date: the signs on the road come
 first. Not tried on a car yet. Map data (c) OpenStreetMap contributors, ODbL. Default limits: OpenStreetMap wiki, CC BY-SA 2.0.
 
 <!-- howto -->

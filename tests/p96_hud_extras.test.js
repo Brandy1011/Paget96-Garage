@@ -188,8 +188,18 @@ try {
     // the same region fetched again does not count its old file against itself
     assert.strictEqual(mg.room('rs'), MG.MAPS_MAX);
     assert.strictEqual(MG.KEPT, 2);
-    // the two largest release packs (gr 52155208, ro 43723894 bytes unpacked, 2026-12-16) fit; the disk limit holds them
-    assert.ok(52155208 + 43723894 < MG.MAPS_MAX);
+    // the other region goes too when the new one would not fit beside it, and stays when it does
+    assert.strictEqual(mg.room('si', MG.MAPS_MAX - 3000), MG.MAPS_MAX - 2000);
+    assert.deepStrictEqual(mg.maps().map((m) => m.id), ['rs'], 'it fits: kept');
+    assert.strictEqual(mg.room('si', MG.MAPS_MAX - 1000), MG.MAPS_MAX);
+    assert.deepStrictEqual(mg.maps(), [], 'it does not fit: deleted');
+    // the release packs (2026-12-16), [unpacked, download] bytes: each fits alone, both ways round beside each neighbour
+    const R = { al: [8088886, 5052600], at: [36276839, 22628062], ba: [16504820, 10322423], bg: [20630028, 12151763], gr: [52155208, 32330167], hr: [15972234, 9798176],
+        hu: [20973950, 12076742], me: [4166189, 2623186], mk: [4790815, 2935927], ro: [43723894, 26222216], rs: [24499576, 14995221], si: [11860221, 7504323], xk: [5499567, 3334300] };
+    Object.keys(R).forEach((k) => assert.ok(R[k][0] <= R[k][1] * MG.UNPACKS && R[k][1] * MG.UNPACKS < MG.MAPS_MAX, k + ' alone'));
+    ('gr-al gr-mk gr-bg ro-hu ro-rs ro-bg at-si at-hu hu-rs hu-hr hu-si hr-si hr-ba hr-rs hr-me ba-rs ba-me rs-me rs-xk rs-mk rs-bg mk-bg mk-al mk-xk al-me al-xk me-xk').split(' ').forEach((b) => {
+        const x = b.split('-'); [[x[0], x[1]], [x[1], x[0]]].forEach((y) => assert.ok(R[y[0]][0] + R[y[1]][1] * MG.UNPACKS < MG.MAPS_MAX, 'neighbours ' + y.join(' then ')));
+    });
     const appj = require('../apps/p96_hud/app.json');
     assert.ok(appj.maxDiskUsage >= MG.MAPS_MAX + 16 * 1048576, 'maxDiskUsage holds the maps, the app and its logs');
 } finally {

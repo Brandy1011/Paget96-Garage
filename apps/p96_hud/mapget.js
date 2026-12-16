@@ -41,11 +41,14 @@ const AGAIN_MS = 10 * 60 * 1000;     // after a failure, the next try
 /*
  * The maps folder's room (T462, F322), from the unpacked sizes of the release packs (2026-12-16: the largest gr 52.2 MB,
  * at 36.3 MB, ro 43.7 MB; all 13 together 265 MB): at most KEPT regions, so a driver who crosses a border every day keeps
- * both, and at most MAPS_MAX bytes, which holds the two largest. Before a new region is fetched the ones used least lately
- * are deleted (a map's file time is its last use, used()), and the new one may unpack only into the room left. The app's
- * maxDiskUsage (app.json) holds this room, the app and its logs.
+ * both, and at most MAPS_MAX bytes, which holds the largest and every two regions that share a border. Before a new region
+ * is fetched the ones used least lately are deleted (a map's file time is its last use, used()), the other one too when
+ * the new one, at UNPACKS times its download, would not fit beside it; the new one may unpack only into the room left. The
+ * app's maxDiskUsage (app.json) holds this room, the app and its logs, and keeps all Garage apps together inside the
+ * 256 MiB of tests/disk_budget.test.js: the head unit takes every app's limit from one budget (F379).
  */
-const KEPT = 2, MAPS_MAX = 110 * 1048576;
+const KEPT = 2, MAPS_MAX = 78 * 1048576;
+const UNPACKS = 1.75;                // the release packs unpack to 1.6 to 1.73 times their download
 
 /** The uplink's lease: { dns: [ip] } while online, else null. */
 function lease(dataDir) {
@@ -199,16 +202,17 @@ class MapGet {
     }
     /**
      * Room for the region id: a half download left behind is deleted, then the maps used least lately until KEPT - 1
-     * others are left. Returns the bytes the new one may unpack to.
+     * others are left, and that one too when need (the bytes the new one is expected to take) does not fit beside it.
+     * Returns the bytes the new one may unpack to.
      */
-    room(id) {
+    room(id, need) {
         let names = [];
         try { names = fs.readdirSync(this.dir); } catch (e) { names = []; }
         names.forEach((n) => { if (/\.part$/.test(n)) { try { fs.unlinkSync(path.join(this.dir, n)); } catch (e) { /* gone */ } } });
         const others = this.maps().filter((m) => m.id !== id);
         let kept = 0;
         others.forEach((m, i) => {
-            if (i < KEPT - 1 && kept + m.bytes < MAPS_MAX) { kept += m.bytes; return; }
+            if (i < KEPT - 1 && kept + m.bytes + (need || 0) < MAPS_MAX) { kept += m.bytes; return; }
             try { fs.unlinkSync(m.file); this.log.info('speed limit map: ' + m.id + ' deleted, used least lately (room for ' + id + ')'); } catch (e) { /* gone */ }
         });
         return Math.max(0, MAPS_MAX - kept);
@@ -217,7 +221,7 @@ class MapGet {
         try { fs.mkdirSync(this.dir); } catch (e) { /* there */ }
         const part = path.join(this.dir, p.id + '.part'), final = path.join(this.dir, p.id + '.p96l');
         const mb = (p.gzBytes / 1048576).toFixed(1);
-        const free = this.room(p.id);
+        const free = this.room(p.id, Math.ceil(p.gzBytes * UNPACKS));
         this._set('download', 'Fetching the map of ' + p.name + ' (' + mb + ' MB)', 0);
         const hash = crypto.createHash('sha256'), gz = zlib.createGunzip(), out = fs.createWriteStream(part);
         let got = 0, opened = 0, tooLarge = null, stop = null;
@@ -254,4 +258,4 @@ class MapGet {
     }
 }
 
-module.exports = { MapGet, packsOf, packsAt, lease, get, lookupVia, failWords, datesOnly, LIST, HOSTS, UNPACK_RATIO, UNPACK_MAX, CLOCK_FLOOR, KEPT, MAPS_MAX };
+module.exports = { MapGet, packsOf, packsAt, lease, get, lookupVia, failWords, datesOnly, LIST, HOSTS, UNPACK_RATIO, UNPACK_MAX, CLOCK_FLOOR, KEPT, MAPS_MAX, UNPACKS };
