@@ -52,8 +52,13 @@ mgu.run({
         const dash = new ShownSpeed();
         // the car's own speed limit and cruise speed: logged only, until a drive shows what they mean (I405)
         const sign = new CarSign(log);
+        // the same value carries a manual G8x's gear (kit cluster-gear.js): handed to the kit here, so the interface
+        // keeps one watch instead of a second through the kit's group 'clusterDisplay' (T616)
         ctx.signals.watch('de.bmw.infotainment.displaydataserver.DisplayDataServer', '1', {
-            functionalLibraryData: (v) => { sign.feed('display', v); if (car.carPresent()) dash.feed(v, car.data().speed, now()); },
+            functionalLibraryData: (v) => {
+                car.displayGear(v);
+                sign.feed('display', v); if (car.carPresent()) dash.feed(v, car.data().speed, now());
+            },
         }, log).catch((e) => log.warn('dashboard speed: ' + (e && e.message || e)));
         ctx.signals.watch('de.bmw.dass.TrafficSignRecognition', '1', {
             presentClassLimitSpeed: (v) => sign.feed('presentClassLimitSpeed', v),

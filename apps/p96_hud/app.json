@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD",
   "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
-  "version": "0.1.152",
+  "version": "0.1.153",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,
@@ -84,7 +84,7 @@
       "currentLocation": "rs"
     },
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
-      "_optional": "the speed as the dashboard shows it (setting Speed); the car's own limit and cruise speed in it are only logged",
+      "_optional": "the speed as the dashboard shows it (setting Speed) and the gear the cluster shows on a manual G8x; the car's own limit and cruise speed in it are only logged",
       "functionalLibraryData": "rs"
     },
     "de.bmw.dass.TrafficSignRecognition": {

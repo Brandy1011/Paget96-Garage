@@ -590,3 +590,17 @@ console.log('ok   p96_hud glass');
     assert.ok(D.LAYOUTS.indexOf('map') < 0, 'no Map layout');
     console.log('ok   a saved Map layout is shown as Minimal');
 }
+
+// a manual G8x's gear (T616): the HUD's own watch of the cluster's display data hands each value to the kit, and the
+// kit does not watch the same interface a second time
+{
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_hud', 'main.js'), 'utf8');
+    assert.ok(/DisplayDataServer', '1', \{\s*functionalLibraryData: \(v\) => \{\s*car\.displayGear\(v\);/.test(src), 'the display data does not reach car.displayGear');
+    const groups = /new Car\(ctx, (\[[^\]]*\])\)/.exec(src);
+    assert.ok(groups, 'Car groups not found');
+    assert.ok(groups[1].indexOf('clusterDisplay') < 0, 'a second watch through the group clusterDisplay');
+    const Car = require('../kit/runtime/car.js'), ClusterGear = require('../kit/runtime/cluster-gear.js');
+    assert.strictEqual(typeof Car.prototype.displayGear, 'function');
+    assert.strictEqual(ClusterGear.DISPLAY_IFACE, 'de.bmw.infotainment.displaydataserver.DisplayDataServer');
+    console.log('ok   p96_hud hands the cluster display data to the kit for a manual\'s gear (T616)');
+}
