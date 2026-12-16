@@ -1533,7 +1533,7 @@ function mhdLine(x) {
         return 'From the MHD map: the sensor reads E' + x.can + ', the map uses E' + x.active + '.' + v;
     }
     const why = { probe: 'Looking for an MHD map in the engine unit.', nomhd: 'No MHD map found in the engine unit.',
-        svk: 'MHD found, reading which map it is.', unsupported: 'This MHD map (' + (x.family || '?') + ') is not supported yet.',
+        svk: 'Reading which map the engine unit runs.', capped: 'Waiting: at most 18 setup requests an hour go to the engine unit.', unsupported: 'This map family (' + (x.family || '?') + ') is not supported yet.',
         busy: 'The engine unit has no free read block now (the MHD app may use them). Trying again.' };
     return why[x.state] || 'Setting up the read block in the engine unit.';
 }

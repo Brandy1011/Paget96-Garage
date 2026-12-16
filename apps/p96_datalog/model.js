@@ -507,9 +507,9 @@ const APP_ROWS = [
     { key: 'tankSize', label: 'Fuel tank', hint: 'The Fuel mix calculator fills up to it', type: 'number', default: 60, min: 30, max: 120, step: 1, decimals: 0, unit: 'l',
         measure: 'vol', shown: { step: 1, decimals: 0 } },
     // the ethanol share from an MHD map (T326, mhd.js): Off by default; Off sends nothing. On: a temporary identifier in the
-    // engine unit's RAM, defined while Datalog is shown and cleared when it is hidden
+    // engine unit's RAM, defined while Datalog is shown, forgotten by the unit at ignition off (F305: no clear)
     { key: 'mhdEthanol', group: 'Fuel mix', label: 'Ethanol from an MHD map', type: 'bool', default: false,
-        hint: 'Off: nothing is sent. On: a temporary read block in the engine unit, cleared when you leave' },
+        hint: 'Off: nothing is sent. On: a temporary read block in the engine unit, gone at ignition off' },
     // the last minute saved on a hard brake or a large g (T58, I48): Off by default, nothing kept while Off
     // the warning chime (lib/sound.js, I98): off until the driver turns it on (D69)
     { key: 'warmChime', label: 'Chime over the safe revs', hint: 'While the oils warm, a chime from the speakers once the revs pass the safe limit. The volume knob sets it while it plays', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },

@@ -299,8 +299,10 @@ mgu.run({
         setInterval(safe('MHD ethanol', () => {
             const want = shown && !m.isDemo() && m.setting('mhdEthanol') === true;
             let r = null;
-            if (want) { mhdRan = true; r = mhd.step(Date.now()); } else if (mhdRan) { mhdRan = false; r = mhd.stop(); }
-            m.ui.mhd = want ? mhd.view(Date.now()) : null;
+            // its own clock (F305): the hourly cap never moves when the head unit sets its time
+            const now = MHD.mono();
+            if (want) { mhdRan = true; r = mhd.step(now); } else if (mhdRan) { mhdRan = false; r = mhd.stop(); }
+            m.ui.mhd = want ? mhd.view(now) : null;
             return r;
         }), 500);
 

@@ -152,14 +152,16 @@ it (D44).
 
 **Ethanol from an MHD map (Settings, Fuel mix).** Off by default; while it is Off nothing is sent. An engine unit
 flashed with an MHD map keeps the share the flex fuel sensor reports and the share the map uses in its memory, in no
-identifier it answers. With the switch on and Datalog on the screen, Datalog asks the engine unit whether MHD is there
-(`2F 04 4D 48 44`), which map family it runs (`22 F1 01`), and on the one family whose addresses are known (5D55, B58
-gen 2) sets up a temporary read block in the unit's RAM: `2C 02 F3 03` defined by memory address, one byte each, read
-with `22 F3 03` every 2 s and cleared with `2C 03 F3 03` when Datalog is hidden or the switch goes off. Nothing is
-written to the unit's memory, and the unit forgets the block at ignition off anyway. Only F303, then F301, and only one
-nobody else uses (MHD's phone app uses the same): one that already answers is never redefined or cleared. Fuel mix then
+identifier it answers. With the switch on and Datalog on the screen, Datalog first reads which map family the engine
+unit runs (`22 F1 01`, a read); only for the one family whose addresses are known (5D55, B58 gen 2) it asks whether MHD
+is there (`2F 04 4D 48 44`) and sets up a temporary read block in the unit's RAM: `2C 02 F3 03` defined by memory
+address, one byte each, read with `22 F3 03` every 2 s. Nothing is cleared and nothing is sent when Datalog is hidden or
+the switch goes off: the unit forgets the block at ignition off. At most 18 requests that are not reads go to the unit
+in an hour; a unit of that family without MHD is asked again only every 10 minutes. Nothing is written to the unit's
+memory. Only F303, then F301, and only one nobody else uses (MHD's phone app uses the same): one that already answers
+is never redefined. Fuel mix then
 shows the sensor's share, the map's, and says when the map has no flex fuel or is still blending. Any other map family
-says "not supported yet" and gets no block. An engine unit that stops answering for a while is asked again after 2 s,
+says "not supported yet" and gets no probe and no block. An engine unit that stops answering for a while is asked again after 2 s,
 then less often up to every 16 s, never left out for the rest of the drive. Not tested by us: the owner's car has no MHD map.
 
 **DSC and DTC on the Drift page (Settings, Drift).** Off by default; turning it on shows a warning that must be

@@ -3,8 +3,9 @@
 'use strict';
 
 // Datalog's ethanol share from an MHD map (T326, apps/p96_datalog/mhd.js): Off by default, only the few requests
-// check() allows, only a free identifier is defined, never one someone else uses, our own is cleared, and a definition
-// the unit forgot is made again with a back-off.
+// check() allows, the software list read first and only a known family probed, at most 18 requests that are not reads
+// an hour, nothing cleared or sent on stop (F305, T414), only a free identifier is defined, never one someone else
+// uses, and a definition the unit forgot is made again with a back-off.
 //   node tests/mhd.test.js
 
 const assert = require('assert');
@@ -41,7 +42,6 @@ function car(o) {
             const d = H.defineData(slot, fam); H.check(0x12, 0x2C, d); sent.push('2C 02 ' + slot.toString(16).toUpperCase());
             defined[slot] = true; return [0x6C, 0x02, slot >> 8, slot & 0xFF];
         },
-        clear: async (slot) => { H.check(0x12, 0x2C, H.clearData(slot)); sent.push('2C 03 ' + slot.toString(16).toUpperCase()); delete defined[slot]; return [0x6C, 0x03, slot >> 8, slot & 0xFF]; },
     };
     const h = new H.MhdEthanol({ link: async () => link });
     return { h, sent, defined, o, forget: () => Object.keys(defined).forEach((k) => delete defined[k]) };
@@ -55,12 +55,12 @@ test('the switch is off by default, in the model and in app.json', () => {
     assert.ok(s && s.default === false);
 });
 
-test('check(): only the probe, define by memory for a known family and clear, only to the engine unit', () => {
+test('check(): only the probe and define by memory for a known family, only to the engine unit; no clear (F305)', () => {
     assert.ok(H.check(0x12, 0x2F, [0x04, 0x4D, 0x48, 0x44]));
     assert.ok(H.check(0x12, 0x2C, H.defineData(0xF303, '5D55')));
-    assert.ok(H.check(0x12, 0x2C, H.clearData(0xF301)));
+    assert.throws(() => H.check(0x12, 0x2C, [0x03, 0xF3, 0x01]), /mhd/, 'a clear is no longer sent');
     assert.deepStrictEqual(H.defineData(0xF303, '5D55'), [0x02, 0xF3, 0x03, 0x14, 0xB0, 0x00, 0x60, 0xC2, 0x01, 0xB0, 0x00, 0x60, 0xD2, 0x01]);
-    const no = [[0x13, 0x2F, [0x04, 0x4D, 0x48, 0x44]], [0x12, 0x2C, H.clearData(0xF304)], [0x12, 0x2C, [0x03, 0xF3, 0x03, 0x00]],
+    const no = [[0x13, 0x2F, [0x04, 0x4D, 0x48, 0x44]], [0x12, 0x2C, [0x03, 0xF3, 0x04]], [0x12, 0x2C, [0x03, 0xF3, 0x03, 0x00]],
         [0x12, 0x2C, [0x02, 0xF3, 0x03, 0x14, 0xB0, 0x00, 0x60, 0xC3, 0x01, 0xB0, 0x00, 0x60, 0xD2, 0x01]], [0x12, 0x2E, [0xF3, 0x03, 0x00]],
         [0x12, 0x2F, [0x60, 0xFD, 0x03]], [0x12, 0x23, [0x14, 0xB0, 0x00, 0x60, 0xC2, 0x01]], [0x12, 0x31, [0x01, 0x0F, 0x06]]];
     no.forEach((x) => assert.throws(() => H.check(x[0], x[1], x[2]), /mhd/));
@@ -70,6 +70,9 @@ test('parsing: probe, family, share and what the two values say', () => {
     assert.strictEqual(H.parseProbe(PROBE_OK), 'MHD2 1');
     assert.strictEqual(H.parseProbe([0x7F, 0x2F, 0x31]), null);
     assert.strictEqual(H.familyOf(SVK), '5D55');
+    // F305: 08 00 00 only in an entry's place counts, not anywhere in the reply; two program entries say nothing
+    assert.strictEqual(H.familyOf([0x62, 0xF1, 0x01, 0x01, 0x00, 0x01, 0x0D, 0x08, 0x00, 0x00, 0x5D, 0x55, 0x50, 0x3C]), null, 'not in its place');
+    assert.strictEqual(H.familyOf([0x62, 0xF1, 0x01, 0x01, 0x00, 0x02, 0x08, 0x00, 0x00, 0x5D, 0x55, 0x50, 0x3C, 0x05, 0x08, 0x00, 0x00, 0x12, 0x34, 0x01, 0x02, 0x03]), null, 'two program entries');
     assert.deepStrictEqual(H.parseShare([0x62, 0xF3, 0x03, 40, 41], 0xF303), { active: 40, can: 41 });
     assert.strictEqual(H.parseShare([0x62, 0xF3, 0x03, 40, 41, 0], 0xF303), null);     // another definition's length
     assert.strictEqual(H.parseShare([0x62, 0xF3, 0x01, 40, 41], 0xF303), null);
@@ -78,15 +81,21 @@ test('parsing: probe, family, share and what the two values say', () => {
     assert.strictEqual(H.verdict({ active: 29, can: 30 }), 'ok');
 });
 
-test('an MHD unit: defines F303, reads both shares, clears it on stop', async () => {
+test('an MHD unit: the software list first, then the probe, defines F303, reads both shares; stop sends nothing (F305)', async () => {
     const c = car();
-    const t = await steps(c.h, 5);
+    const t = await steps(c.h, 6);
     const v = c.h.view(t - 2500);
     assert.strictEqual(v.can, 83); assert.strictEqual(v.active, 85); assert.strictEqual(v.verdict, 'ok');
+    assert.deepStrictEqual(c.sent.slice(0, 2), ['22 F101', '2F'], 'the list before the probe');
     assert.ok(c.sent.indexOf('2C 02 F303') >= 0);
+    const n = c.sent.length;
     await c.h.stop();
-    assert.strictEqual(c.sent[c.sent.length - 1], '2C 03 F303');
-    assert.ok(!c.defined[0xF303]);
+    assert.strictEqual(c.sent.length, n, 'nothing sent on stop');
+    assert.ok(c.defined[0xF303], 'the definition stays until the ignition goes off');
+    // shown again: read at once, no second definition
+    await steps(c.h, 2, t + 60000);
+    assert.strictEqual(c.sent.filter((x) => x === '2C 02 F303').length, 1);
+    assert.strictEqual(c.h.view(t + 60000).can, 83);
 });
 
 test('an identifier someone else uses is never defined or cleared: F301 is taken instead', async () => {
@@ -94,7 +103,7 @@ test('an identifier someone else uses is never defined or cleared: F301 is taken
     await steps(c.h, 6);
     assert.ok(c.sent.indexOf('2C 02 F303') < 0 && c.sent.indexOf('2C 02 F301') >= 0);
     await c.h.stop();
-    assert.ok(c.sent.indexOf('2C 03 F303') < 0);
+    assert.ok(!c.sent.some((x) => /^2C 03/.test(x)));
 });
 
 test('both taken: nothing defined, it waits', async () => {
@@ -104,16 +113,45 @@ test('both taken: nothing defined, it waits', async () => {
     assert.strictEqual(c.h.state, 'busy');
 });
 
-test('a stock unit and an unknown family get no definition', async () => {
+test('a stock unit of a known family is probed once in 10 minutes; an unknown family is never probed (F305)', async () => {
     const a = car({ mhd: false });
-    await steps(a.h, 4);
+    let t = 1000;
+    for (let i = 0; i < 250; i++) { await a.h.step(t); t += 2500; }       // a little over ten minutes
     assert.strictEqual(a.h.state, 'nomhd');
+    assert.strictEqual(a.sent.filter((x) => x === '2F').length, 2, 'at the start and after 10 minutes');
     assert.ok(!a.sent.some((s) => /^2C|^22 F3/.test(s)));
     const svk = SVK.slice(); svk[9] = 0x12; svk[10] = 0x34;
     const b = car({ svk });
     await steps(b.h, 6);
     assert.strictEqual(b.h.state, 'unsupported');
-    assert.ok(!b.sent.some((s) => /^2C/.test(s)));
+    assert.ok(!b.sent.some((s) => /^2C|^2F/.test(s)), 'no probe, no definition: ' + b.sent.join(', '));
+    // no software list at all: no probe either
+    const n = car({ svk: [0x7F, 0x22, 0x31] });
+    await steps(n.h, 6);
+    assert.ok(!n.sent.some((s) => /^2C|^2F/.test(s)));
+});
+
+test('one hourly cap for every request that is not a read: at most 18, then it waits (F305)', async () => {
+    const c = car({ forgetful: true });
+    let t = 1000;
+    for (let i = 0; i < 4000; i++) { await c.h.step(t); t += 500; }        // a little over half an hour
+    const nonRead = c.sent.filter((x) => /^2C|^2F/.test(x)).length;
+    assert.strictEqual(nonRead, H.CAP_N, 'capped at ' + H.CAP_N + ', sent ' + nonRead);
+    assert.strictEqual(c.h.view(t).state, 'capped');
+    for (let i = 0; i < 4000; i++) { await c.h.step(t); t += 1000; }       // past the hour of the first
+    const later = c.sent.filter((x) => /^2C|^2F/.test(x)).length;
+    assert.ok(later > H.CAP_N && later <= 2 * H.CAP_N, 'the next hour allows more, never above the cap: ' + later);
+});
+
+test('one "not defined" reply is not believed: free only when it says so twice in a row (F305)', async () => {
+    const c = car();
+    let t = 1000;
+    await c.h.step(t);                     // the list
+    await c.h.step(t += 2500);             // the probe
+    await c.h.step(t += 2500);             // 22 F3 03: not defined, once
+    assert.strictEqual(c.h.state, 'slot');
+    await c.h.step(t += 10);               // twice
+    assert.strictEqual(c.h.state, 'define');
 });
 
 test('a definition the unit keeps forgetting is made again 3 times at once, then with a back-off', async () => {
