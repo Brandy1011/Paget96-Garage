@@ -102,11 +102,11 @@ const signals = {
         return Promise.resolve('NO_ERROR');
     },
 };
-const store = {};
+const store = {}, infos = [];
 const settings = { get: (k) => store[k], set: (k, v) => { store[k] = v; }, onChange() {} };
 let lastCv = null, visible = null, renderFn = null;
 const ctx = {
-    log: { info() {}, warn() {}, error() {} }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
+    log: { info(s) { infos.push(String(s)); }, warn() {}, error() {} }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
     spec: JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')),
     ui: { image: (n, cv) => { lastCv = cv; return Promise.resolve(); }, onClick() {}, onVisible: (f) => { visible = f; }, isVisible: () => true },
     canvas: (w, h) => { drawn = []; return new Recorder(w, h); }, loop: (name, fps, fn) => { renderFn = fn; return { kick() {} }; }, onTab() {}, hideButton() {},
@@ -233,6 +233,14 @@ const ok = (s) => console.log('ok   ' + s);
     drive('SPORT_DYNAMIC'); const watch = steady(5000); await sleep(1500); drive('ECO_PRO_EFFICIENT'); await watch;
     await tap('p96button|lmodesdone');
     ok('a change of drive mode colours the whole cabin, a region with its own colour too');
+    // each signal's raw value is logged once when it changes, not at every re-read (F417, T601)
+    const fesLines = infos.filter((s) => /drive mode signal FES: /.test(s));
+    assert.ok(fesLines.some((s) => /SPORT_DYNAMIC/.test(s)), 'the raw FES value is logged');
+    assert.ok(fesLines.length <= 8, 'logged once per change, not at every read (' + fesLines.length + ')');
+    watchers['de.bmw.infotainment.misc.MDrive'].controlDisplayMSystems({ engine: 'x' });
+    watchers['de.bmw.infotainment.misc.MDrive'].controlDisplayMSystems({ engine: 'x' });
+    assert.strictEqual(infos.filter((s) => /drive mode signal M Drive: \{"engine":"x"\}/.test(s)).length, 1, 'the raw M Drive value is logged once');
+    ok('the drive mode signals\' raw values are logged once each when they change');
 
     // a colour by hand is for now: the next mode has its own, and the colours set for the modes stay as they were
     await tap('lreg|all'); await tap('lcol|2'); await until('by hand', () => vals().every((c) => is(c, B)));

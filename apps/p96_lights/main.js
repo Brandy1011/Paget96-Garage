@@ -203,6 +203,18 @@ mgu.run({
 
         /* ---------- what is on screen ---------- */
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false, now: t0 };
+        // the drive mode signals' raw values, each logged once when it changes (F417, T601)
+        const dmRaw = { FES: null, 'M Drive': null, last: null };
+        const dmRawSeen = (name, v) => {
+            let s;
+            try { s = (v && typeof v === 'object') ? JSON.stringify(v) : String(v); } catch (e) { s = String(v); }
+            if (s.length > 160) s = s.slice(0, 157) + '...';
+            if (s === dmRaw[name]) return;
+            const was = dmRaw[name];
+            dmRaw[name] = s;
+            dmRaw.last = name + ' ' + (was == null ? 'first' : was) + ' to ' + s + ' at ' + new Date().toISOString().slice(11, 19);
+            log.info('lights: drive mode signal ' + name + ': ' + s);
+        };
         /*
          * Send a report carries how Lights reaches this car's lights (a 2023 XM on iDrive 8, 2026-12-11: one light, the
          * cabin stayed blue whatever was picked, a show lit nothing): the search's lines, whether the colours go blind
@@ -214,6 +226,8 @@ mgu.run({
             L.push('Lights: ' + (lights ? lights.state + ', ' + lights.lights.length + (lights.blind ? ' (blind: writes taken, nothing read back)' : '') + ', body module at ' + hx(lights.bdc) + (lights.kind ? ' ' + lights.kind : '') : 'not linked yet' + (linkWhy ? ' (' + linkWhy + ')' : '')));
             if (lights && lights.error) L.push('Last error: ' + lights.error);
             L.push('Drive mode: ' + (driveMode.now() == null ? 'not sent' : String(driveMode.now())) + ', BMW colours ' + (bmw ? 'on' : 'off') + ', the car on colour ' + (slots.slot || '-'));
+            // (an XM on iDrive 8 stayed in Comfort put in Sport, F417: what each of the two signals sends, ahead of the search's lines that may be cut)
+            L.push('Drive mode as sent: FES ' + (dmRaw.FES == null ? 'nothing' : dmRaw.FES) + '; M Drive ' + (dmRaw['M Drive'] == null ? 'nothing' : dmRaw['M Drive']) + (dmRaw.last ? '; last change ' + dmRaw.last : ''));
             if (lamps) L.push('Outside lamps: ' + (lamps.kind || '-') + (lamps.note ? ', ' + lamps.note : ''));
             if (lights) lights.trace.forEach((x) => L.push(x));
             return L;
@@ -325,12 +339,13 @@ mgu.run({
             regions.forEach(sendRegion);
         };
         ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', { statusFESVehicleDynamicSwitchHMI: (v) => {
+            dmRawSeen('FES', v);
             const raw = (v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v);
             if (raw === undefined || raw === null || raw === '' || raw === 'SIGNAL_UNBEFUELLT') return;
             if (String(raw) !== String(driveMode.raw)) log.info('lights: drive mode from the car: ' + raw + ' = ' + DM.modeClass(raw));
             driveMode.fromCar(raw, DM.modeClass(raw) !== null); modeColour();
         } }, log, { pollMs: 1000 }).catch(() => {});
-        ctx.signals.watch('de.bmw.infotainment.misc.MDrive', '1', { controlDisplayMSystems: (v) => { if (driveMode.fromM(v)) modeColour(); } }, log, { pollMs: 1000 }).catch(() => {});
+        ctx.signals.watch('de.bmw.infotainment.misc.MDrive', '1', { controlDisplayMSystems: (v) => { dmRawSeen('M Drive', v); if (driveMode.fromM(v)) modeColour(); } }, log, { pollMs: 1000 }).catch(() => {});
         const go = (i) => { st.page = 'main'; st.tab = (i + P.TABS.length) % P.TABS.length; };
         // a region's own colour: laid over the lights of that region (lights.js overlay), the rest keep the scene
         // a colour for the region picked (All: the whole cabin's scene)
