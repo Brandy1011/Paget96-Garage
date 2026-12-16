@@ -30,6 +30,9 @@ assert.ok(md.indexOf('the car\'s speed \\| for pace') > 0, 'a | in the app\'s wo
 assert.ok(/\| InternalTasu \| needed to run \|  \| sendTasuRequest \|/.test(md), 'no reason given: needed to run');
 assert.ok(/Writes or calls: ComfortFunctionIuK \(ambientLightInteriorColour\); InternalTasu \(sendTasuRequest\)\./.test(md));
 assert.ok(/Only reads/.test(D.appTable({ title: 'R', signals: { 'a.B': { _optional: 'x', s: 'rs' } } })));
+const found = D.rows({ signals: { 'a.Pos': { _optional: 'x', _find: { names: ['lat.*', 'lon.*'], max: 2 } } } })[0];
+assert.deepStrictEqual(found.reads, ['up to 2 fields named like lat.* or lon.*, as the unit names them']);
+assert.deepStrictEqual(found.changes, [], 'a found field is only read');
 console.log('ok   rows and the app table');
 
 // every real app's every interface is in the table, with its own words

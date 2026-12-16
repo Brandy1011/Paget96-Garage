@@ -381,6 +381,33 @@ def build_ui(spec, language='en', hmi='ID7'):
     return '\n'.join(xml) + '\n', ui, strings, state_ids
 
 
+FIND_MAX = 6
+
+
+def find_rule(iface, rule):
+    """An interface's "_find" in app.json, checked on every build (also the PC's), so a wrong one stops the build here
+    and never on the head unit: {"names": [patterns, best first], "mode": "rs", "max": 6}. A field whose name differs
+    per firmware (T461): at install the build adds the fields of this unit's catalog whose whole name matches a pattern
+    (any case), best pattern first, at most "max" (6 at most), each only with the access "mode" asks and the unit has.
+    Returns (compiled patterns, mode, max), or None when there is no rule."""
+    if rule is None:
+        return None
+    names = rule.get('names') if isinstance(rule, dict) else None
+    mode = rule.get('mode', 'rs') if isinstance(rule, dict) else None
+    most = rule.get('max', FIND_MAX) if isinstance(rule, dict) else None
+    if not (isinstance(names, list) and names and all(isinstance(n, str) and n for n in names)):
+        raise SystemExit('_find of %s needs "names": a list of name patterns, not %r' % (iface, rule))
+    if not (isinstance(mode, str) and mode and set(mode) <= set('rs')):
+        raise SystemExit('_find of %s: "mode" is r, s or rs (a found field is never written), not %r' % (iface, mode))
+    if not (isinstance(most, int) and not isinstance(most, bool) and 1 <= most <= FIND_MAX):
+        raise SystemExit('_find of %s: "max" is 1 to %d, not %r' % (iface, FIND_MAX, most))
+    try:
+        # the whole name, written for any python 3 the unit may have (no re.fullmatch before 3.4)
+        return [re.compile('(?:%s)\\Z' % n, re.IGNORECASE) for n in names], mode, most
+    except re.error as e:
+        raise SystemExit('_find of %s: %r is not a pattern (%s)' % (iface, names, e))
+
+
 def manifest_for(spec):
     proxies = dict(PLATFORM_PROXIES)
     for iface, fields in spec.get('signals', {}).items():
@@ -395,6 +422,7 @@ def manifest_for(spec):
             for key, value in (('_methods', meths), ('_broadcasts', evts)):
                 if value is not None and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
                     raise SystemExit('%s of %s must be a list of names, not %r' % (key, iface, value))
+            find_rule(iface, fields.get('_find'))
             if attrs: entry['attributes'] = attrs
             if meths: entry['methods'] = meths
             if evts: entry['broadcasts'] = evts
@@ -420,7 +448,7 @@ def manifest_for(spec):
 UNIT_CATALOG = os.environ.get('MGU_SOMEIP_CATALOG', '/etc/oap/someip/someip-interfaces.json')
 
 
-def fit_to_unit(manifest, spec, catalog=None):
+def fit_to_unit(manifest, spec, catalog=None, found=None):
     """Takes out of manifest (in place) what this unit's interface catalog lacks, so BMW's installer accepts the app:
     BMW's generator refuses the whole app for one field, method, broadcast or instance its firmware's version of an
     interface doesn't have, or a field asked for with an access it lacks (issue #145: "Requested field
@@ -434,7 +462,8 @@ def fit_to_unit(manifest, spec, catalog=None):
     app for one problem): an interface's members include those of the interface it "extends" (and its base, up to 20
     deep), an interface whose base the unit lacks goes whole, a getter, notifier or setter counts only when it is set
     (not null, 0 or empty), a member only when its entry is, and an interface the unit has no instance map for goes
-    whole even when the app asks for any instance."""
+    whole even when the app asks for any instance. An interface's "_find" (find_rule) adds the unit's own fields that
+    match; found, a dict, gets {interface: [the names added]}, for kit/found-signals.json."""
     path = catalog or UNIT_CATALOG
     if not os.path.isfile(path):
         return {}
@@ -542,6 +571,32 @@ def fit_to_unit(manifest, spec, catalog=None):
                 entry[key] = [n for n in asked if n in known]
             if not entry[key]:
                 del entry[key]
+        # "_find": the fields whose name differs per firmware, as this unit names them (T461)
+        try:
+            rule = find_rule(iface, signals[iface].get('_find') if isinstance(signals[iface], dict) else None)
+        except SystemExit:
+            rule = None                      # manifest_for checked it; never stop a build on the unit for it
+        if rule:
+            patterns, mode, most = rule
+            attrs = entry.setdefault('attributes', {})
+            took = []
+            for p in patterns:
+                for n in sorted(fields):
+                    if len(took) >= most:
+                        break
+                    f = fields.get(n)
+                    if n in attrs or n in took or not isinstance(f, dict) or not p.match(n):
+                        continue
+                    if all(is_set(f.get({'r': 'getter', 's': 'notifier'}[c])) for c in mode):
+                        took.append(n)
+            for n in took:
+                attrs[n] = mode
+            if not attrs:
+                del entry['attributes']
+            if found is not None and took:
+                found[iface] = took
+            if not took:
+                gone.append('a field named like ' + ' or '.join(signals[iface]['_find']['names']))
         if gone:
             missing[iface + ': ' + ', '.join(gone)] = reason.get(iface) or 'these signals'
             if not any(entry.get(k) for k in ('attributes', 'methods', 'broadcasts')):
@@ -731,7 +786,10 @@ def build(app_id, language='en', preview_only=False):
     os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
     manifest = manifest_for(json.loads(json.dumps(spec)))
-    missing = fit_to_unit(manifest, spec)
+    found = {}
+    missing = fit_to_unit(manifest, spec, found=found)
+    for iface, names in found.items():
+        print('  found on this unit for %s: %s' % (iface, ', '.join(names)))
     for what, loses in missing.items():
         print('  this unit has no %s - built without it: %s' % (what, loses))
     xml, uidesc, strings, state_ids = build_ui(spec, language)
@@ -807,6 +865,10 @@ def build(app_id, language='en', preview_only=False):
     if missing:
         # what fit_to_unit took out: the app logs it at each start (kit/runtime/mgu.js)
         json.dump(missing, open(os.path.join(src, 'javascript', 'kit', 'missing-interfaces.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+    if found:
+        # the fields "_find" took on this unit, best first, for the app to watch by the unit's own names (T461)
+        with open(os.path.join(src, 'javascript', 'kit', 'found-signals.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(found, f, indent=1)
     if app_id != 'redline':
         # Barlow is only the gear on Redline's HUD layouts: other apps don't carry its atlas
         for name in ('gear_barlow.json', 'OFL-Barlow.txt'):

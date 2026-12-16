@@ -26,11 +26,14 @@ function rows(spec) {
         const attrs = Object.keys(f).filter((k) => k[0] !== '_');
         const writes = attrs.filter((k) => /w/.test(String(f[k])));
         const methods = Array.isArray(f._methods) ? f._methods : [];
+        // "_find" (kit/tools/build.py find_rule): up to six more read only fields, named as the unit names them
+        const find = f._find && Array.isArray(f._find.names) ? ['up to ' + (f._find.max || 6) + ' fields named like '
+            + f._find.names.join(' or ') + ', as the unit names them'] : [];
         return {
             iface: iface,
             why: typeof f._optional === 'string' ? f._optional : '',
             required: typeof f._optional !== 'string',
-            reads: attrs.filter((k) => writes.indexOf(k) < 0),
+            reads: attrs.filter((k) => writes.indexOf(k) < 0).concat(find),
             changes: writes.concat(methods),
         };
     });
