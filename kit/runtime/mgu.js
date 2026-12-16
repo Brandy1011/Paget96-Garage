@@ -643,7 +643,14 @@ class Widget {
     loop(fps, draw) {
         let frames = 0;
         const pace = gcPacer({ gc: typeof global.gc === 'function' ? () => global.gc() : null, shown: () => this.gpuShown() });
+        // a throw outside one widget's draw (the list, the pacer, the app's fps()) is logged and the loop goes on
+        // (F446 a): it would otherwise end the widgets' refresh for good
         const tick = async () => {
+            let next = 1000;
+            try { next = await frame(); } catch (e) { log.error('widget loop', e); }
+            setTimeout(tick, next > 0 ? next : 1000);       // (an fps() that gave no number: not a busy loop)
+        };
+        const frame = async () => {
             // every placed widget, shown or not: a visibility event the app missed must not leave one blank
             const list = this.instances();
             if (list.length) {
@@ -662,7 +669,7 @@ class Widget {
             // a frame's PNG is encoded on the app's own thread (75-100 ms on the head unit): at most WIDGET_CPU of the
             // time goes to it, so a widget that changes every frame does not hold up the app's reads and timers
             const want = 1000 / Math.max(1, typeof fps === 'function' ? fps() : fps);
-            setTimeout(tick, list.length ? Math.max(want, (this.pngMs || 0) / WIDGET_CPU) : 1000);
+            return list.length ? Math.max(want, (this.pngMs || 0) / WIDGET_CPU) : 1000;
         };
         setTimeout(tick, 0);
     }
@@ -902,15 +909,19 @@ async function runInner(impl) {
                 running = false;
                 const dt = Date.now() - t0;
                 frames++; spent += dt;
-                // software frames allocate image and PNG buffers; Node 8 frees them lazily, which lets
-                // memory float up to the platform's limit (the app is then killed). Collect regularly.
-                if (!gpuOn() && frames % 3 === 0 && typeof global.gc === 'function') { try { global.gc(); } catch (e) { /* ignore */ } }
-                if (frames % (gpuOn() ? 600 : 100) === 0) {
-                    const n = gpuOn() ? 600 : 100, tm = ui.timing, png = Math.round(tm.png / n), push = Math.round(tm.push / n), all = (spent / n).toFixed(1);
-                    log.info('loop ' + stateName + ': ' + all + ' ms per frame in JS' + (gpuOn() ? ' (GPU renderer)' : ' (draw ' + Math.max(0, all - png - push) + ', png ' + png + ', hmi ' + push + '; asked for ' + fps + ' fps)'));
-                    spent = 0; tm.png = 0; tm.push = 0;
-                }
-                schedule(dt);
+                // the bookkeeping is guarded too (F446 a): a throw here would end the loop for good, the next frame
+                // never scheduled
+                try {
+                    // software frames allocate image and PNG buffers; Node 8 frees them lazily, which lets
+                    // memory float up to the platform's limit (the app is then killed). Collect regularly.
+                    if (!gpuOn() && frames % 3 === 0 && typeof global.gc === 'function') { try { global.gc(); } catch (e) { /* ignore */ } }
+                    if (frames % (gpuOn() ? 600 : 100) === 0) {
+                        const n = gpuOn() ? 600 : 100, tm = ui.timing, png = Math.round(tm.png / n), push = Math.round(tm.push / n), all = (spent / n).toFixed(1);
+                        spent = 0; tm.png = 0; tm.push = 0;
+                        log.info('loop ' + stateName + ': ' + all + ' ms per frame in JS' + (gpuOn() ? ' (GPU renderer)' : ' (draw ' + Math.max(0, all - png - push) + ', png ' + png + ', hmi ' + push + '; asked for ' + fps + ' fps)'));
+                    }
+                } catch (e) { log.error('loop ' + stateName + ' bookkeeping', e); }
+                try { schedule(dt); } catch (e) { log.error('loop ' + stateName + ' schedule', e); }
             };
             const schedule = (dt) => {
                 if (!on || timer !== null || running) return;
