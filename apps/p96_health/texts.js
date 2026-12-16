@@ -91,6 +91,10 @@ const textOf = (code, demo, addr) => {
     const c = String(code).trim().replace(/^0x/i, '').toUpperCase(), u = ONLINE[unitKey(addr)];   // one way of writing (F236)
     return (demo && DEMO_FAULTS[c]) || (u && u[c]) || FAULTS[c] || GENERIC[c];
 };
+/** The unit's own words for the status bits, or null (T288). */
+const unitStatus = (addr) => { const u = ONLINE[unitKey(addr)]; return (u && Array.isArray(u._status) && u._status) || null; };
+/** The unit's freeze frame fields by identifier, or null (T288). */
+const unitFrames = (addr) => { const u = ONLINE[unitKey(addr)]; return (u && u._frames && typeof u._frames === 'object' && u._frames) || null; };
 /** Whether a fault has words (else the button to fetch them is offered). */
 const known = (code, addr, demo) => !!textOf(code, demo, addr);
 /** The plain words of a fault, or its code and unit. */
@@ -293,4 +297,4 @@ const TOPICS = [
         note: '' },
 ];
 
-module.exports = { FAULTS, DEMO_FAULTS, GENERIC, setOnline, known, faultText, faultShort, INFO, TOPICS };
+module.exports = { FAULTS, DEMO_FAULTS, GENERIC, setOnline, unitStatus, unitFrames, known, faultText, faultShort, INFO, TOPICS };

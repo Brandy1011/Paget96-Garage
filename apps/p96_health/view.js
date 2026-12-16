@@ -352,7 +352,7 @@ function faultRow(cv, S, d, x, y, w, h, A) {
     const seen = S.seen && S.seen[d.code];
     const how = state === 'info' ? 'kept by the unit for its makers, not a fault' : seen
         ? 'seen ' + (seen.count === 1 ? 'once' : seen.count + ' times') + ', ' + (seen.lastDays != null ? (seen.lastDays === 0 ? 'today' : seen.lastDays + ' days ago') : '') + (seen.km != null ? ', ' + M.distText(seen.km, (S.values || {}).units) : '')
-        : M.statusWords(d.status).slice(0, 2).join(', ').toLowerCase();
+        : M.statusWords(d.status, T.unitStatus(d.addr)).slice(0, 2).join(', ').toLowerCase();
     const fc = M.faultCost(d), pts = Math.round(fc.cost);
     cv.text(M.unitName(d.addr) + '   .   ' + how + '   .   ' + (state === 'info' ? 'no effect on the score' : pts ? '-' + pts + ' score' : 'no effect on the score'), x + 20, y + 93, 16, C.dim, { literal: true });
     pillRight(cv, x + w - 20, y + 14, { active: 'ACTIVE', stored: 'STORED', pending: 'PENDING', history: 'HISTORY', info: 'INFO', perm: 'PERMANENT' }[state], c, false);
@@ -374,7 +374,7 @@ function faultDetail(cv, S, V, A, t, rx, rw) {
     UI.fitText(cv, (ptsd ? 'Takes ' + ptsd + ' off the score: ' : 'No effect on the score: ') + fcd.why, x, TOP + 150, 16, ptsd ? C.dim : C.green, { literal: true }, rw - 60);
     // status
     cv.text('STATUS', x, TOP + 178, 14, C.dim, { font: 'bold', spacing: 1, literal: true });
-    M.statusWords(d.status).slice(0, 4).forEach((s, i) => { cv.circle(x + 6, TOP + 202 + i * 28, 5, i ? C.dim : C.amber); cv.text(s, x + 20, TOP + 208 + i * 28, 17, C.text, { literal: true }); });
+    M.statusWords(d.status, T.unitStatus(d.addr)).slice(0, 4).forEach((s, i) => { cv.circle(x + 6, TOP + 202 + i * 28, 5, i ? C.dim : C.amber); cv.text(s, x + 20, TOP + 208 + i * 28, 17, C.text, { literal: true }); });
     // freeze frame
     const fx = x + 270;
     cv.text('FREEZE FRAME (WHEN IT WAS STORED)', fx, TOP + 178, 14, C.dim, { font: 'bold', spacing: 1, literal: true });

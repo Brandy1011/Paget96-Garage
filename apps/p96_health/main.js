@@ -997,7 +997,7 @@ mgu.run({
                 if (useDemo() || d.mem === 'perm') return;
                 V.context = { reading: true };
                 getLink().then(() => link.readContext(d.addr, d.code)).then((c) => {
-                    if (V.detail === d) { V.context = M.contextRows(c); changed(); }
+                    if (V.detail === d) { V.context = M.contextRows(c, T.unitFrames(d.addr)); changed(); }
                 }).catch((e) => { log.warn('fault details: ' + e); if (V.detail === d) { V.context = { rows: [], failed: true }; changed(); } });
             },
             back: () => {

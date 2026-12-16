@@ -19,6 +19,9 @@ function t(name, fn) {
     try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); }
 }
 
+// the codes of a file; _status and _frames (T288) are kept apart from them
+const codes = (o) => Object.keys(o).filter((k) => k[0] !== '_');
+
 const files = fs.readdirSync(DIR).filter((f) => /\.json$/.test(f) && f !== 'MANIFEST.json').sort();
 
 t('there are fault files', () => assert.ok(files.length > 0));
@@ -30,7 +33,7 @@ t('the manifest says where the words come from', () => ['origin', 'licence', 'ma
 t('the manifest lists every file and no other', () => assert.deepStrictEqual(Object.keys(MANIFEST.rows).sort(), files));
 files.forEach((f) => {
     const text = fs.readFileSync(path.join(DIR, f), 'utf8');
-    t(f + ': as many rows as the manifest says', () => assert.strictEqual(Object.keys(clean(text)).length, MANIFEST.rows[f]));
+    t(f + ': as many rows as the manifest says', () => assert.strictEqual(codes(clean(text)).length, MANIFEST.rows[f]));
     t(f + ': no code written twice', () => {
         const keys = (text.match(/"[0-9A-Fa-fxX]+"\s*:/g) || []).map((k) => k.replace(/[":\s]/g, '').toUpperCase());
         const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
@@ -48,12 +51,12 @@ files.forEach((f) => {
         assert.strictEqual(lost.length, 0, lost.length + ' dropped, first ' + lost.slice(0, 5).join(', '));
     });
     t(f + ': codes are three bytes', () => {
-        const bad = Object.keys(JSON.parse(text)).filter((k) => !/^[0-9A-F]{6}$/.test(k));
+        const bad = codes(JSON.parse(text)).filter((k) => !/^[0-9A-F]{6}$/.test(k));
         assert.strictEqual(bad.length, 0, 'not six hex digits: ' + bad.slice(0, 5).join(', '));
     });
     t(f + ': no empty words', () => {
         const raw = JSON.parse(text);
-        const bad = Object.keys(raw).filter((k) => !raw[k][0].trim() || !raw[k][1].trim());
+        const bad = codes(raw).filter((k) => !raw[k][0].trim() || !raw[k][1].trim());
         assert.strictEqual(bad.length, 0, 'empty: ' + bad.slice(0, 5).join(', '));
     });
     t(f + ': no long dashes', () => assert.ok(!new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(text)));
@@ -89,6 +92,44 @@ t('a standard code without words names its group, a BMW code does not', () => {
     assert.strictEqual(T.faultText('C0035', null, false, 0x29), 'Fault C0035, a standard chassis code: look it up by code');
     assert.strictEqual(T.faultText('B0123F', 'Body', false, 0x40), 'Fault B0123F in Body: look it up by code');
     assert.strictEqual(T.known('P0133', 0x12), false);
+});
+
+// T288 (I219): the unit's own status words and freeze frame fields, kept apart from the codes
+t('the status words and freeze frame fields pass the filter, kept apart from the codes', () => {
+    const kept = clean(JSON.stringify({
+        '12ABCD': ['A', 'a'],
+        _status: ['Now', null, 5, 'Stored', null, null, null, 'x'.repeat(61)],
+        _frames: { '0x1700': [{ name: 'Engine speed', at: 0, len: 2, mul: 1, div: 4, add: '', unit: 'rpm' }, { name: 'Odd', at: 2, len: 1 }, { name: 'Bad', at: 0, len: 5, mul: 1 }],
+            ZZZZ: [{ name: 'No id', at: 0, len: 1, mul: 1 }] },
+    }));
+    assert.deepStrictEqual(kept._status, ['Now', null, null, 'Stored', null, null, null, null]);
+    assert.deepStrictEqual(Object.keys(kept._frames), ['1700']);
+    assert.deepStrictEqual(kept._frames['1700'], [
+        { name: 'Engine speed', at: 0, len: 2, mul: 1, div: 4, add: 0, unit: 'rpm' },
+        { name: 'Odd', at: 2, len: 1, mul: null, div: null, add: null, unit: '' }]);
+    assert.deepStrictEqual(codes(kept), ['12ABCD']);
+    assert.strictEqual(clean(JSON.stringify({ _status: [1, 2] }))._status, undefined);
+    assert.strictEqual(clean(JSON.stringify({ _frames: { 1700: [{ name: 'Zero', at: 0, len: 1, mul: 1, div: 0 }] } }))._frames['1700'][0].mul, null);
+});
+t('a unit\'s own status words replace the usual ones for that unit only', () => {
+    const T = require(path.join(__dirname, '..', 'apps', 'p96_health', 'texts'));
+    const M = require(path.join(__dirname, '..', 'apps', 'p96_health', 'model'));
+    T.setOnline({ '40': { _status: ['Present now', null, null, null, null, null, null, null] } });
+    assert.deepStrictEqual(M.statusWords(0x09, T.unitStatus(0x40)), ['Present now', 'Confirmed and stored']);
+    assert.deepStrictEqual(M.statusWords(0x09, T.unitStatus(0x12)), ['Failing at this moment', 'Confirmed and stored']);
+    assert.strictEqual(T.known('_STATUS', 0x40), false);
+    T.setOnline({});
+});
+t('a freeze frame with fields shows them by name, raw x mul / div + add', () => {
+    const M = require(path.join(__dirname, '..', 'apps', 'p96_health', 'model'));
+    const frames = { '1700': [{ name: 'Engine speed', at: 0, len: 2, mul: 1, div: 4, add: 0, unit: 'rpm' },
+        { name: 'Coolant', at: 2, len: 1, mul: 1, div: 1, add: -40, unit: 'C' }, { name: 'Unknown', at: 3, len: 1, mul: null, div: null, add: null, unit: '' },
+        { name: 'Past the end', at: 9, len: 2, mul: 1, div: 1, add: 0, unit: '' }] };
+    const c = { snapshot: { record: 1, did: 0x1700, data: [0x0B, 0xB8, 0x82, 0x7F] }, records: [] };
+    assert.deepStrictEqual(M.contextRows(c, frames).rows.slice(1), [['Engine speed', '750 rpm'], ['Coolant', '90 C'], ['Unknown', '7F'], ['Past the end', '--']]);
+    // no fields for that identifier: the bytes two by two, as before
+    assert.deepStrictEqual(M.contextRows(c, {}).rows.slice(1), [['Bytes 1-2', '0B B8'], ['Bytes 3-4', '82 7F']]);
+    assert.deepStrictEqual(M.contextRows(c).rows.slice(1), [['Bytes 1-2', '0B B8'], ['Bytes 3-4', '82 7F']]);
 });
 
 console.log((n - failed) + '/' + n + ' passed');

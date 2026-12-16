@@ -164,7 +164,22 @@ const STATUS_BITS = [
     'Failing at this moment', 'Failed during this drive', 'Pending, not yet confirmed', 'Confirmed and stored',
     'Not tested since cleared', 'Failed since cleared', 'Not tested this drive', 'Asks for a warning light',
 ];
-const statusWords = (b) => STATUS_BITS.filter((s, i) => b & (1 << i));
+/** own: the unit's own words for the bits (faults/<unit>.json _status, T288): the same bit reads differently on two units. */
+const statusWords = (b, own) => STATUS_BITS.map((s, i) => (own && typeof own[i] === 'string' && own[i] ? own[i] : s)).filter((s, i) => b & (1 << i));
+
+/**
+ * One freeze frame field of a record (T288): { name, value, text }. value = raw x mul / div + add, raw the field's
+ * bytes big endian, unsigned; null when the record is too short or the form cannot say it (its raw bytes then shown).
+ */
+function frameField(f, data) {
+    const d = data || [], hex = (a) => a.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join(' ');
+    const bytes = d.slice(f.at, f.at + f.len);
+    if (bytes.length < f.len) return { name: f.name, value: null, text: '--' };
+    if (f.mul == null || f.div == null || f.add == null || !f.div) return { name: f.name, value: null, text: hex(bytes) };
+    const raw = bytes.reduce((a, b) => a * 256 + b, 0), v = raw * f.mul / f.div + f.add;
+    const r = Math.round(v * 100) / 100;
+    return { name: f.name, value: r, text: String(r) + (f.unit ? ' ' + f.unit : '') };
+}
 
 /**
  * What an identifier we have no name for is, by its range in ISO 14229-1 (annex C, T290): { text, own }. own: in a
@@ -195,8 +210,10 @@ function didRange(did) {
  * A fault's details as the unit kept them (diaglink.js readContext) in rows for the freeze frame block: { rows, wide }.
  * One record with values: its id and its bytes two by two (two columns). More records, or one that was refused or
  * not answered: one line each (wide), its id and its first bytes, a refusal with its code, silence as no answer (I414).
+ * frames: the unit's freeze frame fields by identifier (T288); one record on a known identifier shows its fields by
+ * name and value instead of its bytes.
  */
-function contextRows(c) {
+function contextRows(c, frames) {
     const hex = (a) => a.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join(' ');
     const id4 = (n) => ('000' + n.toString(16).toUpperCase()).slice(-4);
     const recs = (c && c.records) || [], s = c && c.snapshot;
@@ -210,7 +227,9 @@ function contextRows(c) {
     const rows = [];
     if (s) {
         rows.push(['Record ' + s.record + rg(s.did), 'id ' + id4(s.did)]);
-        for (let i = 0; i < s.data.length && rows.length < 8; i += 2) rows.push(['Bytes ' + (i + 1) + '-' + (i + 2), hex(s.data.slice(i, i + 2))]);
+        const defs = frames && s.did != null && frames[id4(s.did)];
+        if (Array.isArray(defs) && defs.length) defs.slice(0, 7).forEach((f) => { const v = frameField(f, s.data); rows.push([v.name, v.text]); });
+        else for (let i = 0; i < s.data.length && rows.length < 8; i += 2) rows.push(['Bytes ' + (i + 1) + '-' + (i + 2), hex(s.data.slice(i, i + 2))]);
     }
     return { rows: rows };
 }
@@ -1271,7 +1290,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

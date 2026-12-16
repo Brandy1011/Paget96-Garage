@@ -100,12 +100,48 @@ function get(p, dnsServers, loose) {
 /** A code as Health keeps it: hex digits in capitals, no 0x in front ("0x12abcd" and "0X12ABCD" are 12ABCD). */
 const codeKey = (k) => String(k).trim().replace(/^0x/i, '').toUpperCase();
 
-/** Only { code: [short, words] } of plain short strings passes; the codes are written one way (F236). */
+const num = (v) => typeof v === 'number' && isFinite(v);
+const short = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= n;
+/** The unit's own words for the eight status bits (T288): eight entries, each a short string or null (the usual words). */
+function cleanStatus(v) {
+    if (!Array.isArray(v) || v.length !== 8) return null;
+    const out = v.map((s) => (short(s, 60) ? s : null));
+    return out.some((s) => s) ? out : null;
+}
+/**
+ * The unit's freeze frame fields per identifier (T288): { "<id, 4 hex>": [{ name, at, len, mul, div, add, unit }] }.
+ * A field: its bytes at..at+len-1 of the record (1 to 4, big endian, unsigned), value = raw x mul / div + add, an empty
+ * div is 1 and an empty add 0. A field the form cannot say (no mul) keeps only its name and place, its value left empty.
+ */
+function cleanFrames(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const out = {};
+    Object.keys(v).slice(0, 200).forEach((raw) => {
+        const k = codeKey(raw), list = v[raw];
+        if (!/^[0-9A-F]{4}$/.test(k) || !Array.isArray(list)) return;
+        const fields = list.slice(0, 16).filter((f) => f && short(f.name, 40) && Number.isInteger(f.at) && f.at >= 0 && f.at < 256
+            && Number.isInteger(f.len) && f.len >= 1 && f.len <= 4).map((f) => {
+            const div = f.div === '' || f.div == null ? 1 : f.div, add = f.add === '' || f.add == null ? 0 : f.add;
+            const ok = num(f.mul) && num(div) && div !== 0 && num(add);
+            return { name: f.name, at: f.at, len: f.len, mul: ok ? f.mul : null, div: ok ? div : null, add: ok ? add : null, unit: short(f.unit, 10) ? f.unit : '' };
+        });
+        if (fields.length) out[k] = fields;
+    });
+    return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Only { code: [short, words] } of plain short strings passes; the codes are written one way (F236). Kept apart from the
+ * codes (T288, I219): _status, the unit's own words for the status bits, and _frames, its freeze frame fields.
+ */
 function clean(text) {
     let o;
     try { o = JSON.parse(text); } catch (e) { return {}; }
     const out = {};
     if (!o || typeof o !== 'object') return out;
+    const st = cleanStatus(o._status), fr = cleanFrames(o._frames);
+    if (st) out._status = st;
+    if (fr) out._frames = fr;
     Object.keys(o).forEach((raw) => {
         const v = o[raw], k = codeKey(raw);
         if (!/^[0-9A-F]{4,8}$/.test(k) || !Array.isArray(v) || v.length !== 2) return;
