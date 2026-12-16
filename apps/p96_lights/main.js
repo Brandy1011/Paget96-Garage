@@ -204,7 +204,7 @@ mgu.run({
         /* ---------- what is on screen ---------- */
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false, now: t0 };
         // the drive mode signals' raw values, each logged once when it changes (F417, T601)
-        const dmRaw = { FES: null, 'M Drive': null, last: null };
+        const dmRaw = { FES: null, 'M Drive': null, last: null, bdc: null };
         // a raw value short enough for a report line: no quotes or braces, the fields the car left not filled dropped and
         // the words every field shares ("controlDisplayEngineMode" is EngineMode)
         const dmShort = (json) => {
@@ -220,7 +220,34 @@ mgu.run({
             dmRaw[name] = s;
             dmRaw.last = name + ' at ' + new Date().toISOString().slice(11, 19) + (was == null ? ', first value' : ', before: ' + dmShort(was));
             log.info('lights: drive mode signal ' + name + ': ' + (s.length > 250 ? dmShort(s).slice(0, 250) : s));
+            dmBdcSoon();
         };
+        /*
+         * T450 (I397): the body module's own drive mode, 22 E468, one byte numbered as FES numbers it (1 Sport, 4 Comfort,
+         * 7 ECO PRO). Read only, once 4 s after either signal changed, into the log and Send a report: whether an XM's body
+         * module sees Sport while FES stays at Comfort (F417). Nothing goes by it yet.
+         */
+        let dmBdcT = null;
+        const dmBdcSoon = () => {
+            if (dmBdcT) clearTimeout(dmBdcT);
+            dmBdcT = setTimeout(safe('drive mode read', () => { dmBdcT = null; readDmBdc().catch(() => {}); }), 4000);
+        };
+        async function readDmBdc() {
+            if (usingDemo() || left || ignition === false || readBusy || (lamps && lamps.running) || (CV.read && CV.read.state.running)) return;
+            readBusy = true;
+            try {
+                let d = null;
+                try { d = await reader(); } catch (e) { return; }
+                const addr = lights && lights.bdc ? lights.bdc : 0x40, ask = [0xE4, 0x68];
+                let r = null;
+                try { r = await d.physical(addr, 0x22, ask, 1500, replyTo(0x22, ask)); } catch (e) { r = null; }
+                const v = r && r[0] === 0x62 && r.length > 3 ? r[3] : null;
+                const s = v === null ? (r && r[0] === 0x7f ? 'refused' : 'no answer') + ' at ' + addr.toString(16).toUpperCase()
+                    : v + ' (' + (DM.modeClass(v) || 'other') + ')';
+                if (s !== dmRaw.bdc) log.info('lights: drive mode in the body module (22 E468): ' + s);
+                dmRaw.bdc = s;
+            } finally { readBusy = false; }
+        }
         /*
          * Send a report carries how Lights reaches this car's lights (a 2023 XM on iDrive 8, 2026-12-11: one light, the
          * cabin stayed blue whatever was picked, a show lit nothing): the search's lines, whether the colours go blind
@@ -229,7 +256,7 @@ mgu.run({
         st.report = Report.forApp(ctx, { details: () => {
             // (an XM on iDrive 8 stayed in Comfort put in Sport, F417: what each of the two signals sends comes first, short
             // and a line each, so none is cut: its three reports of 2026-12-16 came without them)
-            const L = ['FES: ' + dmShort(dmRaw.FES), 'M Drive: ' + dmShort(dmRaw['M Drive']), 'Last change: ' + (dmRaw.last || 'none')];
+            const L = ['FES: ' + dmShort(dmRaw.FES), 'M Drive: ' + dmShort(dmRaw['M Drive']), 'Last change: ' + (dmRaw.last || 'none'), 'Body module E468: ' + (dmRaw.bdc || 'not read')];
             const hx = (n) => (typeof n === 'number' ? n.toString(16).toUpperCase() : '-');
             L.push('Lights: ' + (lights ? lights.state + ', ' + lights.lights.length + (lights.blind ? ' (blind: writes taken, nothing read back)' : '') + ', body module at ' + hx(lights.bdc) + (lights.kind ? ' ' + lights.kind : '') : 'not linked yet' + (linkWhy ? ' (' + linkWhy + ')' : '')));
             if (lights && lights.error) L.push('Last error: ' + lights.error);

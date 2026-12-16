@@ -65,6 +65,7 @@ function reply(target, sid, d) {
         if (did === 'F150') return echo.concat([0x0F, 0x26, 0x80]);
         if (did === 'D542') return echo.concat([0, 0, 0, 0]);
         if (did === 'E3B9') return echo.concat([0, 1, 0, 1]);
+        if (did === 'E468') return echo.concat([1]);         // the body module's drive mode: Sport (T450)
         return [0x7F, 0x22, 0x31];
     }
     if (target === 0x40 && sid === 0x2E) {
@@ -109,7 +110,7 @@ const logged = (s) => { if (/Sequence done \(\d+ s at most\)|Sequence stopped: t
 const settings = { get: (k) => store[k], set: (k, v) => { store[k] = v; }, onChange() {} };
 let lastCv = null, visible = null, renderFn = null;
 const ctx = {
-    log: { info(s) { logged(s); if (typeof s === 'string' && s.indexOf('drive mode signal') >= 0) infos.push(s); }, warn: logged, error: logged }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
+    log: { info(s) { logged(s); if (typeof s === 'string' && /drive mode (signal|in the body module)/.test(s)) infos.push(s); }, warn: logged, error: logged }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
     spec: JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')),
     ui: { image: (n, cv) => { lastCv = cv; return Promise.resolve(); }, onClick() {}, onVisible: (f) => { visible = f; }, isVisible: () => true },
     canvas: (w, h) => { drawn = []; return new Recorder(w, h); }, loop: (name, fps, fn) => { renderFn = fn; return { kick() {} }; }, onTab() {}, hideButton() {},
@@ -155,6 +156,9 @@ const ok = (s) => console.log('ok   ' + s);
     watchers['de.bmw.infotainment.misc.MDrive'].controlDisplayMSystems({ engine: 'x' });
     assert.strictEqual(infos.filter((s) => /drive mode signal M Drive: \{"engine":"x"\}/.test(s)).length, 1, 'the raw M Drive value is logged once');
     ok('the raw M Drive value is logged once when it changes');
+    // the body module's own drive mode (22 E468) read once after a change of either signal, logged (T450, F417)
+    await until('the drive mode read from the body module', () => infos.some((s) => /drive mode in the body module \(22 E468\): 1 \(sport\)/.test(s)), 20000);
+    ok('the drive mode of the body module is read after a change and logged');
 
     // Ambient
     const A = P.COLOURS[0][1], B = P.COLOURS[2][1];
