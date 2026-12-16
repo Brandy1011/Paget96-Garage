@@ -37,6 +37,15 @@
       "optional": false,
       "uninstallable": true,
       "mguHmi": ["ID7", "ID8"]
+    },
+    {
+      "id": "p96-player",
+      "path": "player/prebuilt",
+      "title": "Paget96 Garage player",
+      "description": "Plays video and its sound for the Garage app Video: files, live streams and YouTube. Installed with Video.",
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": ["ID7"]
     }
   ]
 }

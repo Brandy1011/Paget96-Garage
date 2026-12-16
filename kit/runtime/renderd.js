@@ -55,7 +55,7 @@ function words(u32) { return Buffer.from(u32.buffer, u32.byteOffset, u32.byteLen
 /* Op 18 (IMAGE) in mgu-render/1's own layout, `x y w h r id`, for a native connection: the recorder writes
  * upstream's `id ver x y w h`. Words without an image go out as they are (the same array). Op sizes as play()
  * in record.js reads them; an op it does not know leaves the rest untouched. */
-const OPLEN = { 1: 1, 2: 5, 4: 6, 5: 7, 7: 8, 8: 11, 9: 6, 12: 3, 13: 4, 14: 0, 15: 9, 16: 1, 17: 3, 18: 6 };
+const OPLEN = { 1: 1, 2: 5, 4: 6, 5: 7, 7: 8, 8: 11, 9: 6, 12: 3, 13: 4, 14: 0, 15: 9, 16: 1, 17: 3, 18: 6, 19: 6 };   // 19: a player's video (lib/render.js)
 function nativeOps(w) {
     let out = null, i = 0;
     const n = w.length;
@@ -102,7 +102,7 @@ class RenderClient extends EventEmitter {
         this.fd = null;              // file sink
         this.claimed = null;         // the claims sent on this connection (JSON), null: none yet
         this.native = false;         // this connection speaks mgu-render/1 (X_READY came)
-        this.info = null;            // X_READY: { touch, controller, frontGate }
+        this.info = null;            // X_READY: { touch, controller, frontGate, video }
         this.area = null;            // X_READY: the app area { x, y, w, h } (screen px), null: not told
         this.onScreen = null;        // X_STATE: the renderer shows us (null: not told)
     }
@@ -248,7 +248,7 @@ class RenderClient extends EventEmitter {
             if (type === X.READY && p.length >= 12) {
                 const caps = p.readUInt32LE(8);
                 this.native = true;
-                this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4) };
+                this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4), video: !!(caps & 16) };
                 // the modes offered now (bit 0 layer, bit 1 embed) and the embed box (PROTOCOL.md X_READY)
                 this.modes = p.readUInt32LE(4);
                 this.embedBox = p.length >= 28 ? { x: p.readInt32LE(12), y: p.readInt32LE(16), w: p.readInt32LE(20), h: p.readInt32LE(24) } : null;

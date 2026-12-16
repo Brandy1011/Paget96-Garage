@@ -3,20 +3,24 @@
 'use strict';
 /**
  * Video's side of the player. The player itself (p96-player: open the address, decode, the picture to the renderer,
- * the sound to the car) is a native program that comes in its own step; this file is how the app speaks to it, so the
+ * the sound to the car) is a native program, the Store tool p96-player; this file is how the app speaks to it, so the
  * controls, the picture only while parked and the way back after a lost connection are the app's and are tested on a
  * PC with a stand-in program (tests/p96_video_player.test.js).
  *
  * One JSON object per line, both ways.
  *   to the player:    { cmd: 'picture', on }        the picture on or off; off until the app says on
  *                     { cmd: 'open', url, at }      play from at seconds (0: the start; a live stream ignores it);
- *                                                   url: http(s), or file:// and the escaped path of a file on a USB stick
+ *                                                   url: http(s), or file:// and the escaped path of a file on a USB stick;
+ *                                                   with audio (the sound at its own address, YouTube), ua (the name the
+ *                                                   address was given to) and dns (the uplink's servers) when there are some
  *                     { cmd: 'pause' } { cmd: 'resume' } { cmd: 'seek', at } { cmd: 'stop' }
  *   from the player:  { ev: 'playing', dur, live }  it plays (dur in seconds; live: a stream without an end)
  *                     { ev: 'pos', at }             where it is, about once a second
  *                     { ev: 'paused' } { ev: 'end' }
  *                     { ev: 'stall' }               waiting for data (the internet went away or is slow)
  *                     { ev: 'error', why, net }     it cannot go on; net: because of the connection
+ *                     { ev: 'video', path, w, h }   the file its pictures are in, for the renderer (lib/render.js)
+ *                     { ev: 'sound', on }           the sound plays; off: the sound service does not answer
  *
  * The picture: 'picture' is sent first to every new player program and again on every change, so the program never
  * shows a picture the app has not allowed. The app allows it only while parked (model.js Park); sound goes on either way.
@@ -28,15 +32,19 @@
  */
 
 const STALL_MS = 10000;
+const OPEN_MS = 20000;      // a first answer over a phone's internet takes longer than the next piece
 const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
 const SKIP_S = 10;
 const PREV_RESTART_S = 5;   // Previous within the first seconds goes to the link before, later to this one's start
 const MAX_LINE = 4096;
 
+const FRAMES = /^\/dev\/shm\/mgu-video-[A-Za-z0-9._-]{1,80}$/;
+
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 /**
- * new Player({ start, log, now })
+ * new Player({ start, log, now, dns })
+ *   dns():   the DNS servers of the internet the car has now, or []
  *   start(): a started program as { write(line), kill(), on(ev, fn) } with ev 'line' (one line from it) and 'exit';
  *            null when there is none. main.js gives it the real program, the tests a stand-in.
  *
@@ -48,6 +56,7 @@ class Player {
         this.startProc = opts.start;
         this.log = opts.log || { info() {}, warn() {} };
         this.now = opts.now || Date.now;
+        this.dns = opts.dns || (() => []);
         this.proc = null;
         this.pic = false;
         this.reset();
@@ -55,6 +64,7 @@ class Player {
     reset() {
         this.state = 'idle'; this.id = null; this.url = null; this.at = 0; this.dur = 0; this.live = false;
         this.why = null; this.tries = 0; this.retryAt = 0; this.stallAt = 0;
+        this.audio = null; this.ua = null; this.file = null; this.sound = null;
     }
     busy() { return ['opening', 'playing', 'paused', 'stalled', 'retry'].indexOf(this.state) >= 0; }
     send(o) { if (this.proc) { try { this.proc.write(JSON.stringify(o)); } catch (e) { this.log.warn('player write: ' + e); } } }
@@ -68,17 +78,22 @@ class Player {
         p.on('line', (s) => { if (this.proc === p) this.heard(s, this.now()); });
         p.on('exit', () => { if (this.proc === p) { this.proc = null; this.gone(this.now()); } });
         this.send({ cmd: 'picture', on: this.pic });
-        this.send({ cmd: 'open', url: this.url, at: this.live ? 0 : this.at });
+        const o = { cmd: 'open', url: this.url, at: this.live ? 0 : this.at }, dns = /^file:/i.test(this.url) ? [] : this.dns();
+        if (this.audio) o.audio = this.audio;
+        if (this.ua) o.ua = this.ua;
+        if (dns && dns.length) o.dns = dns.slice(0, 4);
+        this.send(o);
         this.state = 'opening'; this.stallAt = t;
         return true;
     }
-    kill() { const p = this.proc; this.proc = null; if (p) { try { p.kill(); } catch (e) { /* gone already */ } } }
+    kill() { const p = this.proc; this.proc = null; this.file = null; this.sound = null; if (p) { try { p.kill(); } catch (e) { /* gone already */ } } }
 
     /** Play a link from at seconds (the place it stopped, or 0). */
     open(link, at, t) {
         if (!link || !link.url) return false;
         this.reset();
         this.id = link.id; this.url = link.url; this.live = !!link.live; this.dur = link.dur || 0;
+        this.audio = link.audio || null; this.ua = link.ua || null;
         this.at = isNum(at) && at > 0 ? at : 0;
         return this.spawn(isNum(t) ? t : this.now());
     }
@@ -108,7 +123,9 @@ class Player {
         } else if (m.ev === 'pos' && isNum(m.at) && m.at >= 0) {
             this.at = m.at; this.tries = 0;
             if (this.state === 'stalled' || this.state === 'opening') this.state = 'playing';
-        } else if (m.ev === 'paused') this.state = 'paused';
+        } else if (m.ev === 'video') this.file = typeof m.path === 'string' && FRAMES.test(m.path) ? m.path : null;
+        else if (m.ev === 'sound') this.sound = !!m.on;
+        else if (m.ev === 'paused') this.state = 'paused';
         else if (m.ev === 'end') { this.kill(); this.state = 'ended'; this.at = 0; } else if (m.ev === 'stall') {
             if (this.state !== 'stalled') { this.state = 'stalled'; this.stallAt = t; }
         } else if (m.ev === 'error') {
@@ -133,7 +150,7 @@ class Player {
     }
     /** Call often (each frame): a long stall counts as a lost connection, and a due try starts the program again. */
     tick(t) {
-        if ((this.state === 'stalled' || this.state === 'opening') && t - this.stallAt > STALL_MS) this.lost(t, 'The video stopped coming.');
+        if ((this.state === 'stalled' && t - this.stallAt > STALL_MS) || (this.state === 'opening' && t - this.stallAt > OPEN_MS)) this.lost(t, 'The video stopped coming.');
         else if (this.state === 'retry' && t >= this.retryAt) this.spawn(t);
     }
     /** What the page says, or null. */
@@ -159,9 +176,23 @@ function neighbour(list, id, d, at) {
     return j >= 0 && j < list.length ? list[j].id : null;
 }
 
-/** A program started from a file, its lines read one by one: the real player for main.js. */
-function program(file, spawn) {
-    const cp = spawn('' + file, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+/**
+ * A program started from a file, its lines read one by one: the real player for main.js. env: its environment;
+ * said(line): what it writes as errors, the first 20 lines, addresses left out.
+ */
+function program(file, spawn, env, said) {
+    const opt = { stdio: ['pipe', 'pipe', said ? 'pipe' : 'ignore'] };
+    if (env) opt.env = env;
+    const cp = spawn('' + file, [], opt);
+    if (said && cp.stderr) {
+        let n = 0, part = '';
+        cp.stderr.setEncoding('utf8');
+        cp.stderr.on('data', (s) => {
+            const rows = (part + s).split(/\r?\n/);
+            part = rows.pop().slice(-2000);
+            rows.forEach((l) => { if (l.trim() && n++ < 20) said(l.trim().replace(/\b(https?|file):\/\/\S+/g, '<address>').slice(0, 200)); });
+        });
+    }
     const fns = { line: [], exit: [] };
     let buf = '';
     cp.stdout.setEncoding('utf8');
@@ -183,4 +214,4 @@ function program(file, spawn) {
     };
 }
 
-module.exports = { Player, neighbour, program, STALL_MS, RETRY_MS, SKIP_S, PREV_RESTART_S };
+module.exports = { Player, neighbour, program, STALL_MS, OPEN_MS, RETRY_MS, SKIP_S, PREV_RESTART_S };

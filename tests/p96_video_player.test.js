@@ -252,6 +252,35 @@ test('page: the controls row; nothing to press without the player; the whole scr
     assert.ok(!other.full && !/11:40/.test(other.s));
 });
 
+test('a video with its sound at another address: audio, the name and the servers are told; not for a file', () => {
+    const r = rig();
+    r.pl.dns = () => ['10.0.0.1', '10.0.0.2', '1.1.1.1', '8.8.8.8', '9.9.9.9'];
+    r.pl.open({ id: '9', url: 'https://a.example/v', audio: 'https://a.example/s', ua: 'Mozilla/5.0' }, 3, r.t);
+    assert.deepStrictEqual(r.last().sent[1], { cmd: 'open', url: 'https://a.example/v', at: 3, audio: 'https://a.example/s', ua: 'Mozilla/5.0', dns: ['10.0.0.1', '10.0.0.2', '1.1.1.1', '8.8.8.8'] });
+    r.pl.open({ id: 'usb:a', url: 'file:///media/usb/a.mp4' }, 0, r.t);
+    assert.deepStrictEqual(r.last().sent[1], { cmd: 'open', url: 'file:///media/usb/a.mp4', at: 0 });
+});
+test('the picture\'s file: only one of the player\'s own, gone with the program', () => {
+    const r = rig();
+    r.pl.open(FILM, 0, r.t);
+    r.last().say({ ev: 'video', path: '/etc/passwd', w: 1, h: 1 });
+    assert.strictEqual(r.pl.file, null);
+    r.last().say({ ev: 'video', path: '/dev/shm/mgu-video-p96_video.123', w: 1280, h: 720 });
+    r.last().say({ ev: 'sound', on: false });
+    assert.strictEqual(r.pl.file, '/dev/shm/mgu-video-p96_video.123');
+    assert.strictEqual(r.pl.sound, false);
+    r.last().say({ ev: 'error', why: 'x', net: true });
+    assert.strictEqual(r.pl.file, null); assert.strictEqual(r.pl.sound, null);
+});
+test('the whole screen: the controls go while it plays and any tap brings them back', () => {
+    const links = M.Demo.links(), l = links.list[0], pl = { ready: true, id: l.id, active: true, state: 'playing', at: 5, dur: 100, live: false, says: null, file: '/dev/shm/mgu-video-x' };
+    const on = drawn({ links: links, player: pl }, { sel: l.id }), off = drawn({ links: links, player: pl, over: false }, { sel: l.id });
+    assert.ok(on.rec.targets.some((q) => q.key === 'vpp') && !on.rec.targets.some((q) => q.key === 'vfover'));
+    assert.deepStrictEqual(off.rec.targets.map((q) => q.key), ['vfover']);
+    assert.ok(off.rec.targets[0].w >= 1300 && off.rec.targets[0].h >= 500);
+    assert.ok(/needs the Garage renderer/.test(on.s), 'a recorder is no renderer: the page says why there is no picture');
+});
+
 (async () => {
     let failed = 0;
     for (const [name, fn] of tests) {

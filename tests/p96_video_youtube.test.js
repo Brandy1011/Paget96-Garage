@@ -55,9 +55,14 @@ test('arguments: fixed, the address and the words always after --, one file not 
 });
 test('the address: the first video with an http address, live or with its length', () => {
     const r = YT.parseResolved(ONE);
-    assert.deepStrictEqual(r, { ok: true, url: 'https://rr1.example.googlevideo.com/videoplayback?x=1', dur: 552.4, live: false, title: 'A lap' });
+    assert.deepStrictEqual(r, { ok: true, url: 'https://rr1.example.googlevideo.com/videoplayback?x=1', audio: null, ua: null, dur: 552.4, live: false, title: 'A lap' });
     const l = YT.parseResolved('not json\n' + LIVE + '\n' + ONE);
     assert.ok(l.ok && l.live && l.dur === 0 && /m3u8$/.test(l.url), 'a playlist: the first line that is a video');
+    // YouTube's picture and sound come from two addresses, opened with the name yt-dlp asked with
+    const two = { title: 'B', duration: 10, requested_formats: [{ url: 'https://a.example/v', http_headers: { 'User-Agent': 'Mozilla/5.0' } }, { url: 'https://a.example/s' }] };
+    assert.deepStrictEqual(YT.parseResolved(JSON.stringify(two)), { ok: true, url: 'https://a.example/v', audio: 'https://a.example/s', ua: 'Mozilla/5.0', dur: 10, live: false, title: 'B' });
+    two.requested_formats[1].url = 'file:///etc/passwd';
+    assert.ok(!YT.parseResolved(JSON.stringify(two)).ok, 'both addresses are checked');
     assert.ok(!YT.parseResolved('').ok);
     assert.ok(!YT.parseResolved(JSON.stringify({ url: 'file:///etc/passwd' })).ok, 'only http and https');
     assert.ok(!YT.parseResolved(JSON.stringify({ url: 'https://x.example/a b' })).ok);
@@ -226,7 +231,7 @@ function drawn(S, V) {
 test('the YouTube page: not there yet, looking, an error, nothing found, the videos as tiles', () => {
     assert.strictEqual(P.TABS[2], 'YouTube');
     const off = drawn({}, {});
-    assert.ok(/later version/.test(off.s) && /without signing in/.test(off.s), off.s);
+    assert.ok(/needs the Garage player/.test(off.s) && /without signing in/.test(off.s), off.s);
     // the field is never dead: without the YouTube part it opens the keyboard for a YouTube link
     assert.ok(/Type a YouTube link/.test(off.s) && !/Search YouTube/.test(off.s), off.s);
     assert.ok(off.keys.indexOf('vysfield') >= 0 && off.keys.indexOf('p96button|vysearch') >= 0, 'the field takes a press without the YouTube part');

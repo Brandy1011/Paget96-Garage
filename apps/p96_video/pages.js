@@ -9,12 +9,13 @@
  *     S:   { links (model.Links), status, statusColor, demo, now, settings, park: 'parked' | 'driving' | 'unknown',
  *            phone: { address, on, why }, added: { ok, why, name, at } | null,
  *            player: { ready, why, id, active, state, at, dur, live, says }, report,
+ *            over: false while the controls are hidden over a playing picture (the whole screen), else they show
  *            yt: { ready, busy, why, query, searched, list } (the YouTube page: what the last search found) }
  *     V:   { page: 'main' | 'help' | 'settings' | 'video' | 'type', tab, filter, more, sel, topic, ask,
  *            typed: { text, caps, sym, why, mode } (the address typed on the screen; mode 'search': YouTube's words) }
  *     act: { tab(i), help(), settings(), back(), topic(i), set(k, v), demoOff(), filter(name), more(d), open(id), close(),
  *            fav(id), remove(id), play(id), skip(s), step(id, d), type(tab), typeKey(k), typeCaps(), typeSym(), typeSave(), typeCancel(),
- *            search(), saveFound(id) }
+ *            search(), saveFound(id), over() (a tap on the picture: the controls again) }
  *     t:   seconds, for the illustrations
  *
  * The picture shows only while parked; while driving the sound goes on and the page says the picture comes back when
@@ -161,7 +162,7 @@ function pageYouTube(cv, S, V, act) {
     cv.text('without signing in', R, T + 30, 17, C.dim, right);
     const top = T + 58, h = UI.hh() - 58;
     if (!on) {
-        note(cv, L, top, w, h, 'YouTube', 'YouTube search comes with a later version of Video.', 'A YouTube link can be kept already: type it above, or send it from your phone in Add a link.');
+        note(cv, L, top, w, h, 'YouTube', 'YouTube search needs the Garage player, installed with Video from the MGU Store.', 'A YouTube link can be kept already: type it above, or send it from your phone in Add a link.');
         return;
     }
     if (y.busy) { note(cv, L, top, w, h, 'YouTube', 'Looking on YouTube...', null); return; }
@@ -289,8 +290,9 @@ function says(S, l) {
     return '';
 }
 /**
- * Parked and playing: the picture fills the app's whole area (page picture 4). The player's program draws the video
- * itself; the page keeps the name, the back arrow and the controls over it, on a shade at the top and the bottom.
+ * Parked and playing: the picture fills the app's whole area (page picture 4). The renderer draws the player's frames
+ * (UI.video); the name, the back arrow and the controls are over it, on a shade at the top and the bottom, and go a few
+ * seconds after the last touch while it plays. A tap anywhere brings them back.
  */
 function pageFull(cv, S, V, act) {
     // the height the screen shows (taller on the car than the 520 px drawing)
@@ -298,6 +300,10 @@ function pageFull(cv, S, V, act) {
     cv.fillRect(0, 0, W, H, '#000000');
     // the demo has no player: its own picture stands in for the video
     if (S.demo) scene(cv, 0, 0, W, H, hash(l.id + l.url));
+    else if (S.player.file && !UI.video(cv, 0, 0, W, H, 0)) {
+        UI.fitText(cv, 'The picture needs the Garage renderer: Settings, Renderer, Garage GPU. The sound goes on.', W / 2, H / 2, 22, white, mid, W - 160);
+    }
+    if (S.over === false) { if (cv.target) cv.target(0, 0, W, H, () => act.over(), 'vfover'); return; }
     for (let i = 0; i < 6; i++) cv.fillRect(0, i * 14, W, 14, UI.withAlpha('#000000', 0.5 - i * 0.08));
     for (let i = 0; i < 8; i++) cv.fillRect(0, H - (i + 1) * 20, W, 20, UI.withAlpha('#000000', 0.62 - i * 0.07));
     const cy = 44;
@@ -401,7 +407,7 @@ const TOPICS = [
         text: 'The YouTube page searches YouTube without signing in: tap Search, type what to look for, and the videos found show as tiles. Tap one to play it, ' +
             'and Save to my links keeps it with your links. A search is not kept.\n\n' +
             'YouTube links play the same way; a playlist or a channel starts with its first video. Videos that need a sign in do not play. ' +
-            'When YouTube changes something, it can stop working for a while, until Video is updated. Until the YouTube part is in Video, the page says so.' },
+            'When YouTube changes something, it can stop working for a while, until Video is updated.' },
     { title: 'Only while parked', draw: parkArt, text: INFO.park.text },
     { title: 'Internet', draw: phoneArt,
         text: 'Links play over the car\'s internet: its own, your Wi-Fi or a phone\'s hotspot. Without it nothing from a link can play; videos on a USB stick need no internet.\n\n' +

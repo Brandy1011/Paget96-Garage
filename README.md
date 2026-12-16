@@ -841,7 +841,7 @@ Your video links, kept in the car: a video file, a live stream (m3u8), a whole l
 your phone by a QR code or type it on the screen, give it a name and a folder, and it stays in the app with a star for
 your favourites and the place where you stopped. The picture shows only while the car stands; while driving the sound
 goes on. Netflix, HBO, Disney+, Prime and other protected services do not play. Video is still being built and is not
-in the Store yet: links can be kept already, the player comes in a later version.
+in the Store yet; its player (video files, live streams and YouTube) is tried on a PC and waits for its first car.
 
 ![Video working](docs/media/p96_video/video.gif)
 

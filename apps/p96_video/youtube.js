@@ -3,15 +3,15 @@
 'use strict';
 /**
  * Video's YouTube part: a link from YouTube (or another site) is asked of yt-dlp for the address the player opens, and
- * YouTube is searched without signing in. yt-dlp is a program of its own (p96-ytdlp beside main.js, delivered with the
- * app's package in its own step); this file only starts it with fixed arguments, reads its JSON and turns its errors into
+ * YouTube is searched without signing in. yt-dlp comes with the Store tool p96-player, run by the
+ * head unit's Python through p96-ytdlp.py; this file only starts it with fixed arguments, reads its JSON and turns its errors into
  * words. It is its own file so YouTube can be taken out without touching the rest (see the plan: YouTube breaks when
  * YouTube changes something, until yt-dlp is updated).
  *
  *   needs(kind)              does a link of this kind go through yt-dlp first (YouTube, a playlist, a channel, a site)
  *   resolveArgs(url)         the arguments for one video's address (a playlist or a channel: its first video)
  *   searchArgs(words)        the arguments for a search on YouTube
- *   parseResolved(text)      { ok, url, dur, live, title } from yt-dlp's -j line, or { ok: false }
+ *   parseResolved(text)      { ok, url, audio, ua, dur, live, title } from yt-dlp's -j line, or { ok: false }
  *   parseSearch(text)        the videos found, as entries for the page (id 'yt:' and YouTube's own id)
  *   explain(err, site)       yt-dlp's error as words: { why, net, unsupported }
  *   typeWords(text, key)     the search typed on the screen's keyboard
@@ -33,8 +33,10 @@ const FOUND_MAX = 8;                   // one page of tiles
 const MAX_WORDS = 100;
 const MAX_OUT = 4 * 1024 * 1024;
 const MAX_ADDRESS = 16000;
-// one file with picture and sound (the player opens one address), not above the screen's 720, AV1 last (no decoder found)
-const FORMAT = 'best[height<=720][vcodec!^=av01]/best[height<=720]/best';
+// not above the screen's 720, H.264 first (the lightest for the head unit, decoded in software), its sound as stereo AAC
+// from its own address; then one address with both, another codec, AV1 last
+const FORMAT = ['bv*[height<=720][vcodec^=avc1]+ba[acodec^=mp4a][audio_channels=2]', 'bv*[height<=720][vcodec^=avc1]+ba[acodec^=mp4a]',
+    'b[height<=720][vcodec!^=av01]', 'bv*[height<=720][vcodec!^=av01]+ba', 'b[height<=720]', 'b'].join('/');
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const VIA = ['youtube', 'ytlist', 'ytchannel', 'site'];
@@ -59,9 +61,14 @@ function parseResolved(text) {
     for (let i = 0; i < rows.length; i++) {
         let o;
         try { o = JSON.parse(rows[i]); } catch (e) { continue; }
-        if (!o || typeof o !== 'object' || !httpAddress(o.url)) continue;
+        if (!o || typeof o !== 'object') continue;
+        // picture and sound at two addresses, or one with both
+        const two = !httpAddress(o.url) && Array.isArray(o.requested_formats) && o.requested_formats.length === 2 ? o.requested_formats : null;
+        const pic = two ? two[0] : o, snd = two ? two[1] : null;
+        if (!pic || !httpAddress(pic.url) || (two && (!snd || !httpAddress(snd.url)))) continue;
+        const head = pic.http_headers || o.http_headers, ua = head && typeof head['User-Agent'] === 'string' ? head['User-Agent'] : '';
         const live = o.is_live === true || o.live_status === 'is_live';
-        return { ok: true, url: o.url, dur: !live && isNum(o.duration) && o.duration > 0 ? o.duration : 0, live: live,
+        return { ok: true, url: pic.url, audio: snd ? snd.url : null, ua: /^[\x20-\x7e]{1,300}$/.test(ua) ? ua : null, dur: !live && isNum(o.duration) && o.duration > 0 ? o.duration : 0, live: live,
             title: typeof o.title === 'string' ? o.title.slice(0, 200) : '' };
     }
     return { ok: false };
@@ -101,6 +108,7 @@ function explain(err, site) {
     if (/Sign in to confirm|confirm your age|age.restricted|inappropriate for some users/i.test(e)) {
         return { why: 'YouTube wants a sign in for this video, and Video never signs in.' };
     }
+    if (!/youtube/i.test(e) && /logged.in|log in|login|sign in|--cookies/i.test(e)) return { why: 'The site wants a sign in for this video, and Video never signs in.' };
     if (/Private video|Video unavailable|not available|has been removed|members.only|Join this channel|This live event will begin/i.test(e)) {
         return { why: 'This video is not available.' };
     }
@@ -173,6 +181,8 @@ class YouTube {
         this.flying[url] = p;
         return p;
     }
+    /** An address that did not play is asked for again the next time. */
+    forget(url) { delete this.kept[url]; }
     /** Videos for the words: { ok, list } or { ok: false, why }. */
     search(words) {
         const w = cleanWords(words), t = this.now();

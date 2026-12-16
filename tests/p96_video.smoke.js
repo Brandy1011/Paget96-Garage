@@ -156,7 +156,7 @@ async function phoneAddress() {
     const keep = realInterval(() => speed(60), 30);
     await sleep(200);
     await tap('vlink|' + saved.links[0].id);
-    assert.ok(/comes in a later version/.test(await read()), 'no player yet: Play says so');
+    assert.ok(/player is not installed/.test(await read()), 'no player yet: Play says so');
     clearInterval(keep);
     settings.set('demo', 'on');
     for (let p = 0; p < 2; p++) { await tap('p96tab' + p); const s = await read(); assert.ok(!/NaN|undefined/.test(s), s); }

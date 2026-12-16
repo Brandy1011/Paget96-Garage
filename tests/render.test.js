@@ -295,6 +295,48 @@ function whoGets(servers, ms) {
         const o = nativeOps(w), at = 15;
         assert.strictEqual(o[at + 5], 77, 'the picture id did not move to the native place');
     });
+    await check('a player\'s video: the file told once a connection before the frame, drawn only where a renderer shows it', async () => {
+        const { Recorder } = require('../kit/runtime/record');
+        const got = [];
+        const s = await new Promise((res) => {
+            const q = net.createServer((c) => {
+                let b = Buffer.alloc(0);
+                c.on('data', (d) => {
+                    b = Buffer.concat([b, d]);
+                    while (b.length >= 8 && b.length >= 8 + b.readUInt32LE(4)) {
+                        const n = b.readUInt32LE(4), type = b.readUInt32LE(0), p = b.slice(8, 8 + n);
+                        b = b.slice(8 + n); got.push([type, p]);
+                        if (type !== 1) continue;
+                        const r = Buffer.alloc(24); r.writeUInt32LE(101, 0); r.writeUInt32LE(16, 4); r.writeUInt32LE(4, 8); r.writeUInt32LE(1920, 12); r.writeUInt32LE(720, 16);
+                        c.write(r);
+                    }
+                });
+            });
+            q.listen(OURS, () => res(q));
+        });
+        const c = new renderd.RenderClient('p96_test', log, { native: true });
+        const ready = new Promise((res) => c.on('ready', res));
+        c.connect(); await ready;
+        c.placement = c.placement || {}; c.native = true; c.info = { video: true };
+        const rec = new Recorder(100, 100);
+        assert.strictEqual(R.video(rec, 0, 0, 100, 50, 0), false, 'no renderer behind the recorder: nothing drawn');
+        rec.p96video = true;
+        assert.strictEqual(R.video(rec, 0, 0, 100, 50, 0), false, 'no file yet');
+        const sent = async () => { got.length = 0; try { c.frame(rec); } catch (e) { /* only what goes before the frame */ } await new Promise((r) => setTimeout(r, 40)); return got.filter((m) => m[0] === 13 || m[0] === 14); };
+        R.videoFile('/dev/shm/mgu-video-a.1');
+        assert.strictEqual(R.video(rec, 1, 2, 100, 50, 0), true);
+        const w = rec.words(), id = w[6];
+        assert.strictEqual(w[0], 19); assert.strictEqual(w.length, 7);
+        const one = await sent();
+        assert.strictEqual(one.length, 1);
+        assert.strictEqual(one[0][1].readUInt32LE(0), id);
+        assert.strictEqual(one[0][1].slice(4).toString().replace(/\0+$/, ''), '/dev/shm/mgu-video-a.1');
+        assert.deepStrictEqual(await sent(), [], 'told once');
+        R.videoFile(null);
+        const gone = await sent();
+        assert.deepStrictEqual(gone.map((m) => [m[0], m[1].readUInt32LE(0)]), [[14, id]]);
+        c.close(); await close(s);
+    });
     fs.rmSync ? fs.rmSync(dir, { recursive: true, force: true }) : null;
     console.log(failed ? failed + ' failed' : 'all passed');
     process.exit(failed ? 1 : 0);

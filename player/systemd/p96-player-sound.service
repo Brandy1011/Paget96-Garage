@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage, p96-player. See NOTICE.
+# The player's sound service, installed from the MGU Store (player/prebuilt/component.json). An app may not open the car's
+# sound device, so the player (a program of the Video app) sends its sound here over /run/p96-player/sound.sock, and this
+# service writes it to the head unit's media channel. It opens the device only while something plays, sets no volume and
+# joins nothing: the app asks the car's audio manager for the speakers. Nothing is kept on the disk.
+[Unit]
+Description=Paget96 Garage player sound (p96-player)
+RequiresMountsFor=/var/opt
+# The Store's deploy lays a drop-in over every tool unit that replaces these two lines, so ExecStart counts its own starts
+# too (as p96-renderd.service): the sixth within 600 s ends at once with success and is not started again.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+# root only to make the socket for the apps' group; then nobody for good (src/sound.c)
+User=root
+RuntimeDirectory=p96-player
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh -c 'f=/run/p96-player-sound.starts; now=$$(date +%%s); n=0; keep=; for t in $$(cat $$f 2>/dev/null); do case $$t in ""|*[!0-9]*) continue;; esac; a=$$((now - t)); if [ $$a -ge 0 ] && [ $$a -lt 600 ]; then n=$$((n + 1)); keep="$$keep $$t"; fi; done; if [ $$n -ge 5 ]; then echo "p96-player: started 5 times in 10 min, it stops trying: video plays without sound"; exit 0; fi; echo $$keep $$now > $$f; exec /var/opt/p96-player/current/p96-player --sound-service'
+StandardOutput=append:/run/p96-player/sound.log
+StandardError=inherit
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+# no core dump for the crash handler (F220); it only copies sound: a quarter of a core and 16 tasks are plenty
+LimitCORE=1
+CPUQuota=25%
+TasksMax=16
+
+[Install]
+WantedBy=oapcontroller.service

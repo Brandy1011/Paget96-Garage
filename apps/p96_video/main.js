@@ -14,12 +14,12 @@
  *   ComfortFunctionIuK, FES               the ambient colour (the shared look)
  *
  * A YouTube link (and a site's) is first asked of yt-dlp for the address the player opens, and the YouTube page searches
- * through it without signing in (youtube.js); yt-dlp is p96-ytdlp beside main.js, in the app's package once it is built.
- * Until it is there, the YouTube page and a YouTube link's page say so. The search words are not logged or kept.
+ * through it without signing in (youtube.js). The search words are not logged or kept.
  *
- * The player itself (decoding, the picture to the renderer, the sound to the car) is a native program that comes in
- * its own step; player.js is how the app speaks to it. Until the program is there, Play says so and nothing else
- * changes. The picture is allowed only while parked, checked four times a second whether the screen shows or not.
+ * The player (decoding, the picture to the renderer, the sound to its small service) and yt-dlp come with the Store tool
+ * p96-player, which this app requires; without it Play and the YouTube page say so. player.js is how the app speaks to it,
+ * route.js asks the car's audio manager for the speakers while something plays. The picture is allowed only while parked,
+ * checked four times a second whether the screen shows or not. The internet is the Store's uplink (app.json "internet").
  *
  * Node 8: no optional chaining, no object spread, no class fields.
  */
@@ -34,10 +34,25 @@ const P = require('./pages');
 const { PhonePage } = require('./phone');
 const PL = require('./player');
 const YT = require('./youtube');
+const { Route } = require('./route');
+const Uplink = (function () { try { return require('./garage_uplink'); } catch (e) { return require('../../lib/uplink'); } })();
 const { spawn } = require('child_process');
 
-const PLAYER = 'p96-player';   // the native player, beside main.js once it is built
-const YTDLP = 'p96-ytdlp';     // yt-dlp, beside main.js once the package carries it
+const HOME = '/var/opt/p96-player/current/';   // the Store tool p96-player
+const PLAYER = HOME + 'p96-player', YTDLP = HOME + 'p96-ytdlp.py', CERTS = HOME + 'cacert.pem';
+const PYTHON = '/var/opt/mgu-python/current/bin/python3';   // the Store's, there with its updater
+const OVER_MS = 5000;   // the controls over the picture go this long after the last touch
+
+/** The DNS servers of the internet the Store's uplink has now (its lease), or []. */
+function uplinkDns(dataDir) {
+    for (const f of [path.join(dataDir, 'uplink.json'), '/run/mgu-uplink/lease.json']) {
+        try {
+            const l = JSON.parse(fs.readFileSync(f, 'utf8')), d = (Array.isArray(l.dns) ? l.dns : []).filter(Uplink.dnsServer);
+            if (d.length) return d;
+        } catch (e) { /* not there: offline */ }
+    }
+    return [];
+}
 
 mgu.run({
     async start(ctx) {
@@ -105,25 +120,42 @@ mgu.run({
         /* ---------- the player ---------- */
         let hasPlayer = false, lookedAt = 0;
         const playerReady = () => {
-            if (now() - lookedAt > 10000) { lookedAt = now(); hasPlayer = fs.existsSync(path.join(__dirname, PLAYER)); }
+            if (now() - lookedAt > 10000) { lookedAt = now(); hasPlayer = fs.existsSync(PLAYER); }
             return hasPlayer;
         };
-        const pl = new PL.Player({ log: log, start: () => (playerReady() ? PL.program(path.join(__dirname, PLAYER), spawn) : null) });
+        const dns = () => uplinkDns(ctx.dataDir), penv = Object.assign({}, process.env, { SSL_CERT_FILE: CERTS });
+        const pl = new PL.Player({ log: log, dns: dns, start: () => (playerReady() ? PL.program(PLAYER, spawn, penv, (l) => log.info('player: ' + l)) : null) });
+        // the speakers: asked for only while something plays; taken by another source, the video pauses
+        let taken = false;
+        const route = new Route({ signals: ctx.signals, log: log, dir: ctx.dataDir, onTaken: () => { taken = true; } });
+        if (playerReady()) route.start();
+        function speakers() {
+            if (taken && pl.state === 'playing') pl.pause();
+            if (taken && !pl.busy()) taken = false;
+            const st = pl.state, on = !taken && pl.sound !== false && (st === 'playing' || (route.on && (st === 'stalled' || st === 'retry' || st === 'opening')));
+            if (on) route.start();
+            route.want(on);
+        }
+        const noSound = () => (pl.state !== 'playing' ? null : pl.sound === false ? 'No sound yet: restart the head unit once after installing.'
+            : route.state === 'refused' ? 'The car did not give the speakers: no sound.' : null);
         // yt-dlp: looked for like the player; a link through it is 'finding' until its address comes
         let hasYt = false, ytLookedAt = 0;
         const ytReady = () => {
-            if (now() - ytLookedAt > 10000) { ytLookedAt = now(); hasYt = fs.existsSync(path.join(__dirname, YTDLP)); }
+            if (now() - ytLookedAt > 10000) { ytLookedAt = now(); hasYt = fs.existsSync(YTDLP) && fs.existsSync(PYTHON); }
             return hasYt;
         };
-        const yt = new YT.YouTube({ log: log, now: now, run: (args, ms) => YT.run(path.join(__dirname, YTDLP), args, ms, spawn) });
+        const yt = new YT.YouTube({ log: log, now: now, run: (args, ms) => {
+            const d = dns();
+            return YT.run([PYTHON, YTDLP].concat(d.length ? ['--p96-dns', d.join(',')] : []), args, ms, spawn);
+        } });
         let finding = null;   // { id, busy, why }: a link whose address is being asked of yt-dlp, or why it was not given
         const player = () => {
-            if (!playerReady()) return { ready: false, why: 'The player comes in a later version of Video: links can be kept already.' };
+            if (!playerReady()) return { ready: false, why: 'The Garage player is not installed: install Video again from the MGU Store.' };
             if (finding) {
                 return { ready: true, id: finding.id, active: true, state: finding.busy ? 'finding' : 'failed', at: 0, dur: 0, live: false,
                     says: finding.busy ? 'Finding the video...' : finding.why };
             }
-            return { ready: true, id: pl.id, active: pl.busy() || pl.state === 'failed', state: pl.state, at: pl.at, dur: pl.dur, live: pl.live, says: pl.says(now()) };
+            return { ready: true, id: pl.id, active: pl.busy() || pl.state === 'failed', state: pl.state, at: pl.at, dur: pl.dur, live: pl.live, file: pl.file, says: pl.says(now()) || noSound() };
         };
         // where a link stopped, kept every 10 s while it plays and when it stops (only the car's own links, not the demo's)
         let keptAt = 0;
@@ -144,7 +176,7 @@ mgu.run({
             const site = l.kind === 'site';
             if (!ytReady()) {
                 // a site's link may be a stream itself; YouTube needs the YouTube part
-                if (site) direct(); else finding = { id: l.id, busy: false, why: 'YouTube plays once the YouTube part is in Video, in a later version.' };
+                if (site) direct(); else finding = { id: l.id, busy: false, why: 'The YouTube part is not installed: install Video again from the MGU Store.' };
                 return;
             }
             const ask = finding = { id: l.id, busy: true, why: null };
@@ -154,7 +186,7 @@ mgu.run({
                 if (!r.ok) { ask.busy = false; ask.why = r.why; return; }
                 finding = null;
                 const from = r.live ? 0 : at;
-                if (pl.open({ id: l.id, url: r.url, live: r.live, dur: r.dur || l.dur }, from, now())) {
+                if (pl.open({ id: l.id, url: r.url, audio: r.audio, ua: r.ua, live: r.live, dur: r.dur || l.dur }, from, now())) {
                     log.info('play: ' + l.kind + ' through yt-dlp' + (from ? ', from the place it stopped' : ''));
                 }
             }).catch((e) => {
@@ -184,18 +216,24 @@ mgu.run({
         }
         const ytShown = () => (usingDemo() ? { ready: true, busy: false, why: null, query: YT.DEMO_WORDS, searched: true, list: shownLinks().found.list }
             : { ready: ytReady(), busy: ys.busy, why: ys.why, query: ys.query, searched: ys.searched, list: found.list });
+        let failedFor = null;
         // the picture only while parked, the player's retries and the place it stopped: whether the screen shows or not
         setInterval(safe('player', () => {
             const t = now();
-            pl.picture(park.state(t) === 'parked');
+            const parked = park.state(t) === 'parked';
+            pl.picture(parked);
             pl.tick(t);
+            UI.videoFile(parked ? pl.file : null);
+            speakers();
+            // an address of yt-dlp's that does not play any more is asked for again on the next Play
+            if (pl.state === 'failed' && failedFor !== pl.url) { failedFor = pl.url; const l = shownLinks().get(pl.id); if (l) yt.forget(l.url); }
             if (pl.busy()) keep(false);
             if (pl.state === 'ended') { keep(true); pl.state = 'idle'; }
         }), 250);
 
         /* ---------- the screen ---------- */
         const V = { page: 'main', tab: 0, filter: 'All', more: 0, sel: null, topic: 0, ask: null, typed: null };
-        let shown = false, askAt = 0;
+        let shown = false, askAt = 0, touchedAt = 0;
         const go = (i) => { V.page = 'main'; V.tab = (i + P.TABS.length) % P.TABS.length; V.sel = null; };
         const own = () => !usingDemo();
         const act = {
@@ -220,6 +258,7 @@ mgu.run({
             },
             // the same link again pauses or goes on; another one (or one that failed) starts where it stopped
             play: (id) => {
+                touchedAt = now(); taken = false;
                 const l = shownLinks().get(id);
                 if (!playerReady() || !l) return;
                 if (!finding && pl.id === l.id && (pl.state === 'playing' || pl.state === 'paused')) { pl.toggle(); return; }
@@ -227,9 +266,11 @@ mgu.run({
                 stopPlayer();
                 start(l, val('resume') !== false ? shownLinks().resumeAt(l.id) : 0);
             },
-            skip: (d) => { pl.skip(d); },
+            over: () => { touchedAt = now(); },
+            skip: (d) => { touchedAt = now(); pl.skip(d); },
             // previous or next in the list My links shows; Previous a few seconds in starts this one again
             step: (id, d) => {
+                touchedAt = now();
                 const sh = shownLinks(), fs = sh.filters();
                 const list = /^yt:/.test(String(id)) ? sh.found.list : sh.shown(fs.indexOf(V.filter) >= 0 ? V.filter : 'All');
                 const to = PL.neighbour(list, id, d, pl.id === id ? pl.at : 0);
@@ -321,9 +362,11 @@ mgu.run({
                 park: d && park.state(t) === 'unknown' ? 'parked' : park.state(t), phone: { address: phone.address(), on: phone.running(),
                     why: phone.closed ? 'Too many wrong codes: open this page again for a new one.' : null },
                 added: added, player: player(), report: report, yt: ytShown() };
+            // parked with the picture on: the controls go a few seconds after the last touch, and stay while it waits or says something
+            if (!d && pl.state === 'playing' && pl.file && !S.player.says && Math.abs(t - touchedAt) > OVER_MS) S.over = false;
             if (V.ask && t - askAt > 4000) V.ask = null;
             const ty = V.page === 'type' && V.typed ? [V.typed.text, V.typed.caps, V.typed.sym, V.typed.why] : null;
-            const ps = S.player, pv = [ps.id, ps.state, Math.floor(ps.at || 0), ps.dur, ps.says], yv = [S.yt.ready, S.yt.busy, S.yt.why, S.yt.query, ys.seq];
+            const ps = S.player, pv = [ps.id, ps.state, S.over === false && P.full(S, V) ? 0 : Math.floor(ps.at || 0), ps.dur, ps.says, ps.file, S.over], yv = [S.yt.ready, S.yt.busy, S.yt.why, S.yt.query, ys.seq];
             const sig = UI.frameSig([V.page, V.tab, V.filter, V.more, V.sel, V.topic, V.ask, ty, st, S.status, d, S.park, S.phone.address, added && added.at, pv, yv,
                 L2.list.length, L2.list.map((l) => l.id + (l.fav ? '*' : '')).join(','), usbSeq]);
             if (!UI.frameDue(sig, t)) return;
@@ -335,7 +378,7 @@ mgu.run({
         }
         const report = Report.forApp(ctx);
         ctx.loop('MAIN', 60, render);
-        process.on('exit', () => { stopPlayer(); phone.stop(); save(); });
+        process.on('exit', () => { stopPlayer(); route.stop(); phone.stop(); save(); });
         log.info('Video started, ' + links.list.length + ' link(s)');
     },
 });

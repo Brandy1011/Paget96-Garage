@@ -1,0 +1,38 @@
+{
+  "id": "p96-player",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Paget96 Garage player",
+  "description": "Plays video and its sound for the Garage app Video: files, live streams and YouTube. Installed with Video. It runs only while a video plays, apart from a small service that passes the sound on.",
+  "mguHmi": [
+    "ID7"
+  ],
+  "optional": true,
+  "uninstallable": true,
+  "requires": {
+    "mgu-deploy": "0.6.1"
+  },
+  "files": [
+    { "path": "p96-player", "mode": "0755" },
+    { "path": "qjs", "mode": "0755" },
+    { "path": "yt-dlp", "mode": "0644" },
+    { "path": "p96-ytdlp.py", "mode": "0644" },
+    { "path": "cacert.pem", "mode": "0644" },
+    { "path": "SOURCE_SHA256", "mode": "0644" },
+    { "path": "LICENSE", "mode": "0644" },
+    { "path": "NOTICE", "mode": "0644" },
+    { "path": "LICENSE.third-party", "mode": "0644" }
+  ],
+  "units": [
+    { "name": "p96-player-sound.service" }
+  ],
+  "enable": [
+    { "unit": "p96-player-sound.service", "target": "oapcontroller.service" }
+  ],
+  "recmgr": [
+    "p96-player-sound"
+  ],
+  "restart": [
+    "p96-player-sound.service"
+  ]
+}

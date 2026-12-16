@@ -1,0 +1,5 @@
+# Linux reads these: line feeds in every checkout, and the programs as they are
+* text=auto eol=lf
+prebuilt/p96-player -text
+prebuilt/qjs -text
+prebuilt/yt-dlp -text

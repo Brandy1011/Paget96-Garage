@@ -47,6 +47,14 @@ from the OBDb capture of the 3 Series plug-in hybrid (github.com/OBDb, CC BY-SA 
 limiter.js) adapts Redline's directions and limiter. Those parts are used under the MIT license below
 (Copyright (c) 2026 cauliflowermossgrape); the files say which parts they are.
 
+The Store tool p96-player (player/) is our own program; its binary also contains FFmpeg 8.1.4 (ffmpeg.org, built as
+LGPL version 3, with one change of ours: a server's certificate is checked unless said otherwise), OpenSSL 3.5.10
+(openssl.org, Apache License 2.0) and zlib (zlib.net). player/docker/Dockerfile names the source archives, makes that
+change and builds them, so the binary can be made again with another FFmpeg. Beside it, unchanged as released: yt-dlp
+2026.12.12 (github.com/yt-dlp/yt-dlp, The Unlicense, with yt-dlp-ejs inside), qjs of quickjs-ng 0.18.0
+(github.com/quickjs-ng/quickjs, MIT) and Mozilla's certificate list (curl.se/docs/caextract.html, MPL 2.0). The license
+texts are in player/LICENSE.third-party.
+
 The kit in kit/ (runtime, platform, localization, build tools) started as a copy of the kit from
 idrive7-apps and is maintained here as part of Paget96 Garage:
   https://github.com/cauliflowermossgrape/idrive7-apps

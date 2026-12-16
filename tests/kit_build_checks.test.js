@@ -9,6 +9,7 @@
  *     interface with no word)
  *   - a package keeps only locales/garage of the kit's catalogs (F298): the runtime reads locale.json and the garage
  *     catalogs, nothing else
+ *   - app.json "internet" goes into package.json as mguInternet
  * Needs python3:
  *
  *   node tests/kit_build_checks.test.js
@@ -80,4 +81,7 @@ try {
 const i18n = fs.readFileSync(path.join(ROOT, 'kit', 'runtime', 'i18n.js'), 'utf8');
 const reads = i18n.match(/'locales'(, '[^']+')?/g) || [];
 assert.ok(reads.length > 0 && reads.every((s) => s === "'locales', 'garage'"), 'i18n.js reads ' + reads.join(' '));
+// app.json "internet": true reaches the package: the Store's uplink reads mguInternet (Video played nothing without it)
+const bsrc = fs.readFileSync(path.join(ROOT, 'kit', 'tools', 'build.py'), 'utf8');
+assert.ok(/if spec\.get\('internet'\) is True:\s+pkg\['mguInternet'\] = True/.test(bsrc));
 console.log('ok - kit_build_checks');

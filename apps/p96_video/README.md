@@ -58,15 +58,22 @@ car and are sent nowhere. From a USB stick it only reads the list of video files
 is not known yet, so the app looks in a few usual places and its log says which ones it found. A YouTube search goes
 to YouTube and nowhere else; its words are not kept in the car or written to the log.
 
+## The player
+
+Video plays through **p96-player** ([player/](../../player/README.md)), a tool of its own that the MGU Store installs with
+the app. It decodes in the head unit's processor, up to the height of the screen (720), and hands the picture to the Garage renderer. The sound goes to
+the car's speakers through the car's own audio manager, only while something plays: choose the radio or another source,
+or take a call, and the video pauses. Play takes the speakers back. The volume is the car's own; the app never sets it. The
+controls over the whole screen picture go after 5 seconds; a tap brings them back.
+
 ## Settings
 
 Continue where I stopped (on by default), and the settings every Paget96 Garage app shares.
 
 ## Not there yet
 
-- The player program itself: until it comes, the player's row is shown but cannot be pressed and the page says so.
-  Links can be added and kept already.
-- The YouTube part itself (yt-dlp) in the app's package: until it is there, the YouTube page and a YouTube link's page
-  say so, and the field on the YouTube page takes a YouTube link to keep in place of words to search for. When YouTube changes something, YouTube can stop working for a while, until Video is updated.
+- A drive with it: the player, its sound and YouTube are tried on a PC, not yet in a car. The sound service starts with
+  the head unit, so restart the head unit once after the first install; until then the page says there is no sound yet.
+- When YouTube changes something, YouTube can stop working for a while, until Video is updated.
 - A USB stick on a car: the places the app looks for one are a guess until a drive with a stick in shows in the log
   where the head unit mounts it.
