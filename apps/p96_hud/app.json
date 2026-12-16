@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD",
   "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
-  "version": "0.1.174",
+  "version": "0.1.175",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,
@@ -132,9 +132,10 @@
       ]
     },
     "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
-      "_optional": "directions on the HUD: the phone's lanes",
+      "_optional": "directions on the HUD: the phone's lanes, and the distance left when it sends no turns",
       "_instances": "Main_Instance",
-      "currentLaneGuiding": "rs"
+      "currentLaneGuiding": "rs",
+      "waypoints": "rs"
     },
     "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
       "_optional": "directions on the HUD: whether CarPlay is guiding",

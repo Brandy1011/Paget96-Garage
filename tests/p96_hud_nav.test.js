@@ -524,6 +524,25 @@ const drive = (T, from, to, mode) => { let v = null; for (let t = from; t <= to;
     ok(shown === replies.length && gaps === 0, 'every reply of the drive shows a turn half a second later (' + shown + '/' + replies.length + ')');
 }
 
+// ---- the distance left from the phone's waypoints when it sends no turns (T439, I384) ------------------------------
+{
+    const wp = [{ formattedDistance: fd('3,2', 'KM') }, { isCheckeredFlag: true, formattedDistance: fd('12', 'KM') }, { formattedDistance: fd('20', 'KM') }];
+    eq(Nav.decodeWaypoints(wp), { dist: '12', unit: 'km', uk: false }, 'the checkered flag entry');
+    eq(Nav.decodeWaypoints({ waypoints: wp.slice(0, 1) }), { dist: '3,2', unit: 'km', uk: false }, 'else the last');
+    eq(Nav.decodeWaypoints([]), null, 'none');
+    eq(Nav.decodeWaypoints([{ formattedDistance: fd('', 'KM') }]), null, 'no number');
+    const T = Nav.Tracker();
+    T.field('phone', 'waypoints', wp, 0);
+    eq(T.left(), null, 'no route: nothing');
+    T.field('carplay', 'projectedGuidanceActive', true, 100);
+    T.field('carplay', 'projectedGuidanceMetadataAvailable', false, 100);
+    T.field('phone', 'waypoints', wp, 200);
+    eq(T.left(), { dist: '12', unit: 'km', uk: false }, 'CarPlay guides without turns: the distance left');
+    eq(T.view('route', 300).show, null, 'and no turn');
+    T.field('carplay', 'projectedGuidanceActive', false, 400);
+    eq(T.left(), null, 'the route ended: gone');
+}
+
 // ---- the probe feeds Nav (the app's API) -------------------------------------------------------------------------
 const H = {};
 let reply = replies[0].v;
