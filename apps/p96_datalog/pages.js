@@ -825,13 +825,19 @@ function brakesCard(cv, m, x, y, w, h) {
         ltext(cv, secs(last.time) + ' s', x + 20, yy, 40, C.accent, 'bold');
         rtext(cv, dist(last.dist) + (isNum(last.peakG) ? ', ' + last.peakG.toFixed(2) + ' g' : ''), x + w - 20, yy, 20, C.text, 'bold');
         ltext(cv, 'Last stop: ' + kmh(last.from) + ' to 0, ' + dayName(last.at, now) + ' ' + clock(last.at), x + 20, yy + 28, 15, C.soft, null, w - 40);
+        // the road (T283): its grade from the car's acceleration sensor, and the same stop on a flat road
+        if (isNum(last.grade)) {
+            ltext(cv, M.slopeWords(last.grade) + (isNum(last.flatTime) ? ': on a flat road ' + secs(last.flatTime) + ' s, ' + dist(last.flatDist) : ''),
+                x + 20, yy + 50, 15, Math.abs(last.grade) >= 0.003 ? C.amber : C.dim, null, w - 40);
+            yy += 18;
+        }
     } else {
         UI.wrap(cv, 'No stop yet. From ' + kmh(st[0]) + ' or more, brake to a standstill: Datalog times it by itself.', 17, w - 40)
             .slice(0, 2).forEach((ln, i) => ltext(cv, ln, x + 20, yy - 20 + i * 22, 17, C.soft));
     }
     yy += 66;
     st.forEach((s) => {
-        const bs = b.best(s);
+        const bs = b.best(s, m.setting('slopeLimit'));
         ltext(cv, 'Best ' + kmh(s) + ' to 0', x + 20, yy, 17, C.soft, null, w * 0.5);
         rtext(cv, bs ? secs(bs.time) + ' s, ' + dist(bs.dist) : '--', x + w - 20, yy, 18, bs ? C.green : C.dim, 'bold');
         yy += 30;

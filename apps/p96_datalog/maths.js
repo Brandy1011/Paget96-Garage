@@ -569,5 +569,5 @@ module.exports = {
     sae, densityAltitude, correctTime, correctTrap, airWords, boost, timeToTarget, parseMulti,
     WG_CLOSED, WG_OPEN, wastegateStory, wastegateWords, wastegateState,
     W, ZONES, zone, zoneWords, WHEELS, WHEEL_NAME, tyreNote, bestRun, sessions, heatSoaked,
-    SlopeMeter, flatTime, slopeWords, tooSteep, SpinMeter, Shifts, BankWatch, upshiftWord, UpshiftGrade,
+    G, SlopeMeter, flatTime, slopeWords, tooSteep, SpinMeter, Shifts, BankWatch, upshiftWord, UpshiftGrade,
 };

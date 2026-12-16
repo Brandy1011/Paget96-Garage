@@ -59,6 +59,24 @@ const near = (a, b, tol, what) => assert(Math.abs(a - b) <= tol, what + ': ' + a
     console.log('ok   60 and 100 mph to 0 in miles, kept in a file (T116)');
 }
 {
+    // a stop 3 % uphill at 10 m/s2: the sensor feels the hill too; on a flat road the same brakes stop at 9.71 m/s2
+    const G = 9.80665, b = new BR.BrakeLog({});
+    stop(b, 0, 110, 10, 40, (-10 + G * 0.03) / G);
+    const s = b.best(100);
+    near(s.grade, 0.03, 0.002, 'the grade');
+    const df = 10 - G * 0.03;
+    near(s.flatTime, 100 / 3.6 / df, 0.06, 'flat road time'); near(s.flatDist, Math.pow(100 / 3.6, 2) / 2 / df, 1, 'flat road distance');
+    assert(s.flatTime > s.time, 'uphill the flat stop is longer');
+    assert.strictEqual(b.best(100, 2), null, 'over the 2 % limit uphill: no best');
+    assert(b.best(100, 0) && b.best(100, 1) === null);
+    // no sensor: no grade, no flat time; flat ground: none either
+    const n = new BR.BrakeLog({});
+    stop(n, 0, 110, 10, 40);
+    assert.strictEqual(n.stops[0].grade, null); assert.strictEqual(n.stops[0].flatTime, null);
+    assert.strictEqual(BR.flat(100, 2.8, 38, 0.001), null);
+    console.log('ok   a brake stop gets its road grade and its time and distance on a flat road; uphill past the limit is no best (T283)');
+}
+{
     const { Model } = require(path.join(APP, 'model'));
     const P = require(path.join(APP, 'pages'));
     const { Recorder } = require(path.join(ROOT, 'kit', 'runtime', 'record'));

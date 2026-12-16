@@ -349,8 +349,9 @@ const INFO = {
     brakes: { label: 'Brakes', title: 'How fast the car stops', draw: A.runArt,
         text: 'Any stop from 100 or 200 km/h (60 or 100 mph in miles) to a standstill within 15 s is timed by itself, from the moment ' +
             'the speed falls through the start speed: the time, the distance and the hardest braking in g. A stop where the speed ' +
-            'rises again on the way down is not counted.',
-        note: 'From the car’s speed alone, so a slope or a late speed sample changes it a little. Only on closed roads or a strip.' },
+            'rises again on the way down is not counted.\n\nThe road\'s grade comes from the car\'s acceleration sensor, with the same stop ' +
+            'on a flat road beside it. Uphill the hill brakes too: past the Downhill runs limit, such a stop is no best.',
+        note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
     myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
         text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
             'When the value stays past it for a second, its card leads the Now page and the header says WARNING on every page.\n\n' +
