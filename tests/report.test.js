@@ -345,8 +345,9 @@ test('the app\'s own report (I46): its lines in the same issue, cleaned, cut fro
     // a long own report: the log goes first, then the own lines from the end; the car facts stay and the body says so
     const long = []; for (let i = 0; i < 30; i++) long.push('P0' + (100 + i) + ' a long fault text that fills the line to its end, unit ' + i);
     const g = facts({ details: long }), c = R.build(g, {});
-    assert.ok(c.qr.version <= R.MAX_VERSION);
-    assert.ok(Buffer.byteLength(c.url, 'utf8') <= QR.capacity(R.MAX_VERSION, c.ecl));
+    // (the app's own lines may take the bigger code, up to MAX_OWN_VERSION)
+    assert.ok(c.qr.version <= R.MAX_OWN_VERSION);
+    assert.ok(Buffer.byteLength(c.url, 'utf8') <= QR.capacity(R.MAX_OWN_VERSION, c.ecl));
     assert.strictEqual(c.logN, 0);
     assert.ok(c.detailN > 0 && c.detailN < 14 && c.trimmed);
     const gb = decode(c.url).report;
