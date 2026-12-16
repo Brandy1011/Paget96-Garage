@@ -121,6 +121,55 @@ console.log('ok   p96_hud glass');
     assert.ok(/display service stopped/.test(P.glassLine('dcsm', on)[0]) && /no place on the HUD/.test(P.glassLine('noslot', on)[0]), 'F381 and F369 said');
     console.log('ok   p96_hud names what else holds the HUD (F214)');
 }
+// T424: the Test pattern is "shown" only once the renderer confirms this test's own frame; a "shown" left from the picture
+// before it does not count; no word in 10 s: the page says so with the renderer's word, logged once
+{
+    const EventEmitter = require('events');
+    const P = require('../apps/p96_hud/pages');
+    const warned = [];
+    const g = new G.Glass({ info() {}, warn(m) { warned.push(m); } }), cr = new EventEmitter();
+    let ref = 0;
+    Object.assign(cr, { ready: false, targets: '', connect() {}, close() {}, set() {}, status() {}, pixels: () => true,
+        image() { return ++ref; }, drop() {} });
+    g._client = () => cr;
+    const f = Object.assign(D.frameAt(1000), { layout: 'drive' });
+    g.show('test', {}, f, 1000);
+    assert.strictEqual(g.says(), 'off', 'connecting: the usual line');
+    g.show('test', {}, f, 11500);
+    assert.strictEqual(g.says(), 'test: no answer', 'no hello in 10 s: said');
+    assert.ok(/not answered in 10 s/.test(P.glassLine(g.says(), { hudOn: 'test' })[0]));
+    assert.strictEqual(warned.filter((m) => /Test pattern/.test(m)).length, 1, 'logged');
+    g.show('off');
+    // the picture was shown, then Test: the old "shown" is no word for the test's frame
+    g.show('on', {}, f, 20000);
+    cr.targets = 'hud:800x480'; cr.ready = true; cr.emit('ready'); cr.emit('status', 'targets: 2');
+    g.show('on', {}, f, 21000); g.show('on', {}, f, 22000);
+    cr.emit('target', 'hud', 'shown', '', '');
+    assert.strictEqual(g.says(), 'shown');
+    g.show('test', {}, f, 23000);
+    assert.ok(g.layer > 0, 'the test frame made');
+    assert.strictEqual(g.says(), 'test: sent', 'not shown before the renderer says so');
+    assert.ok(/waiting for the HUD to confirm/.test(P.glassLine(g.says(), { hudOn: 'test' })[0]));
+    g.show('test', {}, f, 34000);
+    assert.strictEqual(g.says(), 'test: not shown: no word for this frame', 'no word in 10 s');
+    cr.emit('layer', g.layer, 'shown');
+    assert.strictEqual(g.says(), 'shown', 'confirmed: shown');
+    assert.strictEqual(P.glassLine(g.says(), { hudOn: 'test' })[0], 'Test pattern on the HUD');
+    // moved: a new frame, confirmed again; the renderer's own word when it gives way
+    g.show('test', { x: 20 }, f, 35000);
+    assert.strictEqual(g.says(), 'test: sent');
+    cr.emit('target', 'hud', 'parked', 'stock', '');
+    g.show('test', { x: 20 }, f, 46000);
+    assert.strictEqual(g.says(), 'test: not shown: parked behind stock');
+    assert.ok(/The HUD says: parked behind stock/.test(P.glassLine(g.says(), { hudOn: 'test' })[0]));
+    cr.emit('target', 'hud', 'shown', '', '');
+    assert.strictEqual(g.says(), 'shown', 'the target shown after the test frame was made counts');
+    g.show('on', {}, f, 47000);
+    cr.emit('target', 'hud', 'parked', 'stock', '');
+    assert.strictEqual(g.says(), 'parked behind stock', 'On: as before');
+    g.show('off');
+    console.log('ok   p96_hud Test pattern shown only from its own frame, 10 s with its reason (T424)');
+}
 // I451: the yellow band of M cars, from the shift point (or a lead before it) to the red zone, only with the oil warm
 {
     const H = require('../apps/p96_hud/hud-draw');

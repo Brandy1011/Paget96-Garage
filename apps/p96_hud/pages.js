@@ -166,6 +166,10 @@ function glassLine(glass, s) {
         // F409: the renderer never answered; on 2019 head unit software it cannot run (vsomeip 2, it needs 3)
         : g === 'silent' ? ['Cluster renderer does not answer. If it is installed, this car\'s software is likely too old for it (2019 software lacks a library it needs): a car software update brings it', C.amber]
         : /^refused: /.test(g) ? ['Cluster renderer will not draw: ' + g.slice(9), C.red]
+        // T424: the Test pattern is called shown only once the renderer confirms this test's own frame
+        : g === 'test: sent' ? ['Test pattern sent, waiting for the HUD to confirm it', C.amber]
+        : g === 'test: no answer' ? ['Test pattern not shown: Cluster renderer has not answered in 10 s (Store: Cluster renderer)', C.red]
+        : /^test: not shown: /.test(g) ? ['Test pattern not shown in 10 s. The HUD says: ' + g.slice(17), C.red]
         : /^shown/.test(g) ? [s.hudOn === 'test' ? 'Test pattern on the HUD' : 'On the HUD now', C.green]
         : other ? ['The HUD is held by ' + holder + ': ours comes back when it lets go', C.amber]
         : /yield|^parked/.test(g) ? ['Giving way to the car\'s own HUD content', C.amber]
