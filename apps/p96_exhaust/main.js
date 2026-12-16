@@ -11,7 +11,8 @@
  * Where the values come from:
  *   broadcast (always, nothing is sent to the car): CDS statusEngineSpeed2, statusEngineTemperature (coolant);
  *     Vehicle2 statusCarSpeed2 (the km Exhaust counts itself, also read every second); VehicleInformation statusGearboxDrive / DataPowerTrain2
- *     (gear); FES statusFESVehicleDynamicSwitchHMI and, on M cars, MDrive controlDisplayMSystems (drive mode,
+ *     (gear; a manual's from Powertrain dataDisplayGearboxSecure, a manual G8x's from DisplayDataServer
+ *     functionalLibraryData, kit/cluster-gear.js); FES statusFESVehicleDynamicSwitchHMI and, on M cars, MDrive controlDisplayMSystems (drive mode,
  *     lib/drivemode.js); EnvironmentalInformation ExteriorTemperature
  *   the engine unit, 22 <DID> (several in one request, lib/reads.js) through the kit's read-only link, while the screen is shown (exlink.js):
  *     soot, ash, filter load and temperature, exhaust after the catalyst, exhaust camshaft, load (model.js CATALOG);
@@ -40,7 +41,7 @@ const { DriveMode } = (function () { try { return require('./garage_drivemode');
 
 const CDS = 'de.bmw.infotainment.vehicle.CDS', VEH = 'de.bmw.infotainment.vehicle.Vehicle2', VI = 'de.bmw.infrastructure.VehicleInformation';
 const FES = 'de.bmw.infotainment.drivingexcitement.FES', ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
-const PT = 'de.bmw.powertrain.Powertrain', MDRIVE = 'de.bmw.infotainment.misc.MDrive';
+const PT = 'de.bmw.powertrain.Powertrain', MDRIVE = 'de.bmw.infotainment.misc.MDrive', DDS = ClusterGear.DISPLAY_IFACE;
 const HOUR = 3600000, MIN = M.MIN, STALE = 5000;
 const ENGINE_STOPPED_RPM = 400;     // a hybrid's stopped engine leaves its run-down value (kit/car.js)
 // the gear: names or wire numbers (G1 = 3 .. G10 = 12, R = 1, N_OR_P = 2), and DataPowerTrain2's selection (_1 = 5 ..)
@@ -115,6 +116,7 @@ mgu.run({
         const v = {}, at = {};
         const seenModes = new Set(), driveMode = new DriveMode();
         let ownGear = false;          // the gearbox itself sends the engaged gear
+        let clusterShows = false, displayShows = false;   // a gear in Powertrain's cluster value, in the cluster's display data
         const put = (k, x) => { if (x === null || x === undefined || (typeof x === 'number' && !isFinite(x))) return; v[k] = x; at[k] = Date.now(); };
         const fresh = (k, ms) => (at[k] && Date.now() - at[k] < (ms || STALE) ? v[k] : null);
 
@@ -196,6 +198,16 @@ mgu.run({
                 dataDisplayGearboxSecure: (x) => {
                     const g = ClusterGear.read(x);
                     if (ownGear) return;
+                    clusterShows = !!g;
+                    if (g) { put('gear', g.gear); if (!caps().gear) found('gear', true); } else if (!displayShows) at.gear = 0;
+                },
+            }],
+            // a manual G8x sends neither: its gear is in the cluster's display data, used only when the two above show none
+            [DDS, {
+                functionalLibraryData: (x) => {
+                    const g = ClusterGear.readDisplay(x);
+                    displayShows = !!g;
+                    if (ownGear || clusterShows) return;
                     if (g) { put('gear', g.gear); if (!caps().gear) found('gear', true); } else at.gear = 0;
                 },
             }],

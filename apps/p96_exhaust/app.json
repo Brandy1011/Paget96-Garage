@@ -37,6 +37,10 @@
       "_optional": "the gear the cluster shows (a manual has no other)",
       "dataDisplayGearboxSecure": "s"
     },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "the gear the cluster shows on a manual G8x, when the value above has none",
+      "functionalLibraryData": "rs"
+    },
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "the gear, for the gear rules",
       "statusGearboxDrive": "s",

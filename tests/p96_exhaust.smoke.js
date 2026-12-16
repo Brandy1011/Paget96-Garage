@@ -143,6 +143,14 @@ const asks = (s, did) => new RegExp('^12 22(?: [0-9A-F]{2} [0-9A-F]{2})* (?:' + 
     // the car sends its speed only when it changes: without a re-read a steady speed adds no km (F315)
     await sleep(50);
     assert.ok(pollOf['de.bmw.infotainment.vehicle.Vehicle2'] <= 1000, 'speed not re-read every second: ' + pollOf['de.bmw.infotainment.vehicle.Vehicle2']);
+    // a manual G8x's gear comes from the cluster's display data (kit/cluster-gear.js readDisplay): watched, and any value takes
+    {
+        const DDS = 'de.bmw.infotainment.displaydataserver.DisplayDataServer';
+        assert.ok(watchers[DDS] && watchers[DDS].functionalLibraryData, 'the cluster display data is not watched');
+        [{ currentGear: 102 }, { currentGear: 3 }, { currentGear: 0 }, {}, null, 'x'].forEach((x) => broadcast(DDS, 'functionalLibraryData', x));
+        broadcast('de.bmw.powertrain.Powertrain', 'dataDisplayGearboxSecure', { dummy1: 4, dummy4: 4 });
+        broadcast(DDS, 'functionalLibraryData', { currentGear: 101 });
+    }
     // the car is on and driving; the screen is not shown yet
     for (let i = 0; i < 8; i++) { drive(3500); await sleep(100); }
     assert.ok(!sent.some((s) => asks(s, '57 74|55 8C|57 9B')), 'exhaust values read with the screen hidden');
