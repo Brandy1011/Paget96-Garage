@@ -519,6 +519,10 @@ function Tracker() {
         /** The query failed (timeout, refused): the old turn just goes stale. */
         failed(err) { lastErr = String(err); },
         routing: routing,
+        /** The route signals as last sent, for the log (F408): provider, each phone's guiding and turns flags. */
+        signals() {
+            return { provider: route.provider, carplay: route.carplay, aa: route.aa, carplayTurns: meta.carplay, aaTurns: meta.androidauto, sure: routeSure(route) };
+        },
         /** The next turn, with its lanes, or null. Phone turns first, then BMW's own. */
         current(now) {
             // BMW's own turn is only sent when it changes (standing at the lights it doesn't): fresh while its
@@ -690,6 +694,14 @@ function arrowOf(m) {
     return 'STRAIGHT_ON';
 }
 
+/** One log line for the route signals (Tracker.signals()): no place, no time, only the flags. */
+function routeSaid(r) {
+    const flag = (x) => (x === true ? 'yes' : x === false ? 'no' : '?');
+    return 'provider ' + (r.provider === null || r.provider === undefined ? '?' : safeLog(r.provider)) +
+        ', CarPlay guiding ' + flag(r.carplay) + ' turns ' + flag(r.carplayTurns) +
+        ', Android Auto guiding ' + flag(r.aa) + ' turns ' + flag(r.aaTurns) + ', sure ' + (r.sure ? 'yes' : 'no');
+}
+
 /** Redline's tracker and probe for the HUD app. */
 class Nav {
     constructor(ctx, log, opts) {
@@ -700,7 +712,7 @@ class Nav {
     start() {
         if (this.p) return;
         const T = this.T, laneSaid = {}, clock = typeof this.opts.clock === 'function' ? this.opts.clock : () => null;
-        let etaSaid = null;
+        let etaSaid = null, signalsSaid = null;
         const tap = (src, name, v, askedAt) => {
             const now = mono();
             if (src === 'events') { if (name === 'reply') T.events(v, now, askedAt); else if (name === 'error') T.failed(v); return; }
@@ -719,6 +731,13 @@ class Nav {
                 if (laneSaid[src] !== said) { laneSaid[src] = said; this.log.info('nav: lanes from ' + src + ': ' + said); }
             }
             T.field(src, name, v, now);
+            // the route signals in the log, once per change (F408): the provider BMW names and each phone's own
+            // "guiding" and "sends turns" flags, so a drive shows whether Google Maps over Android Auto ever says
+            // it guides, or only the provider does
+            if (name === 'guidingProvider' || name === 'projectedGuidanceActive' || name === 'projectedGuidanceMetadataAvailable' || name === 'available') {
+                const r = T.signals(), said = routeSaid(r);
+                if (said !== signalsSaid) { signalsSaid = said; this.log.info('nav: route signals ' + said); }
+            }
         };
         this.p = probe(this.ctx, this.log, tap, { wanted: this.opts.wanted, routing: () => T.routing() });
     }
@@ -736,5 +755,5 @@ class Nav {
     }
 }
 
-module.exports = { Nav, Tracker, probe, arrowOf, mono, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
+module.exports = { Nav, Tracker, probe, routeSaid, arrowOf, mono, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
     SKIP, MUTE_MS, STALE_MS, GIVE_WAY_MS, BACK_MS, THEN_M, eventQuery };

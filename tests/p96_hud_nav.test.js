@@ -333,6 +333,19 @@ const drive = (T, from, to, mode) => { let v = null; for (let t = from; t <= to;
     ok(at(mk(undefined, true, false)).show !== null, 'no provider sent, CarPlay guiding: shown');
 }
 
+// ---- F408: the route signals in the log, so a drive shows whether Google Maps over Android Auto says it guides ---
+{
+    const T = Nav.Tracker();
+    eq(Nav.routeSaid(T.signals()), 'provider ?, CarPlay guiding no turns ?, Android Auto guiding no turns ?, sure no', 'nothing sent yet');
+    T.field('guidance', 'guidingProvider', 2, 0);
+    eq(Nav.routeSaid(T.signals()), 'provider ANDROID_AUTO, CarPlay guiding no turns ?, Android Auto guiding no turns ?, sure no', 'Android Auto named by number, its own flag not sent');
+    T.field('androidauto', 'projectedGuidanceMetadataAvailable', true, 0);
+    T.field('androidauto', 'projectedGuidanceActive', true, 0);
+    eq(Nav.routeSaid(T.signals()), 'provider ANDROID_AUTO, CarPlay guiding no turns ?, Android Auto guiding yes turns yes, sure yes', 'Android Auto says it guides and sends turns');
+    T.field('androidauto', 'available', false, 0);
+    eq(Nav.routeSaid(T.signals()), 'provider ANDROID_AUTO, CarPlay guiding no turns ?, Android Auto guiding no turns ?, sure no', 'Android Auto gone: its flags with it');
+}
+
 // ---- giving way: rare, and for the route (the HUD slot: 3 s blank, then BMW's card until the route ends) ---------
 {
     // (BMW's own navigation: a phone's route never gives way, below)
@@ -618,6 +631,8 @@ setTimeout(() => {
     H.CarPlayManager.projectedGuidanceActive(true);
     H.Guidance.currentLaneGuiding(laneRows[0].v);
     setTimeout(() => {
+        ok(logged.filter((m) => m === 'nav: route signals provider ?, CarPlay guiding yes turns ?, Android Auto guiding no turns ?, sure yes').length === 1,
+            'CarPlay guiding: one route signals line (' + logged.filter((m) => /route signals/.test(m)).join(' | ') + ')');
         const v = nav.view();
         ok(nav.active(), 'CarPlay guiding: a route runs');
         ok(v && v.kind === 'turn' && v.dir === 'LEFT' && v.dist === '1' && v.unit === 'km' && v.lanes && v.lanes.lanes.length === 3 && v.eta === null,
