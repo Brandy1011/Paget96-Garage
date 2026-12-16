@@ -53,6 +53,19 @@ const DIDS = {
  * car shows it has none of its values.
  */
 const GROUPS = [['580F', '59D4', '4A2D', '4201', '4AB0', '5891', '5814', '5896'], ['4A2D', '5927', '4AAB'], ['4A2D', '554C', '5889', '58EF']];
+/*
+ * Notes, not read (T386, I336, I337; measured on one S58 with DME8FF_R by ENET, not proven in any other car):
+ * - the S58 refuses 58EF (7F 22 31); its rail is 5658 actual and 56C1 target, u16 x 0.02 bar. Here a car without 58EF
+ *   gets the rail from OBD 23 (OBD.rail), so nothing is guessed.
+ * - per cylinder knock: 4A49, 4A4A, 4A4C to 4A4F are cylinders 1 to 6 (4A4B none), s16 x 0.1 °, as the difference to
+ *   the earliest; valid only with the engine running (engine off reads -22.0 on five and -16.0 on one), so any use
+ *   needs a gate on running revs first. Datalog shows the unit's mean (554C) only.
+ * - power from the measured air (air mass 4ABC u16 x 0.1 kg/h): kW = kg/h / 14.7 x 11.94 x 0.315, from 70 % load,
+ *   hidden under 10 %; a tune reports a limited torque, so torque x revs can read low. Not built: one car's numbers.
+ * - pacing as the kit already does it (kit/runtime/readonly-diag.js): reads only, one request at a time, 25 ms apart,
+ *   up to 8 identifiers a request, a refused one rests 30 s. A unit that answers 7F 19 78 is waited for per unit (4, 8,
+ *   12 s): that is the fault memory read, not Datalog's.
+ */
 
 /** The second choice for a value the reply left out: the standard OBD PID (service 01). */
 const OBD = {
