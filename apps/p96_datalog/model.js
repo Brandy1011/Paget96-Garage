@@ -314,6 +314,8 @@ class Model {
             const L = this.live, v = { demo: false, tyres: L.tyres };
             FIELDS.forEach((k) => { v[k] = L[k]; });
             v.gearGuessed = !!L.gearGuessed;
+            // the fuel quality the engine adapted to, as last read (T190, T607, dme.js QUALITY)
+            v.fuelQ = L.fuelQ || null; v.fuelAdapt = typeof L.fuelAdapt === 'number' ? L.fuelAdapt : null;
             if (v.manifold != null && v.ambient != null) v.boost = M.boost(v.manifold, v.ambient);
             // the car's own boost on the bus (FES displayBoostPressure, as upstream Redline reads it) when the engine
             // unit's reads have none: pushed by the car, no read needed (F109)

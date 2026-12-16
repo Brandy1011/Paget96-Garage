@@ -76,6 +76,16 @@ const COOL = {
     '594F': { name: 'fanRpm', bytes: 1, factor: 20 },                                      // electric fan speed, rpm
 };
 const COOL_MS = 2000;
+/**
+ * The fuel quality the engine adapted to (T190, I130; T607, I479), read once a minute on a petrol engine, each on its
+ * own request (one the unit lacks would spoil a shared one). The meaning of the numbers is not confirmed: the Fuel mix
+ * page shows them raw (fuelmix.js parseQualityHistory, parseAdapted).
+ */
+const QUALITY = {
+    '4035': { name: 'fuelQ', parse: (r) => FM.parseQualityHistory(r) },
+    '5776': { name: 'fuelAdapt', parse: (r) => FM.parseAdapted(r) },
+};
+const QUALITY_MS = 60000;
 /** What counts as a reading (outside it: no data, e.g. an unset sensor or FFFF with the engine off). */
 const RANGE = { intake: [-40, 90], charge: [-40, 140], manifold: [0.1, 4.5], kPa: [50, 115], boostTargetAbs: [0.3, 4.5], egt: [-40, 1200], torque: [-300, 1500], pedal: [0, 100.5], wastegate: [0, 100], wgDuty: [0, 100],
     knock: [-30, 30], lambda: [0.5, 2.5], rail: [1, 3000], coolantTarget: [40, 130], thermostat: [0, 100], fan: [0, 100], fanRpm: [0, 5000] };
@@ -204,6 +214,13 @@ class DmeReader {
                 if (!this.on || gen !== this.gen) return;
                 Object.assign(v, c);
             }
+            // the fuel quality (T190, T607) once a minute, petrol engines only: it changes only at a fill
+            if (this.quality !== false && this.o.petrol && this.o.petrol() && Date.now() >= (this.nextQ || 0) && this.units.answering(ECU, Date.now())) {
+                this.nextQ = Date.now() + QUALITY_MS;
+                const q = await this.readQuality();
+                if (!this.on || gen !== this.gen) return;
+                Object.assign(v, q);
+            }
             if (!this.on || gen !== this.gen) return;
             Object.assign(this.values, v);
             if (this.o.onValues) this.o.onValues(v);
@@ -272,6 +289,28 @@ class DmeReader {
             else if (!this.coolSeen[k] && answering && (this.coolMiss[k] = (this.coolMiss[k] || 0) + 1) >= SINGLE_TRIES) this.coolGone[k] = true;
         });
         if (Object.keys(COOL).every((k) => this.coolGone[k])) this.cooling = false;
+        return v;
+    }
+
+    /**
+     * The fuel quality (T190, T607): the history 4035 and the adapted quality 5776, each on its own request. One the
+     * unit refuses, or answers out of shape SINGLE_TRIES times while it answers other reads, is not asked again; both
+     * gone: this.quality = false. Not counted in the unit's answers (lib/live.js), as the cooling. Returns
+     * { fuelQ: { counts, entries } , fuelAdapt: raw byte } with what came.
+     */
+    async readQuality() {
+        if (!this.qGone) { this.qGone = {}; this.qMiss = {}; this.qSeen = {}; }
+        const v = {};
+        for (const k of Object.keys(QUALITY)) {
+            if (this.qGone[k] || !this.on) continue;
+            let r = null;
+            try { r = await this.link.read(ECU, parseInt(k, 16), 1500); } catch (e) { r = null; }
+            const x = QUALITY[k].parse(r);
+            if (x != null) { v[QUALITY[k].name] = x; this.qSeen[k] = true; this.qMiss[k] = 0; continue; }
+            const refused = r && r[0] === 0x7F && r[2] !== 0x21 && r[2] !== 0x78;
+            if (!this.qSeen[k] && (refused || this.units.answering(ECU, Date.now())) && (this.qMiss[k] = (this.qMiss[k] || 0) + 1) >= SINGLE_TRIES) this.qGone[k] = true;
+        }
+        if (Object.keys(QUALITY).every((k) => this.qGone[k])) this.quality = false;
         return v;
     }
 
@@ -350,4 +389,4 @@ class Bank2Reader {
     }
 }
 
-module.exports = { DmeReader, Bank2Reader, DIDS, OBD, COOL, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, DIDS, OBD, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };

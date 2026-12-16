@@ -184,7 +184,10 @@ mgu.run({
             L.dmeT = Date.now();
             // the ethanol share changes only at a fill: kept as read (every 10 s), not aged like the live values
             if (typeof v.ethanol === 'number') L.ethanol = v.ethanol;
-            Object.keys(v).forEach((k) => { if (k !== 'ethanol') dmeVals.put(k, v[k], L.dmeT); });
+            // so does the fuel quality (T190, T607): kept as last read, read once a minute
+            if (v.fuelQ) L.fuelQ = v.fuelQ;
+            if (typeof v.fuelAdapt === 'number') L.fuelAdapt = v.fuelAdapt;
+            Object.keys(v).forEach((k) => { if (k !== 'ethanol' && k !== 'fuelQ' && k !== 'fuelAdapt') dmeVals.put(k, v[k], L.dmeT); });
             applyDme(L.dmeT);
         };
         const onBank2 = (v) => {

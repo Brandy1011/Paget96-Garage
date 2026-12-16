@@ -1545,6 +1545,13 @@ function pageFuel(cv, m) {
     }
     const note = res.reach === 'low' ? 'Already over the target: petrol only gets closest.' : res.reach === 'high' ? 'E85 only cannot reach the target.' : '';
     ltext(cv, 'Mix after: E' + Math.round(res.result) + (note ? '. ' + note : ''), L + 22, ry + 104, 15, res.reach === 'ok' || res.reach === 'full' ? C.dim : C.amber, null, lw - 44);
+    // the fuel quality the engine adapted to (T190, T607): the raw numbers as the engine unit sends them, once it did;
+    // what they mean is not confirmed, so no words like low or high and no newest entry (the (i) says so)
+    const fq = m.v.fuelQ, fa = m.v.fuelAdapt;
+    if ((fq || isNum(fa)) && ry + 152 <= T + H - 6) {
+        ltext(cv, 'Fuel quality adapted to: ' + (isNum(fa) ? 'raw ' + fa : '--'), L + 22, ry + 130, 15, C.soft, null, lw - 44);
+        if (fq) ltext(cv, 'History as sent: ' + fq.entries.map((e) => e.q).join('  ') + ', counters ' + fq.counts.join(', '), L + 22, ry + 152, 15, C.dim, null, lw - 44);
+    }
     // right: the inputs
     UI.card(cv, rx, T, rw, H, 'E85 blend calculator', { info: INFO.blend });
     const pitch = Math.min(52, (H - 80) / 7), set = (k, val) => { if (m.settings) m.settings.set(k, val); };

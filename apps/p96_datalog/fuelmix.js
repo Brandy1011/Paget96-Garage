@@ -23,6 +23,27 @@ function parseEthanol(r) {
     return Math.round(r[2] * 1000 / 255) / 10;
 }
 
+/**
+ * The engine unit's knock based fuel quality history (T190, I130): 62 40 35 then at least 21 bytes, three u16 counters
+ * (the order the unit sends them; named low, medium and high by others, not confirmed), then five entries of 3 bytes
+ * each, a u16 mileage in units of 8 km and one quality byte. Which entry is newest and what a quality number means is
+ * not known, so the page shows the raw numbers in the order sent. null for anything else.
+ */
+function parseQualityHistory(r) {
+    if (!r || r[0] !== 0x62 || r[1] !== 0x40 || r[2] !== 0x35 || r.length < 3 + 21) return null;
+    const d = r.slice(3), u16 = (i) => d[i] * 256 + d[i + 1], entries = [];
+    for (let i = 0; i < 5; i++) entries.push({ km: u16(6 + 3 * i) * 8, q: d[8 + 3 * i] });
+    return { counts: [u16(0), u16(2), u16(4)], entries: entries };
+}
+/**
+ * The fuel quality the engine has adapted to (T607, I479): 62 57 76 A, the raw byte A (another app's note: 0 for 98
+ * octane, 1 for 91, not confirmed). null for anything else.
+ */
+function parseAdapted(r) {
+    if (!r || r[0] !== 0x62 || r[1] !== 0x57 || r[2] !== 0x76 || r.length < 4) return null;
+    return r[3];
+}
+
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const r1 = (x) => Math.round(x * 10) / 10;
 /**
@@ -69,4 +90,4 @@ function fuelArt(cv, x, y, w, h, t) {
     cv.text('mix about E' + mix, x + w / 2, y + h - 30, 17, C.text, { align: 'center', font: 'label', literal: true });
 }
 
-module.exports = { blend, ethanolListed, parseEthanol, parseEthanolDid, fuelArt };
+module.exports = { blend, ethanolListed, parseEthanol, parseEthanolDid, parseQualityHistory, parseAdapted, fuelArt };
