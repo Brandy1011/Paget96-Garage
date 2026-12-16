@@ -901,6 +901,27 @@ test('Head unit: the kernel\'s files read into shares, sizes and words; only our
     assert.ok(low[low.length - 1].cap === 'memory' && low[low.length - 1].value === '180' && low.some((c) => c.cap === 'faults'), low.map((c) => c.cap).join());
 });
 
+/* ---------- I231: the Head unit page only reads: it never writes, starts, signals or connects ---------- */
+test('head unit: a reading touches the file system only to read, and the module can start, signal or connect nothing', () => {
+    const src = fs.readFileSync(path.join(APP, 'headunit.js'), 'utf8');
+    ['child_process', "'net'", "'http'", "'https'", "'dgram'", "'tls'", 'process.kill', '.kill(', 'spawn', 'execFile', 'execSync'].forEach((w) => assert.ok(src.indexOf(w) < 0, 'headunit.js holds ' + w));
+    assert.deepStrictEqual((src.match(/require\('[^']+'\)/g) || []).sort(), ["require('fs')", "require('fs')", "require('os')"]);
+    const used = [];
+    const files = { '/proc/meminfo': 'MemTotal: 2000000 kB\nMemAvailable: 900000 kB\n', '/proc/stat': 'cpu  100 0 50 800 10 0 0 0\n', '/proc/uptime': '3600.0 100.0',
+        '/proc/42/stat': '42 (node) S ' + Array(19).fill('1').join(' ') + ' 500 0 2000 0', '/proc/42/cmdline': 'node\0/apps/p96_health/main.js', '/proc/42/status': 'VmRSS: 8000 kB\n' };
+    files['/proc/' + process.pid + '/stat'] = files['/proc/42/stat']; files['/proc/' + process.pid + '/status'] = files['/proc/42/status'];
+    const fake = new Proxy({}, { get: (o, k) => {
+        if (k === 'readFileSync') return (p) => { used.push(k); if (p in files) return files[p]; throw new Error('ENOENT'); };
+        if (k === 'readdirSync') return () => { used.push(k); return ['42', 'self']; };
+        return () => { throw new Error('headunit.js called fs.' + String(k)); };
+    } });
+    const { HeadUnit } = require(path.join(APP, 'headunit'));
+    const h = new HeadUnit(null, { fs: fake, os: { cpus: () => [1, 2], loadavg: () => [0.5, 0.4, 0.3] }, pid: 42 });
+    assert.ok(h.read(Date.now()), 'a reading');
+    assert.ok(h.read(Date.now() + 10000), 'a second reading');
+    assert.ok(used.length && used.every((k) => k === 'readFileSync' || k === 'readdirSync'), used.join());
+});
+
 /* ---------- I366: a "no value" from the car is dropped after 10 s, silence drops nothing ---------- */
 test('no value: the last good reading stays 10 s, then shows as not known; a good one in time keeps it', () => {
     const due = [];
