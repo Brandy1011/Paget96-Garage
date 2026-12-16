@@ -14,8 +14,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const KNOWN = [
-    // a colour that is not there at all: lib/ambient.js reads .slice of it (lane A)
-    { lane: 'A', re: /statusAmbientLightInteriorColour sent (nothing|null): .* at lib\/ambient\.js:/ },
     // the kit's own car fields with no struct at all: kit/runtime/car.js reads a field of it (lane H)
     { lane: 'H', re: /sent (nothing|null): .* at kit\/runtime\/car\.js:/ },
     // tyre pressures and temperatures with no struct at all (lane B for Datalog, lane E for the HUD)
