@@ -66,6 +66,27 @@ const STUCK_MS = 10000;         // an unanswered getValue older than this no lon
 function steady() { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; }
 
 const watched = new Map();      // interface -> this app's watches on it
+// Every watch's proxy stays referenced here until its shutdown (F202): the native SOME/IP proxy stops delivering once
+// JavaScript holds no reference to it, and an app that keeps only the watch's error would lose it to the collector.
+const live = new Set();
+// A timer that fires long after it was due means the head unit slept (F202): every live watch reads its fields again,
+// so no value from before the sleep stays shown as current. Checked against both clocks: the steady one does not run
+// in a suspend, the wall one may jump; a false alarm costs one read.
+const WAKE_TICK_MS = 15000, WAKE_GAP_MS = 60000;
+let wakeTimer = null, lastTick = null;
+function woke() { live.forEach((w) => { try { w.refresh(); } catch (e) { /* the next tick reads again */ } }); }
+function wakeCheck() {
+    const now = { s: steady(), w: Date.now() };
+    if (lastTick && (now.s - lastTick.s >= WAKE_GAP_MS || now.w - lastTick.w >= WAKE_GAP_MS)) woke();
+    lastTick = now;
+}
+function wakeWatch() {
+    if (live.size && !wakeTimer) {
+        lastTick = null; wakeCheck();
+        wakeTimer = setInterval(wakeCheck, WAKE_TICK_MS);
+        if (wakeTimer.unref) wakeTimer.unref();
+    } else if (!live.size && wakeTimer) { clearInterval(wakeTimer); wakeTimer = null; }
+}
 /** How many watches this app has on an interface now. */
 const watching = (iface) => watched.get(iface) || 0;
 
@@ -90,7 +111,7 @@ async function watch(iface, instance, handlers, log, opts) {
         res.proxy = p;
         let poll = null, down = false;
         // (the poll stopped too: it went on asking a proxy that was shut down)
-        res.shutdown = () => { down = true; uncount(); if (poll) { clearInterval(poll); poll = null; } return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {}); };
+        res.shutdown = () => { down = true; uncount(); live.delete(res); wakeWatch(); if (poll) { clearInterval(poll); poll = null; } return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {}); };
         const fields = Object.keys(handlers || {});
         // One read per field in flight: a hanging provider stacked a read every pollMs (3 at 1000 ms). The provider
         // going away starts a new round: an answer from before then is dropped, and a read may go again at once (F324).
@@ -130,6 +151,7 @@ async function watch(iface, instance, handlers, log, opts) {
             }
         }
         if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
+        if (!down) { live.add(res); wakeWatch(); }
         if (opts && opts.pollMs && !down) poll = setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
     } catch (e) {
         uncount();
@@ -172,4 +194,4 @@ function onAvailable(p, fn) {
         .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
 }
 
-module.exports = { watch, watching, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
+module.exports = { watch, watching, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
