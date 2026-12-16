@@ -364,7 +364,8 @@ class Model {
         // the pedal: the engine unit's while it is read, else the car's own on the bus (d.pedalBus)
         const pedal = typeof d.pedal === 'number' ? d.pedal : d.pedalBus;
         this.realRolls.sample(t, d.speed, pedal, d.gLong);
-        this.realShifts.feed(t, { rpm: d.rpm, speed: d.speed, gear: d.gear, torque: d.torque, pedal: pedal, gLong: d.gLong, gearbox: d.gearbox, oil: d.oil, mode: d.mode });
+        // only a gear the car names: one guessed from revs and speed would time a drop in revs as a shift (I323)
+        this.realShifts.feed(t, { rpm: d.rpm, speed: d.speed, gear: d.gearGuessed ? null : d.gear, torque: d.torque, pedal: pedal, gLong: d.gLong, gearbox: d.gearbox, oil: d.oil, mode: d.mode });
     }
 
     /** The head unit's clock was set (o.clockSet): what was being timed is thrown away, the histories go on from now. */

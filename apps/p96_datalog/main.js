@@ -127,7 +127,7 @@ mgu.run({
             // the car's own pedal on the bus, while fresh, for the rolling times and the Shifts page; the gearbox oil, the
             // engine oil and the driving mode for the Shifts page (T200)
             const pb = b('pedal'), pedalBus = num(pb) && (bus.age('pedal') || 0) < 1500 ? pb : undefined;
-            m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined,
+            m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gearGuessed: !!d.gearGuessed, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined,
                 pedalBus: pedalBus, gearbox: L.gearbox, oil: d.oil, mode: L.mode });
         });
 

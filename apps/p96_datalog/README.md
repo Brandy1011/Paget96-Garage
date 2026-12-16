@@ -109,7 +109,8 @@ match the new gear (within 3 %), with each gear's ratio learned only under load:
 tenth from ten shifts on and the last, per change. Kickdown: the time from the pedal to full throttle to the torque at
 85 % of the most seen at those revs, per driving mode, with the times the gearbox held the gear; only with the oil
 warm and never within a second of a gear change. The same upshifts by gearbox oil temperature, and the forward g at
-full throttle per gear and 250 rpm. Kept in `datalog_shifts.json`.
+full throttle per gear and 250 rpm. Only a gear the car names counts: a gear only estimated from revs and speed is
+never used, so a drop in revs is never taken for a shift. Kept in `datalog_shifts.json`.
 
 **Shift arrow.** Where the car sends its own shift recommendation (CDS statusGearIndicator), the Cockpit's Gear tile
 says shift up or shift down and the Engine speed tile SHIFT UP or SHIFT DOWN, only while the value is fresh and in a

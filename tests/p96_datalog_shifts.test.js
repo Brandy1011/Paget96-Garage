@@ -135,4 +135,19 @@ function kick(opts) {
     assert(out.some((s) => s === 'CHANGE') && out.some((s) => s === '2 > 3') && out.some((s) => /^No kickdown yet/.test(s)), 'the Shifts page: ' + out.join(' | '));
     console.log('ok   the Shifts page shows the upshifts, the kickdowns, the oil bands and the pull per gear (T200)');
 }
+{
+    // a gear guessed from revs and speed (kit car.js gearGuessed) never reaches the Shifts log: a drop in revs is no shift (I323)
+    const { Model } = require(path.join(APP, 'model'));
+    const vals = { units: 'metric' };
+    const m = new Model({ settings: { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } }, demo: () => false, live: () => true });
+    let t = 1000;
+    [2, 2, 3, 3, 4].forEach((g) => { t += 500; m.carSample(t, { speed: 60, rpm: 3000, gear: g, gearGuessed: true, torque: 300, gLong: 0.3 }); });
+    assert.strictEqual(m.realShifts.gear, null, 'no gear taken from a guess');
+    assert.strictEqual(m.realShifts.up, null, 'no upshift started from a guess');
+    m.carSample(t + 500, { speed: 60, rpm: 3000, gear: 4, torque: 300, gLong: 0.3 });
+    assert.strictEqual(m.realShifts.gear, 4, 'a gear the car names is taken');
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert(/m\.carSample\(t, \{[^}]*gearGuessed: !!d\.gearGuessed/.test(src), 'main.js says when the gear is a guess');
+    console.log('ok   a guessed gear never times a shift (I323)');
+}
 process.exit(0);
