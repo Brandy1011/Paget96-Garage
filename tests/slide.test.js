@@ -162,8 +162,9 @@ test('start lights: five reds, a wait, green; the response split into you and th
 test('start lights: too early, never left, on the gas before the green, cancelled when the car is moved', () => {
     const l = new StartLights({ rand: () => 0 });
     l.arm(0); l.tick(3000, true, 0);
-    assert.strictEqual(l.launch(4300), null); assert.strictEqual(l.phase, 'early'); assert(Math.abs(l.result.early - 0.5) < 1e-9);
-    l.arm(0); l.tick(4850, true, 0); l.tick(14000, true, 0); assert.strictEqual(l.phase, 'missed');
+    assert.strictEqual(l.launch(4300), null); assert.strictEqual(l.phase, 'count');     // (too early only from one foot, T478)
+    l.tick(4350, false, 0, { dist: 0.4, speed: 3 }); assert.strictEqual(l.phase, 'early'); assert(Math.abs(l.result.early - 0.5) < 1e-9);
+    l.arm(0); l.tick(4850, true, 0); l.tick(14000, true, 0); assert.strictEqual(l.phase, 'go'); l.tick(35000, true, 0); assert.strictEqual(l.phase, 'missed');     // (30 s, I418)
     l.arm(0); l.tick(4850, true, 60); l.tick(4900, true, 60);
     assert(Math.abs(l.launch(5000) - 0.2) < 1e-9); assert.strictEqual(l.result.you, null);
     l.arm(0); l.tick(2000, false, 0); assert.strictEqual(l.phase, 'off');
