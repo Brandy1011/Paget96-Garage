@@ -1412,8 +1412,22 @@ function coolingWords(m, U) {
     return out.length ? out.join('   ') : null;
 }
 
+/**
+ * How far from a card's right edge a button above its corner ends (T546): clear of the (i), and in the demo clear of
+ * the DEMO tag beside it too (lib/ui.js demoTag: right aligned 50 from the edge, 13 bold).
+ */
+function cornerOff(cv) {
+    return UI.isDemoShown() ? 50 + Math.ceil(cv.textWidth(UI.DEMO_MARK, 13, { font: 'bold' })) + 24 : 76;
+}
 function pageTemps(cv, m) {
     const v = m.v, U = units(m), lw = UI.pw(900);
+    // the drives before and after a marked change (T546): the whole page while open, Back to the temperatures
+    if (m.ui.tempsView === 'ba' && m.drives) {
+        const bw = Math.ceil(cv.textWidth('Back', 17, { font: 'label' })) + 48;
+        beforeAfterCard(cv, m, L, T, CW, UI.hh(), bw);
+        UI.button(cv, R - cornerOff(cv) - bw, T + 14, 'Back', () => { m.ui.tempsView = null; }, { key: 'dltempsview' });
+        return;
+    }
     UI.card(cv, L, T, lw, UI.hh(), 'Temperatures', { info: INFO.temps });
     const rows = [['Engine oil', 'oil', v.oil], ['Coolant', 'coolant', v.coolant], ['Gearbox oil', 'gearbox', v.gearbox],
         ['Intake air', 'intake', v.intake], ['Charge air', 'charge', v.charge], ['Exhaust gas (EGT)', 'egt', v.egt]].filter((r) => m.has(r[1]));
@@ -1427,14 +1441,75 @@ function pageTemps(cv, m) {
         UI.bar(cv, L + UI.pw(272), ry + 14, lw - 292, 10, isNum(r[2]) ? (r[2] - lo) / (z.max - lo) : 0, M.zone(r[1], r[2]), 'dltb' + r[1]);
         if (r[1] === 'coolant') { const c = coolingWords(m, U); if (c) ltext(cv, c, L + UI.pw(272), ry, 15, C.dim, null, lw - UI.pw(272) - 130); }
     });
-    const h = m.h10;
-    UI.chart(cv, L + lw + 14, T, R - L - lw - 14, UI.hh(), [
+    const cx = L + lw + 14, cw = R - cx, h = m.h10;
+    UI.chart(cv, cx, T, cw, UI.hh(), [
         { k: 'oil', name: 'oil', color: 'ok', values: h.oil.map(U.temp) },
         { k: 'gearbox', name: 'gearbox', color: 'info', values: h.gearbox.map(U.temp) },
         { k: 'charge', name: 'charge air', color: 'warm', values: h.charge.map(U.temp) },
         { k: 'coolant', name: 'coolant', color: C.text, values: h.coolant.map(U.temp) },
     ].filter((sr) => m.has(sr.k)).slice(0, 3), { label: 'Last 10 minutes', yTicks: 5, yUnit: U.tempU, xLabels: ['-10 min', '-8', '-6', '-4', '-2', 'now'], info: INFO.tempsChart, fill: false,
         seq: m.seq10, slots: 120, every: 5000, minSpan: U.tempSpan });
+    // the button that opens Before and after (T546), above the chart's corner
+    const tw = Math.ceil(cv.textWidth('Before and after', 17, { font: 'label' })) + 48;
+    if (m.drives) UI.button(cv, cx + cw - cornerOff(cv) - tw, T + 14, 'Before and after', () => { m.ui.tempsView = 'ba'; }, { key: 'dltempsview' });
+}
+
+/* ---------- Before and after (T546, I454, beforeafter.js): the drives before a marked change against those after ---------- */
+
+/**
+ * The card: Mark a change (a first tap asks for a second within 5 s), then Metric | Before | After | Normal spread |
+ * Result. A change counts only above the spread of the drives before; what depends on traffic says Changed or Same.
+ */
+function beforeAfterCard(cv, m, x, y, w, h, backW) {
+    const U = units(m), d = m.drives(), now = m.lastT || Date.now(), c = d.compare();
+    UI.card(cv, x, y, w, h, 'Before and after', { info: INFO.beforeAfter });
+    // Mark a change beside Back above the card's corner, the state under the card's label
+    const mw = Math.ceil(cv.textWidth('Mark a change', 17, { font: 'label' })) + 48;
+    UI.button(cv, x + w - cornerOff(cv) - backW - 12 - mw, y + 14, 'Mark a change', () => d.press(m.lastT || Date.now()), { key: 'dlbamark' });
+    let yy = y + 92;
+    const sw = w - 40;
+    if (d.armed(now)) ltext(cv, 'Tap again within 5 s to mark', x + 20, yy, 17, C.amber, 'bold', sw);
+    else if (c.mark !== null) ltext(cv, 'Change marked ' + dayName(c.mark, now) + ' ' + clock(c.mark) + ': ' + c.before + ' drives before, ' + c.after + ' after', x + 20, yy, 16, C.soft, null, sw);
+    else ltext(cv, 'Fit a part, a map or new oil, then mark the change before you drive off.', x + 20, yy, 16, C.soft, null, sw);
+    yy += 40;
+    if (!c.rows) {
+        UI.wrap(cv, c.reason + '.', 20, w - 40).slice(0, 2).forEach((ln, i) => ltext(cv, ln, x + 20, yy + 16 + i * 26, 20, C.dim, 'bold'));
+        UI.wrap(cv, 'Drives of 3 minutes or more count. The drives before the mark set what is normal for your car.', 15, w - 40)
+            .slice(0, 3).forEach((ln, i) => ltext(cv, ln, x + 20, yy + 76 + i * 21, 15, C.dim));
+        return;
+    }
+    // every cell as text first, so each column is as wide as its widest cell
+    const temp = (v) => Math.round(U.temp(v)) + ' ' + U.tempU, dtemp = (v) => '+/- ' + Math.max(1, Math.round(U.dtemp(v))) + ' ' + U.tempU;
+    const press = (v) => fix(U.press(v), U.pressD) + ' ' + U.pressU, dpress = (v) => '+/- ' + fix(U.press(v), U.pressD) + ' ' + U.pressU;
+    const cells = c.rows.map((r) => {
+        if (r.traffic) return { r: r, res: r.changed ? 'Changed' : 'Same' };
+        const isT = r.key !== 'boost';
+        return { r: r, bef: isT ? temp(r.before) : press(r.before), aft: isT ? temp(r.after) : press(r.after),
+            spr: isT ? dtemp(r.spread) : dpress(r.spread), res: r.changed ? 'Changed' : 'Within normal spread' };
+    });
+    const G = w > 900 ? 56 : 16, widest = (k, head, size, font) => cells.reduce((a, q) => (q[k] ? Math.max(a, cv.textWidth(q[k], size, { font: font })) : a), cv.textWidth(head, 13, { font: 'label' }));
+    const resR = x + w - 20, sprR = resR - widest('res', 'Result', 14, 'bold') - G, aftR = sprR - widest('spr', 'Normal spread', 15, 'label') - G;
+    const befR = aftR - widest('aft', 'After', 16, 'bold') - G, mx = x + 20, mW = befR - widest('bef', 'Before', 16, 'bold') - G - mx;
+    [['Metric', mx, false], ['Before', befR, true], ['After', aftR, true], ['Normal spread', sprR, true], ['Result', resR, true]].forEach((q) => {
+        if (q[2]) rtext(cv, q[0], q[1], yy, 13, C.dim); else ltext(cv, q[0], q[1], yy, 13, C.dim);
+    });
+    // every row in the card: closer together when there are many
+    const first = yy + 30, pitch = Math.min(32, (y + h - 16 - first) / Math.max(1, cells.length - 1));
+    cells.forEach((q, i) => {
+        const r = q.r, ry = first + i * pitch;
+        if (ry > y + h - 12) return;
+        if (r.traffic) {
+            const nw = cv.textWidth('not compared', 15, { font: 'label' });
+            ltext(cv, r.label, mx, ry, 15, C.soft, null, sprR - nw - G - mx);
+            rtext(cv, 'not compared', sprR, ry, 15, C.dim);
+        } else {
+            ltext(cv, r.label, mx, ry, 15, C.soft, null, mW);
+            rtext(cv, q.bef, befR, ry, 16, C.text, 'bold');
+            rtext(cv, q.aft, aftR, ry, 16, C.text, 'bold');
+            rtext(cv, q.spr, sprR, ry, 15, C.dim);
+        }
+        rtext(cv, q.res, resR, ry, 14, r.changed ? C.amber : r.traffic ? C.soft : C.green, 'bold');
+    });
 }
 
 /* ---------- Warm-up (T43, D34: every number from lib/warmup.js through m.warmup()) ---------- */

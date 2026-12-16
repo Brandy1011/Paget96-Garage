@@ -369,6 +369,13 @@ const INFO = {
             'intercooler needs time; a rising oil line during a session is normal up to about ' + M.ZONES.oil.hot + ' °C.',
         note: 'Let the engine idle a minute after hard runs, the turbo cools down.',
     },
+    beforeAfter: { label: 'Before and after', title: 'Did the change change anything?', draw: THERMO('oil'),
+        text: 'Tap Mark a change twice within 5 s when you fit a part, a map or new oil. Datalog keeps the peaks of every drive ' +
+            'of 3 minutes or more: oil, coolant, intake and charge air and boost, as far as your car reports them.\n\n' +
+            'Before is the mean of the last 5 drives before the mark (at least 3), After the mean of the drives after it. Normal ' +
+            'spread is how much the drives before differed among themselves: only a difference above it says Changed.\n\n' +
+            'Fuel use and average speed depend on traffic more than on the car: they only say Changed or Same.',
+        note: 'Values from the engine unit count only while Datalog was on the screen. The newest 30 drives are kept.' },
     brakes: { label: 'Brakes', title: 'How fast the car stops', draw: A.runArt,
         text: 'Any stop from 100 or 200 km/h (60 or 100 mph in miles) to a standstill within 15 s is timed by itself, from the moment ' +
             'the speed falls through the start speed: the time, the distance and the hardest braking in g. A stop where the speed ' +
@@ -503,7 +510,10 @@ const TOPICS = [
     { title: 'Tyres and temps', needs: 'oil', draw: A.tyreArt, note: 'Set pressures cold, check them hot.',
         text: 'Tyres shows each tyre\'s pressure and temperature from the car\'s tyre sensors, and how much each grew from ' +
             'cold to hot this session.\n\n' +
-            'Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.' },
+            'Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.\n\n' +
+            'Changed a part, a map or the oil? On Temps tap Before and after, then Mark a change twice within 5 s, before you ' +
+            'drive off. After a drive the table shows each peak before and after the mark and whether it changed by more than ' +
+            'the drives before differed among themselves. It needs 3 drives of 3 minutes or more before the mark.' },
     { title: 'xDrive', needs: 'xdrive', draw: A.xdriveArt, note: 'Reads only: this page never changes the car.',
         text: 'xDrive shows the drivetrain from above: the rear axle always driven, the front axle through the transfer case ' +
             'while xDrive is normal, each wheel\'s speed, and whether the DSC says xDrive is normal or off. Where the car sends ' +

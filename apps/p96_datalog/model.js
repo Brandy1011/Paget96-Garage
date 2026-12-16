@@ -19,6 +19,7 @@
  *   m.lapSpeed(kmh), m.lapPosition(lat, lon)   the car's speed and position for it: the position is kept nowhere else
  *   m.slide()                   the slip angle and the slides shown (slide.js; the demo's in memory only)
  *   m.v.slip, m.v.wheels, m.v.power   degrees sideways (+ nose left), km/h per wheel, kW at the engine (null: unknown)
+ *   m.drives()                  the drives before and after a marked change (beforeafter.js, T546; the demo's in memory only)
  *   m.ui                        page, view ('main' | 'help' | 'settings'), help topic, Log and Compare choices
  */
 const fs = require('fs');
@@ -37,6 +38,7 @@ const WR = require('./warnings');
 const { ShiftArrow } = require('./shiftarrow');
 const BR = require('./brakes');
 const ST = require('./steering');
+const BA = require('./beforeafter');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -118,6 +120,9 @@ class Model {
         const miles = () => !!U.of(this.setting('units')).miles;
         this.realBrakes = new BR.BrakeLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_brakes.json') : null, starts: () => BR.starts(miles()), log: this.o.log });
         this.demoBrakes = null;
+        // the drives before and after a marked change (T546, I454): kept in a file; the demo its own, in memory
+        this.realDrives = new BA.DriveLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_drives.json') : null, log: this.o.log });
+        this.demoDrives = null;
         // the last minute (T58, I48): nothing is kept while Clip recording is Off (the default)
         const clipOn = (demo) => () => this.setting('clipRec') === 'on' && this.isDemo() === demo;
         this.clipStore = new Clip.Store({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_clips.json') : null, log: this.o.log });
@@ -292,6 +297,8 @@ class Model {
             this.demoBrakes = new BR.BrakeLog({ starts: () => BR.starts(!!U.of(this.setting('units')).miles) });
             this.demoBrakes.stops = [{ at: t - 600000, from: st[1], time: 5.84, dist: 141.2, peakG: 1.16 }, { at: t - 240000, from: st[0], time: 2.91, dist: 34.6, peakG: 1.12 }];
             this.demoLimits = new Bottleneck({ petrol: !car.diesel });
+            this.demoDrives = new BA.DriveLog({});
+            BA.seedDemo(this.demoDrives, t, car);
             seedRuns(this.demoLog, this.setting('runLength'), t, this.demoDyno, car, this.demoLimits);
             this.demo.last = null;
             this.demo.skids = true;          // the Drift page's demo story, not in the seeded runs
@@ -379,6 +386,7 @@ class Model {
             this.demoDyno.feed(t, this.v);
             this._clipSet(t);
             this.demoClipRec.feed(t, this.v);
+            this.demoDrives.feed(t, this.v);
         } else {
             const L = this.live, v = { demo: false, tyres: L.tyres };
             FIELDS.forEach((k) => { v[k] = L[k]; });
@@ -407,6 +415,7 @@ class Model {
             this.real.idle(t);
             this._clipSet(t);
             this.clipRec.feed(t, v);
+            this.realDrives.feed(t, v);
         }
         // a creep before the green is too early only from one foot or 5 km/h (T478): the run's distance and the speed
         const lv = this.log().live();
@@ -542,6 +551,9 @@ class Model {
         const c = this[this.isDemo() ? 'coolDemo' : 'coolReal'];
         return c && (this.has('boost') || this.has('rpm')) && this.car().engine !== false ? c.state(this.lastT || Date.now()) : null;
     }
+
+    /** The drives before and after a marked change of the car or the demo (T546, beforeafter.js). */
+    drives() { return this.isDemo() && this.demoDrives ? this.demoDrives : this.realDrives; }
 
     /** The brake tests of the car or the demo (T116, brakes.js). */
     brakes() { return this.isDemo() && this.demoBrakes ? this.demoBrakes : this.realBrakes; }

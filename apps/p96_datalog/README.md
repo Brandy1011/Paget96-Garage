@@ -348,7 +348,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/tyres-and-temps.gif" width="400" alt="Tyres and temps"></td>
-<td><b>12. Tyres and temps</b><br><br>Tyres shows each tyre's pressure and temperature from the car's tyre sensors, and how much each grew from cold to hot this session.<br><br>Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.<br><br><b>Set pressures cold, check them hot.</b></td>
+<td><b>12. Tyres and temps</b><br><br>Tyres shows each tyre's pressure and temperature from the car's tyre sensors, and how much each grew from cold to hot this session.<br><br>Temps shows oil, coolant, gearbox and the air, green when ready, red when too hot.<br><br>Changed a part, a map or the oil? On Temps tap Before and after, then Mark a change twice within 5 s, before you drive off. After a drive the table shows each peak before and after the mark and whether it changed by more than the drives before differed among themselves. It needs 3 drives of 3 minutes or more before the mark.<br><br><b>Set pressures cold, check them hot.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/xdrive.gif" width="400" alt="xDrive"></td>
