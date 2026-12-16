@@ -335,6 +335,11 @@ class Display {
         const tl = this._tabList();
         if (i === tl.settings) { if (!(this.sheet && this.sheet.settings)) this._click('BTN_SETTINGS'); return; }
         const closed = !!this.sheet;
+        // five taps on the tab already open within 3 s: the hidden support sheet (T452, logview.js), for remote testers
+        if (!closed && i === tl.sel && this.onSupport) {
+            if (!this._taps) this._taps = require('./logview').taps(5, 3000);
+            if (this._taps()) { try { this.onSupport(); } catch (e) { this.log.error('support', e); } return; }
+        }
         this.closeSheet();
         if (this.onTab) try { Promise.resolve(this.onTab(i, closed)).catch((e) => this.log.error('tab', e)); } catch (e) { this.log.error('tab', e); }
     }
@@ -1043,6 +1048,20 @@ class Display {
         const cv = new Canvas(L.w, L.h);
         play(L.frame.words(), cv);
         Promise.resolve(L.softImage(L.name, cv)).catch(() => {});
+    }
+
+    /** The renderer's state as lines, for the hidden support sheet (T452). */
+    supportLines() {
+        const g = this.gpu, s = this.gpuStats, out = [];
+        out.push('Renderer: ' + (!g ? 'none' : (g.ready ? 'ready' : 'not ready') + (g.native ? ', native' : '') + (g.touch ? ', touch' : '') + (g.mode ? ', mode ' + g.mode : '')));
+        if (g && g.screen) out.push('Screen: ' + g.screen.w + ' x ' + g.screen.h);
+        out.push('Kit runs the screen: ' + (this.own() ? 'yes' : 'no') + (this.blocked ? ' (blocked)' : '') + ', layout ' + this.layout());
+        out.push('Showing: ' + (this.active() ? 'yes' : 'no') + (this.shownT ? ', shown ' + Math.round((Date.now() - this.shownT) / 1000) + ' s ago' : '') +
+            (this.tickT ? ', last frame taken ' + Math.round((Date.now() - this.tickT) / 1000) + ' s ago' : ''));
+        if (s) out.push('Frames: ' + s.fps + ' fps, ' + (s.avgUs / 1000).toFixed(2) + ' ms per frame (max ' + (s.maxUs / 1000).toFixed(1) + ')');
+        if (g && g.info) { try { out.push('Renderer says: ' + JSON.stringify(g.info).slice(0, 300)); } catch (e) { /* not text */ } }
+        out.push('Screen: ' + (this.screen ? this.screen.name : 'none') + (this.sheet ? ', a sheet open' : ''));
+        return out;
     }
 
     _stats() {

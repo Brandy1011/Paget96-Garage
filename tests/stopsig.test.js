@@ -54,7 +54,7 @@ test('a log that throws, or no memory number: the app still ends', () => {
 
 test('mgu.js watches the signals with the app log', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'kit', 'runtime', 'mgu.js'), 'utf8');
-    assert.ok(/require\('\.\/stopsig'\)\.watch\(process, \(msg\) => fileLog\(/.test(src));
+    assert.ok(/require\('\.\/stopsig'\)\.watch\(process, \(msg\) => \{? ?fileLog\('WARN', msg\)/.test(src));
 });
 
 test('a real process killed with SIGTERM writes the line first', () => {

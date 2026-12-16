@@ -73,6 +73,7 @@ class Diag extends EventEmitter {
         const err = v && v.errorCode;
         if (err !== undefined && err !== 'NO_ERROR' && err !== 0) { this.emit('tasError', String(err)); return; }
         const b = toBytes(v && (v.udsResponse !== undefined ? v.udsResponse : v));
+        require('./support').seen('UDS' + (b.length > 6 ? ' from ' + hex(b[6]) : ''), b);     // the hidden support sheet (T452)
         if (b.length >= 5 && b[2] === 0x7F) { this.emit('tasReject', b[4]); return; }
         if (b.length < 10) { this.log.warn('short TASU frame ' + b.map((x) => hex(x)).join('')); return; }
         this.emit('frame', { ecu: b[6], uds: b.slice(9) });

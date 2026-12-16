@@ -771,8 +771,11 @@ function wireSettings(ctx) {
                 ? { label: 'QR log: ' + g.app, value: 'That app\'s log as codes to photograph', open: () => qrLogSheet({ file: g.file, app: g.app, version: 'read by ' + SPEC.id }) }
                 : { label: 'QR log: ' + g.app, value: 'Not readable here: ' + g.why, open: () => qrLogSheet({ text: () => g.app + ': ' + g.why + ' (' + g.dir + ')', app: g.app, plain: true }) }));
             // (the kit's own rows: Stop all at the top, Settings history before the QR log; ctx.kitFirstRows / kitRows)
+            // every Garage app's log (and the renderer's) read on this screen, read only (logview.js, T357)
+            const viewRow = { label: 'Log viewer', value: 'The apps\' logs on this screen', open: () => require('./logview').logViewSheet({
+                logs: () => [{ app: SPEC.id, file: LOG_FILE }].concat(garageLogs()), app: SPEC.id, version: SPEC.version }) };
             const sh = listSheet(settings, null, { version: SPEC.version, first: ctx.kitFirstRows,
-                extra: () => settingsRows.concat(ctx.kitRows ? ctx.kitRows() : [], [qrRow], otherRows) });
+                extra: () => settingsRows.concat(ctx.kitRows ? ctx.kitRows() : [], [viewRow, qrRow], otherRows) });
             sh.settings = true;
             sh.onClose = () => refresh();
             if (d.openSheet(sh)) return null;
@@ -801,6 +804,8 @@ async function runInner(impl) {
     carclock.start(require('./signals'), log);
     starts = require('./starts').Starts.begin(SPEC.id, DATA_DIR);
     log.info('start: ' + (starts.mine ? starts.mine.kind : 'not recorded'));
+    // a perf: line once a minute and a CPU profile on SIGUSR2 (perf.js, T434)
+    try { require('./perf').start({ proc: process, dataDir: DATA_DIR, note: fileLog }); } catch (e) { log.warn('perf: ' + (e && e.message || e)); }
     const app = new OnlineApp();
     // start-up timing (#240): ms since Node started, on the lines that say where a start spends its time
     const upMs = () => Math.round(process.uptime() * 1000);
@@ -1019,6 +1024,8 @@ async function runInner(impl) {
     const kr = kitpages.kitRows({ panic, saved, starts });
     ctx.kitFirstRows = kr.first;
     ctx.kitRows = kr.rows;
+    // five taps on the tab already open: the hidden support sheet for remote testers (logview.js, T452)
+    display.onSupport = () => display.openSheet(require('./logview').supportSheet({ renderer: () => display.supportLines(), app: SPEC.id, version: SPEC.version }));
     // the red Stop all strip over every frame while it is on (tap: resume)
     const image = ui.image.bind(ui);
     ui.image = (name, cv, cell) => {

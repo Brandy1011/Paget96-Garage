@@ -16,6 +16,9 @@
  */
 const fs = require('fs');
 const path = require('path');
+// each field's last raw value for the hidden support sheet (support.js, T452): a reference and a time, no text
+const support = require('./support');
+const short = (iface) => String(iface).split('.').pop();
 
 let someip = null;
 try { someip = require('someip'); } catch (e) { /* host preview / not installed */ }
@@ -164,6 +167,7 @@ async function watch(iface, instance, handlers, log, opts) {
                 const latest = asking[f] === ask;          // a read sent after this one owns the field now
                 end();
                 if (!(latest && mine === round && !down)) return false;
+                support.seen(short(iface) + '.' + f, v);
                 try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); }
                 return true;
             }, () => { end(); return false; });
@@ -184,7 +188,7 @@ async function watch(iface, instance, handlers, log, opts) {
         });
         for (const f of fields) {
             try {
-                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
+                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { support.seen(short(iface) + '.' + f, v); try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
             } catch (e) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
