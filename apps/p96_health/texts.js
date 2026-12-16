@@ -246,7 +246,7 @@ const INFO = {
         text: 'The car\'s intervals assume gentle driving. Short trips, track days and hot summers wear oil and filters faster, so we suggest shorter ones.\n\nOil and spark plugs count from what the engine unit reports. The others count the km Health saw since you marked them done: tap a row when the work is done.',
         note: 'Change every interval in Settings.' },
     parts: { label: 'Next service', title: 'Your list for the workshop',
-        text: 'Pick what you want changed at the next service. The list shows here and in the report you share, so nothing is forgotten.\n\nTap a part to tick it off or on; Add a part opens the lists.',
+        text: 'Pick what you want changed at the next service. The list shows here and in the report you share, so nothing is forgotten.\n\nTap a part to tick it off or on; Add a part opens the lists.\n\nModifications keeps what you fitted or removed, with the date and the km: the car\'s odometer when Health could read it, else the km it counted. What is fitted goes into the report too.',
         note: '' },
     pressure: { label: 'Pressure now', title: 'Cold pressures tell the truth', art: 'tyre',
         text: 'Air expands as a tyre warms up: after a drive every tyre reads 0.2 to 0.3 bar more. Compare cold pressures, before driving.\n\nThe colours compare each wheel with the other three, and with the pressure the car itself asks for where it sends one: a wheel under that target by 0.1 bar or more (your warning step) says by how much. Over the target says nothing, a warm tyre reads higher.\n\nUnder each pressure is that tyre\'s temperature, from the same sensor, where the car sends it: a warm tyre reads higher, so a pressure is only fair beside its temperature.',

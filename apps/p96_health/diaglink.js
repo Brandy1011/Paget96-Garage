@@ -137,6 +137,11 @@ class HealthLink {
         if (pid !== 0x01 && pid !== 0x41) throw new Error('health: readiness is PID 01 or 41');
         return PRIVATE.get(this).ro.physical(ENGINE, 0x01, [pid], 1500, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01));
     }
+    /** The car's odometer from the engine unit, read only: OBD 01 A6 (T269). The reply or null. */
+    readOdometer() {
+        this._gate();
+        return PRIVATE.get(this).ro.physical(ENGINE, 0x01, [0xA6], 1500, (u) => (u[0] === 0x41 && u[1] === 0xA6) || (u[0] === 0x7F && u[1] === 0x01));
+    }
     /**
      * The read-only link for the engine's facts and the Engine page (lib/engine.js Detector: 22 F1 50, 22 F6 A0, OBD
      * 01 51; OBD 01 23 the rail pressure): ReadOnlyDiag, so reads only.

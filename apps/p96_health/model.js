@@ -586,9 +586,67 @@ function doneLine(log, key, units) {
     const mine = (Array.isArray(log) ? log : []).filter((e) => e && e.key === key && typeof e.t === 'number');
     if (!mine.length) return null;
     const last = mine[mine.length - 1];
-    return 'Done before: ' + dayMonthYear(last.t) + (typeof last.km === 'number' ? ' at ' + distText(last.km, units) : '')
+    // the car's odometer when it was read at the time (T269), else the km Health counted
+    return 'Done before: ' + dayMonthYear(last.t) + (typeof last.odo === 'number' ? ' at ' + distText(last.odo, units) + ' on the odometer'
+        : typeof last.km === 'number' ? ' at ' + distText(last.km, units) + ' counted by Health' : '')
         + (mine.length > 1 ? ', ' + mine.length + ' times in all.' : '.');
 }
+/*
+ * The car's odometer (I201, T269): OBD service 01 PID A6 from the engine unit, read only, at most once a minute while
+ * the Service page is shown. Reply 41 A6 A B C D: (A B C D) / 10 km. Many engine units do not give it (the PID came
+ * with the 2019 OBD rules); then the reply is a refusal and Health stops asking after ODO_REFUSED of them until restart.
+ */
+const ODO_PID = 0xA6, ODO_REFUSED = 3, ODO_LIVE_MS = 3 * 60000;
+const odoAgo = (t, now) => (now - t < 3600000 ? Math.max(1, Math.round((now - t) / 60000)) + ' min ago' : now - t < 2 * DAY ? Math.round((now - t) / 3600000) + ' h ago' : ago(t, now));
+function parseOdometer(u) {
+    if (!u || u.length < 6 || u[0] !== 0x41 || u[1] !== ODO_PID) return null;
+    const km = ((u[2] * 16777216) + (u[3] << 16) + (u[4] << 8) + u[5]) / 10;
+    return km > 0 && km < 2000000 ? km : null;      // 0 and the top of the range are not a car's distance
+}
+/**
+ * What the Service page says about the odometer, with its source and quality (I201): never a made-up value.
+ * odo: { km, at, counted } (the car's reading, when, Health's own km count at that moment) or null; counted: Health's
+ * km count now; state: 'unsupported' after the refusals, 'error' after a read that failed, else null.
+ * Returns { text, color, source ('car', 'car + counted' or null), quality ('live', 'stale', 'unsupported', 'error', 'none') }.
+ */
+function odoReading(odo, counted, state, now, units) {
+    if (odo && typeof odo.km === 'number' && typeof odo.at === 'number') {
+        const age = now - odo.at;
+        if (age < ODO_LIVE_MS) return { text: 'Odometer ' + distText(odo.km, units) + ', from the car', color: 'ok', source: 'car', quality: 'live' };
+        const since = typeof counted === 'number' && typeof odo.counted === 'number' && counted >= odo.counted ? counted - odo.counted : null;
+        if (since != null) {
+            return { text: 'Odometer about ' + distText(odo.km + since, units) + ': the car\'s ' + distText(odo.km, units) + ' ' + odoAgo(odo.at, now) + ' plus the km Health counted since',
+                color: 'dim', source: 'car + counted', quality: 'stale' };
+        }
+        return { text: 'Odometer ' + distText(odo.km, units) + ', from the car ' + odoAgo(odo.at, now), color: 'dim', source: 'car', quality: 'stale' };
+    }
+    if (state === 'unsupported') return { text: 'Odometer: this car\'s engine unit does not give it (OBD 01 A6)', color: 'dim', source: null, quality: 'unsupported' };
+    if (state === 'error') return { text: 'Odometer: the engine unit did not answer yet', color: 'dim', source: null, quality: 'error' };
+    return { text: 'Odometer: --', color: 'dim', source: null, quality: 'none' };
+}
+
+/*
+ * Modifications (I201, T269): what you fitted or removed, with the date and the km, kept in health.json only. A
+ * fixed list to pick from (the head unit has no keyboard for a name). log: [{ name, on (fitted true, removed
+ * false), t, km, odo }], the newest last, at most LOG_MAX.
+ */
+const MODS = ['Intake', 'Exhaust', 'Downpipe', 'Intercooler', 'Engine tune', 'Gearbox tune', 'Suspension', 'Wheels', 'Brakes', 'Lights', 'Tow bar', 'Dash camera'];
+function logMod(log, entry) {
+    const out = (Array.isArray(log) ? log : []).filter((e) => e && typeof e.name === 'string' && typeof e.t === 'number').concat([entry]);
+    return out.length > LOG_MAX ? out.slice(out.length - LOG_MAX) : out;
+}
+/** The modifications on the car now: the names whose newest entry says fitted, in the order they were fitted. */
+function modsFitted(log) {
+    const last = {};
+    (Array.isArray(log) ? log : []).forEach((e) => { if (e && typeof e.name === 'string' && typeof e.t === 'number') { delete last[e.name]; last[e.name] = !!e.on; } });
+    return Object.keys(last).filter((k) => last[k]);
+}
+/** One line for a log entry: "Exhaust fitted 3 Mar 2026 at 45 000 km on the odometer". */
+function modLine(e, units) {
+    return e.name + (e.on ? ' fitted ' : ' removed ') + dayMonthYear(e.t)
+        + (typeof e.odo === 'number' ? ' at ' + distText(e.odo, units) + ' on the odometer' : typeof e.km === 'number' ? ' at ' + distText(e.km, units) + ' counted by Health' : '');
+}
+
 /*
  * The km Health counts may lag (I171, T231): the car sends its speed every second while it is polled, so no speed for
  * KM_STALE_MS while the engine runs means the count stopped. Returns how long ago the last speed came (ms), or null when
@@ -1210,6 +1268,7 @@ function report(s) {
     if (rd) L.push('Readiness: ' + rd.ready + ' of ' + rd.total + ' ready' + (rd.ready < rd.total ? ' (not: ' + rd.rows.filter((r) => !r.complete)
         .map((r) => r.name.toLowerCase()).join(', ') + ')' : '') + ', engine light ' + (rd.mil ? 'on' : 'off') + '.');
     if (s.parts && s.parts.length) L.push('Next service parts: ' + s.parts.join(', ') + '.');
+    if (s.mods && s.mods.length) L.push('Modifications fitted: ' + s.mods.join(', ') + '.');   // your own log (T269)
     // which head unit and cluster this car has, as the unit names them (I146): helps read the faults of those two
     const vl = variantLine(s.variant);
     if (vl) L.push(vl);
@@ -1247,7 +1306,7 @@ function derive(S, values, textOf) {
     S.ready = has(caps, 'readiness') && S.obd ? readiness(S.obd.r01, has(caps, 'readinessDrive') ? S.obd.r41 : null) : null;
     const rep = fl && fl.map((f) => Object.assign({}, f, { text: textOf ? textOf(f.code) : '', count: S.seen && S.seen[f.code] ? S.seen[f.code].count : null }));
     S.report = report({ at: now, km: S.km, units: vals.units, score: S.score, faults: rep, battery: bat, oil: oil, service: S.service, tyres: S.tyres,
-        pressures: S.pressures, parts: S.parts, ready: S.ready, variant: S.variant, storage: S.storage });
+        pressures: S.pressures, parts: S.parts, mods: S.mods, ready: S.ready, variant: S.variant, storage: S.storage });
     S.cards = null;
     return S;
 }
@@ -1291,7 +1350,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE, ZF_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, parseOdometer, odoReading, MODS, logMod, modsFitted, modLine, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

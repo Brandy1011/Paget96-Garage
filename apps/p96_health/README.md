@@ -56,7 +56,9 @@ Health's screen is shown: the fault memory and info memory of every unit, the en
 while the Charging page is shown the battery sensor's current (5852) and temperature (5854) and the alternator's current (4604) every 2 s, a fault's freeze frame when you open it, the 12 V voltage (from the engine unit, or the gearbox or high-voltage battery unit on cars that have it only there), and
 from the engine unit the oil level and the km on the
 oil and spark plugs. While the Faults page is shown, the engine unit's OBD readiness (service 01, PID 01 and, when the
-car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
+car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. While the
+Service page is shown, the car's odometer from the engine unit once a minute (service 01, PID A6); many engine units do
+not give it, and after three refusals Health stops asking until it starts again. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
 On a car with a ZF 8HP automatic whose gearbox unit names a variant Health knows (GSZFBCE, or the 330e's hybrid
@@ -79,6 +81,11 @@ drawn, one gone quiet shows --.
 Your tyre sets (summer, winter, all-season, each with a pressure and a size per axle, and which is on the car) are kept
 by Health on the head unit, from the Tyres page; they are never sent to the car. Your intervals' "Done today" is not
 saved while the engine runs and the car has sent no speed for 90 s, as the km Health counts would be short.
+Modifications, under Parts on the Service page: pick one of a fixed list (intake, exhaust, wheels and so on), then
+Fitted today or Removed today; the date and the km go into a log on the head unit, and what is fitted goes into the
+report you share. The km are the car's odometer when it was read in the last 3 minutes, else the km Health counted,
+and every line says which. The odometer line says where it comes from: the car, or the car's last reading plus the
+km Health counted since; without either it shows --, never a guess.
 The Faults page's Car tab draws the car from above with every unit that answered the last scan as a dot where it
 roughly sits (green no faults, amber stored, red active) and the name and count on the units with faults; a tap opens
 that unit's faults. It reads nothing more for the picture.

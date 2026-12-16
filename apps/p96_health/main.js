@@ -98,7 +98,7 @@ mgu.run({
         let P = kept.data || {};
         if (kept.damaged || kept.from === 'bak') log.warn('health.json ' + (kept.damaged ? 'could not be read, kept as ' + path.basename(kept.damaged) : 'missing') + (kept.from === 'bak' ? ', went on from the save before' : ', started empty'));
         P = Object.assign({ log: {}, nights: [], starts: [], socHist: [], cold: {}, km: 0, engKm: 0, done: {}, parts: [], partsOff: [], scores: [],
-            changes: [], seen: {}, reminded: {}, dcLearned: {}, dcDrives: [], obd: null, readyLast: null, lastDriveEnd: null, warm: null, rest: null, restAt: null, startMin: null, caps: {}, carKey: 'car' }, P);
+            changes: [], seen: {}, mods: [], odo: null, reminded: {}, dcLearned: {}, dcDrives: [], obd: null, readyLast: null, lastDriveEnd: null, warm: null, rest: null, restAt: null, startMin: null, caps: {}, carKey: 'car' }, P);
         /** What this car supports, remembered per car (by its VIN, read from the engine unit when the screen first shows). */
         const caps = () => (P.caps[P.carKey] = P.caps[P.carKey] || {});
         const found = (k, yes) => { if (M.found(caps(), k, yes)) { save(); changed(); } };
@@ -554,6 +554,32 @@ mgu.run({
             } catch (e) { log.warn('readiness: ' + e); } finally { readingReady = false; changed(); }
         }
         let readingReady = false, readyTimer = null;
+        /*
+         * The car's odometer (I201, T269): OBD 01 A6 from the engine unit, read only, now and once a minute while the
+         * Service page is shown. ODO_REFUSED refusals and it is not asked again until Health starts again.
+         */
+        let odoRefused = 0, odoState = null, readingOdo = false, odoTimer = null;
+        async function readOdometer() {
+            if (useDemo() || !shown || V.page !== 3 || readingOdo || odoRefused >= M.ODO_REFUSED) return;
+            readingOdo = true;
+            try {
+                await getLink();
+                const raw = await link.readOdometer(), km = M.parseOdometer(raw);
+                if (km != null) { P.odo = { km: km, at: Date.now(), counted: P.km }; odoState = null; odoRefused = 0; save(); }
+                else if (refusal(raw)) { odoRefused++; odoState = odoRefused >= M.ODO_REFUSED ? 'unsupported' : odoState; }
+                else odoState = 'error';
+            } catch (e) { odoState = 'error'; log.warn('odometer: ' + e); } finally { readingOdo = false; changed(); }
+        }
+        function watchOdometer() {
+            const on = shown && V.page === 3;
+            if (on && !odoTimer) { readOdometer(); odoTimer = setInterval(safe('odometer', readOdometer), 60000); }
+            if (!on && odoTimer) { clearInterval(odoTimer); odoTimer = null; }
+        }
+        /** The odometer line with its source and quality, as the Done today and Modifications dialogs show it. */
+        const odoLine = () => (useDemo() ? M.odoReading({ km: 48212.4, at: Date.now() - 30000, counted: 0 }, 0, null, Date.now(), settings.get('units'))
+            : M.odoReading(P.odo, P.km, odoState, Date.now(), settings.get('units')));
+        /** The odometer to write into a log entry: only a reading from the car of the last few minutes. */
+        const odoNow = () => (P.odo && Date.now() - P.odo.at < M.ODO_LIVE_MS ? P.odo.km : null);
 
         /* ---------- the engine (lib/engine.js) and the Engine page's per-cylinder values ---------- */
         const engineStore = E.fileStore(fs, path.join(ctx.dataDir, 'engine.json'));
@@ -1007,6 +1033,7 @@ mgu.run({
                         units: busc.lines(now, unitFmt()).concat(plaus.lines(now, { quiet: quietNow, name: Live.unitName })) },
                 };
             }
+            S.mods = M.modsFitted(P.mods);                                // your modifications, the same with the demo on (T269)
             S.engine = engineNow();
             M.derive(S, vals, (c) => T.faultShort(c, S.demo));
             S.reading = reading;
@@ -1058,7 +1085,7 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
             misfires: (off) => { V.mfOff = off; changed(); },
@@ -1122,6 +1149,7 @@ mgu.run({
             askReset: (it) => askReset(it),
             askDone: (o) => askDone(o),
             askTyreSets: () => askTyreSets(),
+            askMods: () => askMods(),
             togglePart: (p) => {
                 const on = P.parts.indexOf(p) >= 0;
                 P.parts = P.parts.filter((x) => x !== p); P.partsOff = P.partsOff.filter((x) => x !== p);
@@ -1303,7 +1331,7 @@ mgu.run({
             const u = def.unit === 'km' ? 'km' : 'y';
             const get = (k, d) => { const v = settings.get(k); return v == null ? d : v; };
             const bump = (k, d, dir, lo) => { settings.set(k, Math.max(lo, Math.min(max, get(k, d) + dir * step)), 'user'); changed(); };
-            const dlg = { label: 'Service interval', title: o.name, h: 440,
+            const dlg = { label: 'Service interval', title: o.name, h: 470,
                 body: (cv, x, y, w, h) => {
                     UI.wrap(cv, byEngine ? 'The engine unit counts this one itself: it starts again when the car\'s ' + (o.key === 'oil' ? 'oil service' : 'spark plug item') + ' is reset.'
                         : 'Mark it done when the work was done: Health counts the km (or years) again from today.', 17, 560).forEach((ln, i) => cv.text(ln, x, y + 4 + i * 28, 17, UI.C.soft, { literal: true }));
@@ -1323,6 +1351,8 @@ mgu.run({
                     const now = Date.now(), stale = useDemo() || def.unit !== 'km' ? null : M.kmStale(live.speedAt, now, engineStopped());
                     if (stale != null) UI.fitText(cv, live.speedAt ? 'Km last counted at ' + UI.T.hhmm(live.speedAt) + ': no speed from the car since.' : 'No speed from the car yet: the km are not counted.',
                         x, y + (before ? 304 : 280), 15, UI.C.amber, { literal: true }, w);
+                    // the car's odometer, with where it comes from (T269): Done today writes it into the log when it is fresh
+                    if (def.unit === 'km') { const o = odoLine(); UI.fitText(cv, o.text, x, y + 280 + (before ? 24 : 0) + (stale != null ? 24 : 0), 15, o.color === 'ok' ? UI.C.green : UI.C.dim, { literal: true }, w); }
                 },
                 buttons: byEngine ? [{ label: 'Close', kind: 'primary', run: closeDialog }] : [{ label: 'Close', run: closeDialog }, { label: 'Done today', kind: 'primary', run: () => {
                     // a km count that stopped while the engine runs is not written into the log (I171, T231)
@@ -1332,7 +1362,8 @@ mgu.run({
                             : 'Health has had no speed from the car since it started') + ' while the engine runs, so its km may be short. Mark it done again once the car sends its speed, or with the engine off.', 'warm');
                     }
                     P.done[o.key] = { km: P.km, engKm: P.engKm, t: Date.now() };
-                    P.doneLog = M.logDone(P.doneLog, { key: o.key, km: P.km, t: Date.now() });
+                    const odo = useDemo() ? null : odoNow();
+                    P.doneLog = M.logDone(P.doneLog, odo == null ? { key: o.key, km: P.km, t: Date.now() } : { key: o.key, km: P.km, odo: odo, t: Date.now() });
                     if (demo) demo.used[o.key] = 0;
                     change('ok', o.name + ' marked done');
                     closeDialog();
@@ -1359,6 +1390,27 @@ mgu.run({
             openDialog({ label: 'Tyre sets', title: 'Your tyre sets', h: 470,
                 body: VIEW.tyreSetsBody(() => P.tyreSets, () => settings.get('units'), h),
                 buttons: [{ label: 'Close', kind: 'primary', run: closeDialog }] });
+        }
+
+        /*
+         * Modifications (I201, T269): pick one, then Fitted today or Removed today; the date and the km go into the log
+         * (the car's odometer when it was read in the last minutes). Kept in health.json, never sent to the car.
+         */
+        let modSel = null;
+        function askMods() {
+            modSel = modSel || M.MODS[0];
+            const mark = (on) => {
+                const odo = useDemo() ? null : odoNow(), e = { name: modSel, on: on, t: Date.now(), km: P.km };
+                if (odo != null) e.odo = odo;
+                P.mods = M.logMod(P.mods, e);
+                save();
+                change('ok', modSel + (on ? ' fitted' : ' removed'));
+                changed();
+            };
+            const h = { sel: () => modSel, pick: (k) => { modSel = k; changed(); } };
+            openDialog({ label: 'Modifications', title: 'What you fitted or removed', w: 1080, h: 500,
+                body: VIEW.modsBody(() => P.mods, () => settings.get('units'), h, odoLine),
+                buttons: [{ label: 'Close', run: closeDialog }, { label: 'Removed today', run: () => mark(false) }, { label: 'Fitted today', kind: 'primary', run: () => mark(true) }] });
         }
 
         /* ---------- reminders (I11): once a day per item, when Health is opened; and the widget ---------- */
@@ -1454,6 +1506,7 @@ mgu.run({
             watchShown(on);
             probeStart(on);
             watchReadiness();
+            watchOdometer();
             watchEngine();
             watchCharging();
             watchHeadUnit();

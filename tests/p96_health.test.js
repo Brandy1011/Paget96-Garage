@@ -748,6 +748,11 @@ test('clear goes to each ticked unit, never to all units at once; readiness read
     assert.ok(sent.some((q) => q[1] === 0x14));
     assert.ok(res === 'timeout' || res.failed.length === 1);
     assert.throws(() => link.readReadiness(0x02), /PID 01 or 41/);
+    // the odometer (T269): 01 A6 to the engine unit and nothing else
+    const before = sent.length;
+    await Promise.race([link.readOdometer().catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
+    const odo = sent.slice(before);
+    assert.ok(odo.length >= 1 && odo.every((q) => q.length === 3 && q[0] === 0x12 && q[1] === 0x01 && q[2] === 0xA6), JSON.stringify(odo));
 });
 test('fault words from our pages: only on a tap, nothing about the car sent, kept for offline', async () => {
     const O = require('../apps/p96_health/online');

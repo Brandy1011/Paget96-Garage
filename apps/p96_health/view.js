@@ -885,14 +885,18 @@ function serviceOurs(cv, S, A, ox, w2) {
 }
 function serviceParts(cv, S, A, px, w3) {
     UI.card(cv, px, TOP, w3, UI.hh(), 'Parts', { info: info('parts') });
-    const parts = (S.parts || []).map((p) => [p, true]).concat((S.partsOff || []).map((p) => [p, false])).slice(0, Math.max(1, Math.min(5, Math.floor((UI.hh() - 120) / 52))));
+    // room below for Add a part and Modifications (T269)
+    const parts = (S.parts || []).map((p) => [p, true]).concat((S.partsOff || []).map((p) => [p, false])).slice(0, Math.max(1, Math.min(5, Math.floor((UI.hh() - 170) / 52))));
     parts.forEach((p, i) => {
         const cy = TOP + 82 + i * 52;
         if (i) cv.fillRect(px + 24, cy - 26, w3 - 48, 1, UI.withAlpha(C.text, 0.1));
         UI.pick(cv, px + 24, cy, p[1], p[0], () => A.togglePart(p[0]), 'part|' + p[0]);
     });
     if (!parts.length) UI.explain(cv, px + 24, TOP + 80, w3 - 48, 'Nothing planned yet');
-    UI.textAction(cv, px + 24, TOP + 82 + Math.max(1, parts.length) * 52 + 4, '+', 'Add a part', A.addPart, 'addpart');
+    const ay = TOP + 82 + Math.max(1, parts.length) * 52 + 4;
+    UI.textAction(cv, px + 24, ay, '+', 'Add a part', A.addPart, 'addpart');
+    // your modifications, fitted or removed with the date and the km (I201, T269)
+    UI.textAction(cv, px + 24, ay + 48, '+', 'Modifications', A.askMods, 'mods');
 }
 
 /** The body of the Add a part dialog: three columns of parts to pick. */
@@ -910,6 +914,33 @@ function addPartBody(S, V, A) {
             });
         });
         cv.text('Picked parts show on the Service page and in the report you share with your mechanic.', x, y + h + 34, 14, C.dim, { literal: true });
+    };
+}
+
+/**
+ * The body of the Modifications dialog (I201, T269): the list to pick from, what is fitted now, the newest entries.
+ * get(): the stored log, units(): the Units setting, h: { sel(), pick(name) }, odo(): the odometer line (M.odoReading).
+ */
+function modsBody(get, units, h, odo) {
+    return (cv, x, y, w) => {
+        const sel = h.sel(), cw = Math.floor((w - 60) / 4), log = Array.isArray(get()) ? get() : [];
+        cv.text('PICK ONE', x, y + 12, 14, C.dim, { font: 'bold', spacing: 1, literal: true });
+        M.MODS.forEach((m, i) => {
+            const gx = x + (i % 4) * (cw + 20), yy = y + 24 + Math.floor(i / 4) * 40, on = m === sel;
+            ctlFace(cv, gx, yy, cw, 32, on ? 'primary' : 'ctl');
+            cv.text(m, gx + 16, yy + 22, 16, on ? C.onAccent : C.soft, { font: on ? 'bold' : 'label', literal: true });
+            if (cv.target) cv.target(gx, yy, cw, 32, () => h.pick(m), 'mod|' + m, 16);
+        });
+        const fitted = M.modsFitted(log);
+        UI.fitText(cv, 'On the car now: ' + (fitted.length ? fitted.join(', ') : 'nothing marked'), x, y + 172, 17, C.text, { font: 'bold', literal: true }, w);
+        // the odometer with where it comes from: Fitted today and Removed today write it when it is fresh
+        const o = odo && odo();
+        if (o) UI.fitText(cv, o.text, x, y + 198, 15, col(o.color), { literal: true }, w);
+        cv.text('NEWEST', x, y + 234, 14, C.dim, { font: 'bold', spacing: 1, literal: true });
+        const last = log.slice(-3).reverse();
+        last.forEach((e, i) => UI.fitText(cv, M.modLine(e, units()), x, y + 260 + i * 26, 15, C.soft, { literal: true }, w));
+        if (!last.length) cv.text('Nothing yet. Pick one, then Fitted today or Removed today.', x, y + 260, 15, C.dim, { literal: true });
+        UI.fitText(cv, 'Kept in Health only, never sent to the car.', x, y + 346, 14, C.dim, { literal: true }, Math.min(w, 560));
     };
 }
 
@@ -1491,4 +1522,4 @@ function draw(cv, S, V, A, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, tyreSetsBody, clearDialog, clearedText, info, helpTopics, MEMS };
+module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, modsBody, tyreSetsBody, clearDialog, clearedText, info, helpTopics, MEMS };

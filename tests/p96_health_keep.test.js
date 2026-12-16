@@ -87,10 +87,55 @@ t('the maintenance log keeps the newest 500', () => {
 });
 t('the line for one item', () => {
     const log = [{ key: 'air', km: 45000, t: T0 - 400 * 86400000 }, { key: 'oil', km: 50000, t: T0 - 10 * 86400000 }, { key: 'air', km: 75000, t: T0 }];
-    assert.ok(/^Done before: 16 Dec 2026 at 75.000 km, 2 times in all\.$/.test(M.doneLine(log, 'air', 'metric')), M.doneLine(log, 'air', 'metric'));
-    assert.ok(/^Done before: \d+ \w{3} 2026 at 50.000 km\.$/.test(M.doneLine(log, 'oil', 'metric')), M.doneLine(log, 'oil', 'metric'));
+    assert.ok(/^Done before: 16 Dec 2026 at 75.000 km counted by Health, 2 times in all\.$/.test(M.doneLine(log, 'air', 'metric')), M.doneLine(log, 'air', 'metric'));
+    assert.ok(/^Done before: \d+ \w{3} 2026 at 50.000 km counted by Health\.$/.test(M.doneLine(log, 'oil', 'metric')), M.doneLine(log, 'oil', 'metric'));
     assert.strictEqual(M.doneLine(log, 'coolant'), null);
     assert.strictEqual(M.doneLine(undefined, 'air'), null);
+    // the car's odometer, when it was read at the time, wins over Health's own count (T269)
+    assert.ok(/at 48.212 km on the odometer\.$/.test(M.doneLine([{ key: 'oil', km: 300, odo: 48212, t: T0 }], 'oil', 'metric')));
+});
+
+// the odometer and the modifications (I201, T269)
+t('the odometer reply, OBD 01 A6', () => {
+    assert.strictEqual(M.parseOdometer([0x41, 0xA6, 0x00, 0x07, 0x5B, 0x4D]), 48212.5);
+    assert.strictEqual(M.parseOdometer([0x7F, 0x01, 0x12]), null, 'a refusal is no value');
+    assert.strictEqual(M.parseOdometer([0x41, 0xA6, 0x00, 0x07]), null, 'a short reply is no value');
+    assert.strictEqual(M.parseOdometer([0x41, 0x01, 0, 0, 0, 1]), null, 'another PID');
+    assert.strictEqual(M.parseOdometer([0x41, 0xA6, 0, 0, 0, 0]), null, '0 km is not a car');
+    assert.strictEqual(M.parseOdometer([0x41, 0xA6, 0xFF, 0xFF, 0xFF, 0xFF]), null, 'the top of the range is not a distance');
+    assert.strictEqual(M.parseOdometer(null), null);
+});
+t('the odometer line says its source and quality, never a made-up value', () => {
+    const now = T0;
+    let r = M.odoReading({ km: 48212, at: now - 30000, counted: 100 }, 100, null, now, 'metric');
+    assert.strictEqual(r.quality, 'live'); assert.strictEqual(r.source, 'car'); assert.ok(/48.212 km, from the car$/.test(r.text), r.text);
+    r = M.odoReading({ km: 48212, at: now - 2 * 3600000, counted: 100 }, 160, null, now, 'metric');
+    assert.strictEqual(r.quality, 'stale'); assert.strictEqual(r.source, 'car + counted');
+    assert.ok(/about 48.272 km: the car's 48.212 km 2 h ago plus the km Health counted since$/.test(r.text), r.text);
+    r = M.odoReading({ km: 48212, at: now - 600000, counted: 100 }, 50, null, now, 'metric');
+    assert.strictEqual(r.source, 'car', 'a count that went back is not added'); assert.ok(/from the car 10 min ago$/.test(r.text), r.text);
+    assert.strictEqual(M.odoReading(null, 5, 'unsupported', now).quality, 'unsupported');
+    assert.strictEqual(M.odoReading(null, 5, 'error', now).quality, 'error');
+    r = M.odoReading(null, 5, null, now);
+    assert.strictEqual(r.quality, 'none'); assert.strictEqual(r.text, 'Odometer: --');
+    assert.strictEqual(M.ODO_REFUSED, 3, 'three refusals and it is not asked again until restart');
+});
+t('modifications: the log, what is fitted now, one line', () => {
+    let log;
+    log = M.logMod(log, { name: 'Exhaust', on: true, t: T0 - 3 * 86400000, km: 10 });
+    log = M.logMod(log, { name: 'Intake', on: true, t: T0 - 2 * 86400000, km: 20, odo: 48000 });
+    log = M.logMod(log, { name: 'Exhaust', on: false, t: T0 - 86400000, km: 30 });
+    assert.deepStrictEqual(M.modsFitted(log), ['Intake']);
+    log = M.logMod(log, { name: 'Exhaust', on: true, t: T0, km: 40 });
+    assert.deepStrictEqual(M.modsFitted(log), ['Intake', 'Exhaust'], 'fitted again comes last');
+    assert.deepStrictEqual(M.modsFitted({ bad: 1 }), []);
+    assert.strictEqual(M.logMod([null, { name: 3 }], { name: 'Wheels', on: true, t: T0 }).length, 1, 'odd entries dropped');
+    let big;
+    for (let i = 0; i < 510; i++) big = M.logMod(big, { name: 'Wheels', on: i % 2 === 0, t: T0 + i });
+    assert.strictEqual(big.length, M.LOG_MAX);
+    assert.ok(/^Intake fitted \d+ \w{3} 2026 at 48.000 km on the odometer$/.test(M.modLine(log[1], 'metric')), M.modLine(log[1], 'metric'));
+    assert.ok(/^Exhaust removed \d+ \w{3} 2026 at 30 km counted by Health$/.test(M.modLine(log[2], 'metric')), M.modLine(log[2], 'metric'));
+    assert.ok(M.MODS.length >= 10 && M.MODS.indexOf('Exhaust') >= 0);
 });
 
 console.log(n - failed + ' of ' + n + ' passed');
