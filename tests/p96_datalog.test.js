@@ -1059,6 +1059,45 @@ test('petrol cooling (T102): the words beside the coolant, only what the car gav
     assert(demoHas({ engine: true, petrol: true }, 'coolantTarget') && !demoHas({ engine: true, petrol: false, diesel: true }, 'thermostat'), 'the demo shows it for petrol only');
 });
 
+test('slide files are written once the car is calm for 2 s, never into the next drift (F303, T410)', () => {
+    const { Model } = require(path.join(APP, 'model'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slidedl-'));
+    const vals = {}, m = new Model({ settings: { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } }, dataDir: dir, demo: () => false });
+    const file = path.join(dir, 'datalog_slides.json'), s = m.realSlide;
+    s.feed = () => {}; s.wheels = () => null;
+    const at = (t, live, speed, gLat) => { s.live = live; m.v.speed = speed; m.v.gLat = gLat; m._derive(t); };
+    s.list.push({ at: 1000, points: 10 });
+    at(1000, null, 60, 0.8);
+    at(2000, { points: 1 }, 60, 0.8);
+    at(5000, null, 60, 0.9);
+    assert.ok(!fs.existsSync(file), 'not written while the car is still sideways or sliding');
+    at(6000, null, 60, 0.1); at(7500, null, 60, 0.1);
+    assert.ok(!fs.existsSync(file), 'calm for less than 2 s');
+    at(8100, null, 60, 0.1);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).slides.length, 1);
+    fs.unlinkSync(file);
+    s.list.push({ at: 9000, points: 5 });
+    for (let t = 9000; t < 69000; t += 1000) at(t, null, 60, 0.9);
+    assert.ok(!fs.existsSync(file));
+    at(69500, null, 60, 0.9);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).slides.length, 2, 'a minute without calm writes between two slides');
+});
+
+test('the g read while standing is logged after 5 s, again only when it moves (F126, T83)', () => {
+    const { Model } = require(path.join(APP, 'model'));
+    const lines = [], log = { info: (x) => lines.push(x), warn: () => {} };
+    const vals = {}, m = new Model({ settings: { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } }, demo: () => false, log: log });
+    const s = m.realSlide;
+    s.feed = () => {}; s.wheels = () => null;
+    const at = (t, speed, lat, lon) => { m.v.speed = speed; m.v.gLat = lat; m.v.gLong = lon; m._derive(t); };
+    at(0, 40, 0.1, 0); at(1000, 0, 0.62, 0.02); at(4000, 0, 0.62, 0.02);
+    assert.strictEqual(lines.filter((x) => /standing/.test(x)).length, 0);
+    at(6500, 0, 0.62, 0.02); at(7000, 0, 0.63, 0.02);
+    assert.deepStrictEqual(lines.filter((x) => /standing/.test(x)), ['g while standing: side 0.62 g, forward 0.02 g']);
+    at(8000, 0, 0.70, 0.02);
+    assert.strictEqual(lines.filter((x) => /standing/.test(x)).length, 2);
+});
+
 test('settings in the driver\'s units (T574): boost and tyre targets in psi, the tank in gallons, all stored metric', () => {
     const U = require(path.join(ROOT, 'lib', 'units'));
     const { APP_ROWS } = require(path.join(APP, 'model'));

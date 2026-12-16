@@ -351,6 +351,24 @@ class Model {
         }
     }
 
+    /**
+     * The g the car reads while it stands (F126, T83): after 5 s standing, one log line with the side and forward g, again
+     * only when one moved by 0.05 g, so a car that reads 0.6 g at rest shows in its log. Only the drift's side g is zeroed
+     * (slide.js, from 0.15 g, as less is the road's slope); the readouts show the car's own value.
+     */
+    _gAtRest(t, v) {
+        const speed = num(v.speed);
+        if (speed === null || speed >= 0.5) { this.restAt = 0; return; }
+        if (!this.restAt) { this.restAt = t; return; }
+        const lat = num(v.gLat), lon = num(v.gLong);
+        if (t - this.restAt < 5000 || (lat === null && lon === null) || !this.o.log) return;
+        const was = this.restG, off = (a, b) => (a === null) !== (b === null) || (a !== null && Math.abs(a - b) >= 0.05);
+        if (was && !off(was.lat, lat) && !off(was.lon, lon)) return;
+        this.restG = { lat: lat, lon: lon };
+        const f = (x) => (x === null ? 'none' : x.toFixed(2) + ' g');
+        this.o.log.info('g while standing: side ' + f(lat) + ', forward ' + f(lon));
+    }
+
     /** What is worked out from the values now: power, the slip angle with its slides, the wheels, the g dot's trail. */
     _derive(t) {
         const v = this.v, s = this.slide();
@@ -366,9 +384,15 @@ class Model {
         if (num(v.gLong) !== null || num(v.gLat) !== null) this.gTrail.push([num(v.gLat) || 0, num(v.gLong) || 0]);
         while (this.gTrail.length > 30) this.gTrail.shift();
         if (s !== this.realSlide) return;
+        this._gAtRest(t, v);
         const last = s.list[s.list.length - 1], now = JSON.stringify(s.learned());
-        if (last !== this.slideLast) {
-            this.slideLast = last;
+        if (last !== this.slideLast) { this.slideLast = last; this.slideDue = this.slideDue || t; }
+        // the files are written once the car is calm (no slide, little side g or standing) for 2 s, so a write never
+        // falls into the start of the next drift (F303); a minute without calm writes them between two slides
+        const calm = !s.live && (num(v.speed) === null || v.speed < 5 || (Math.abs(num(v.gLat) || 0) < 0.3 && Math.abs(num(v.slip) || 0) < 2));
+        this.slideCalm = calm ? (this.slideCalm || t) : 0;
+        if (this.slideDue && !s.live && ((this.slideCalm && t - this.slideCalm >= 2000) || t - this.slideDue >= 60000)) {
+            this.slideDue = 0;
             if (this.slidesFile) { try { fs.writeFileSync(this.slidesFile, JSON.stringify({ v: 1, slides: s.list })); } catch (e) { if (this.o.log) this.o.log.warn('slides: ' + e.message); } }
             if (this.tapesFile) { try { fs.writeFileSync(this.tapesFile, JSON.stringify({ v: 1, tapes: s.tapes })); } catch (e) { if (this.o.log) this.o.log.warn('slide tapes: ' + e.message); } }
         }
