@@ -306,11 +306,21 @@ const INFO = {
         text: W.ADVICE.join('\n'),
         note: 'Idling warms the oil slowly and unevenly.',
     },
+    warmCool: {
+        label: 'Before you switch off', title: 'Let the turbo cool', draw: A.warmAdviceArt,
+        text: 'After hard use (over ' + W.COOL.hardRpm + ' rpm, ' + W.COOL.hardKw + ' kW or ' + W.COOL.hardBar + ' bar of boost for ' +
+            W.COOL.holdS + ' s or more) Datalog asks for ' + W.COOL.baseS + ' s of gentle running plus ' + W.COOL.perS +
+            ' s for each hard second, ' + W.COOL.minS + ' to ' + W.COOL.maxS + ' s. It counts down while the engine runs under ' +
+            W.COOL.gentleRpm + ' rpm; 15 minutes off clears it.',
+        note: 'These numbers are ours, from what other drivers\' apps use; they are not BMW figures.',
+    },
     warmPart: {
         label: 'Oil, coolant, gearbox', title: 'How warm each part is', draw: THERMO('oil'),
         text: 'Each part from cold to warm: engine oil ' + W.FROM.oil + ' to ' + W.WARM.oil + ' °C, coolant ' + W.FROM.coolant +
             ' to ' + W.WARM.coolant + ' °C, gearbox oil ' + W.FROM.gearbox + ' to ' + W.WARM.gearbox + ' °C. Amber while it ' +
-            'warms, green when warm.\n\nThe minutes are a guess from the last two minutes of warming.',
+            'warms, green when warm. The coolant and the gearbox oil also count as warm once they stop rising within ' +
+            W.SETTLE_BAND + ' °C of their mark (the car holds them lower under load); the engine oil must reach its mark.' +
+            '\n\nThe minutes are a guess from the last two minutes of warming.',
         note: 'The same numbers in every Paget96 Garage app.',
     },
     tempsChart: {

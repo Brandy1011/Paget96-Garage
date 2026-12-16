@@ -8,7 +8,10 @@ on different days compare fairly. Next to that: a dyno sheet from a full throttl
 back under hard load and what to upgrade first), the boost and the wastegate, the three air
 temperatures from the mirror to the throttle, the tyres from cold to hot, the fluids, a log of every run and two runs
 side by side. After a cold start, Warm-up shows how far you may rev while the oil warms, the shift point for now with its reason in a word (the HUD's shift cue uses the same), which fluid holds the
-limit, when full revs are allowed and what to do meanwhile.
+limit, when full revs are allowed and what to do meanwhile. The coolant and the gearbox oil also count as warm once they
+stop rising within 15 °C of their mark, as the car holds them lower under load; the engine oil must reach its mark. After
+hard use the page asks to let the engine idle for some seconds (30 s plus 3 s for each hard second, at most 180 s) so the
+turbo cools; these numbers are ours, not BMW figures.
 
 **Home-screen widget.** Datalog's widget shows the Warm-up page's safe rev limit now, what holds it and when full revs
 come (a guess from how fast the oils warmed in the last two minutes), with a bar up to the redline; once everything is

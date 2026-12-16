@@ -1401,8 +1401,16 @@ function pageWarmup(cv, m, t) {
     if (st.cold && gk.length) ltext(cv, 'A guess from the last two minutes of warming.', x0 + 22, by + bh - 14, 14, C.dim, 'label', fw - 44);
     /* the safe advice, as many as fit */
     const ax = x0 + fw + gap;
-    UI.card(cv, ax, by, aw, bh, 'While it warms', { info: INFO.warmAdvice });
+    const cool = isNum(st.cool) && st.cool > 0;
+    UI.card(cv, ax, by, aw, bh, cool ? 'Before you switch off' : 'While it warms', { info: cool ? INFO.warmCool : INFO.warmAdvice });
     let ly = by + 70;
+    // after hard use (lib/warmup.js cooldown, T620): the turbo's cool-down first, our own numbers and not BMW's
+    if (cool) {
+        ltext(cv, 'Let it idle ' + st.cool + ' s', ax + 22, ly + 6, 26, C.amber, 'bold', aw - 44);
+        UI.wrap(cv, 'or drive gently that long, so the turbo cools. Our numbers, not BMW figures.', 15, aw - 44).slice(0, 2)
+            .forEach((ln, i) => ltext(cv, ln, ax + 22, ly + 34 + i * 20, 15, C.soft));
+        return;
+    }
     W.ADVICE.some((s) => {
         const lines = UI.wrap(cv, s, 15, aw - 70);
         if (ly + (lines.length - 1) * 20 > by + bh - 12) return true;

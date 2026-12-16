@@ -111,7 +111,7 @@ class Model {
         this.h1 = {}; this.h10 = {}; this.seq1 = 0; this.seq10 = 0; this.t1 = 0; this.t10 = 0;
         HIST.forEach((k) => { this.h1[k] = []; this.h10[k] = []; });
         this.cold = null;            // tyre pressures when this session started
-        this.warmTrack = W.tracker(); this.tW = 0;   // how fast oil, coolant and gearbox warm (the Warm-up page's minutes)
+        this.warmTrack = W.tracker(); this.warmCool = W.cooldown(); this.tW = 0;  // how fast oil, coolant and gearbox warm (the Warm-up page's minutes)
         // what this car reports (owner rule, 2026-11-26 18:21: show only what the car supports), remembered in the data folder
         this.carFile = this.o.dataDir ? path.join(this.o.dataDir, 'datalog_car.json') : null;
         this.seen = {};
@@ -302,7 +302,7 @@ class Model {
         this.realSlide.cut();
         this.lights.cancel();
         this.clipRec = this._clipRec();
-        this.warmTrack.reset();
+        this.warmTrack.reset(); this.warmCool.reset();
         this.t1 = this.t10 = this.tW = 0;
     }
 
@@ -314,7 +314,7 @@ class Model {
         if (demo !== this.wasDemo) {
             this.wasDemo = demo; this.cold = null;
             HIST.forEach((k) => { this.h1[k].length = 0; this.h10[k].length = 0; });
-            this.warmTrack.reset();
+            this.warmTrack.reset(); this.warmCool.reset();
         }
         if (demo) {
             this._demoOn(t);
@@ -374,7 +374,11 @@ class Model {
         const p = this.v.tyres && this.v.tyres.p;
         if (!this.cold && p && M.WHEELS.every((k) => typeof p[k] === 'number')) this.cold = Object.assign({}, p);
         // the warm-up pace: once a second
-        if (t - this.tW >= 1000) { this.tW = t; this.warmTrack.feed(t, this.v); }
+        if (t - this.tW >= 1000) {
+            this.tW = t; this.warmTrack.feed(t, this.v);
+            // the cool-down advice of the one warm-up model (lib/warmup.js cooldown, T620): rpm, kW and boost each second
+            this.warmCool.feed(t, { rpm: num(this.v.rpm), kw: num(this.v.power), boost: num(this.v.boost) });
+        }
         // history: one a second for 60 s, one every 5 s for 10 min
         if (t - this.t1 >= 1000) {
             this.t1 = t; this.seq1++;
@@ -444,8 +448,12 @@ class Model {
      */
     warmup() {
         const p = this.car() || {}, v = this.v || {}, rs = E.revScale(p);
-        const st = W.state({ oil: v.oil, coolant: v.coolant, gearbox: v.gearbox, redline: rs.redline, fuel: p.diesel ? 'diesel' : 'petrol' });
+        // settled: the coolant and the gearbox oil that stopped rising within 15 °C of their mark count as warm (T620)
+        const st = W.state({ oil: v.oil, coolant: v.coolant, gearbox: v.gearbox, redline: rs.redline, fuel: p.diesel ? 'diesel' : 'petrol',
+            settled: this.warmTrack.settled() });
         st.max = rs.max;
+        // seconds of gentle running advised before switching off after hard use (lib/warmup.js cooldown); 0 none, engines only
+        st.cool = p.engine === false ? 0 : this.warmCool.left();
         // the shift point now and why, in a word: the same rule the HUD's shift cue uses (lib/warmup.js shift, I54)
         st.shift = W.shift(rs, st);
         // the pace is fed once a second: a part read cold now is never called warm from the last reading
