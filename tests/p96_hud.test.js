@@ -387,6 +387,13 @@ console.log('ok   p96_hud glass');
     const s = D3.moveWatch();
     [0, 1000, 2000, 3000, 9000].forEach((t) => assert.strictEqual(s.step(5, t), false, 'at 5 km/h it stays'));
     [0, 3000].forEach((t) => assert.strictEqual(s.step(null, t), false, 'no speed: it stays'));
+    // the Test pattern ends after 90 s on in one go too (T367, T424); off starts the count again
+    const tc = D3.testClock();
+    assert.strictEqual(tc.step(true, 1000), false);
+    assert.strictEqual(tc.step(true, 1000 + D3.TEST_MAX_MS - 1), false, 'under 90 s');
+    assert.strictEqual(tc.step(false, 1000 + D3.TEST_MAX_MS - 1), false);
+    assert.strictEqual(tc.step(true, 100000), false, 'off and on again: counted from here');
+    assert.strictEqual(tc.step(true, 100000 + D3.TEST_MAX_MS), true, '90 s: Test ends');
     // main.js ends it through the same setting the DEMO pill turns off
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_hud', 'main.js'), 'utf8');
     assert.ok(/moving\.step\(car\.data\(\)\.speed[\s\S]{0,120}settings\.set\('demo', 'off'/.test(src), 'main.js does not end the demo');

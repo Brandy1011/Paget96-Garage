@@ -111,7 +111,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 <table>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/put-it-on-the-glass.gif" width="400" alt="Put it on the glass"></td>
-<td><b>1. Put it on the glass</b><br><br>On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives, and the HUD goes to On.<br><br>Everything is light: black is clear glass, and the picture fades out towards the edge of the HUD's window.<br><br><b>New, seen on one car so far: start with Test.</b></td>
+<td><b>1. Put it on the glass</b><br><br>On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.<br><br>Everything is light: black is clear glass, and the picture fades out towards the edge of the HUD's window.<br><br><b>New, seen on one car so far: start with Test.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/drive.gif" width="400" alt="Drive"></td>

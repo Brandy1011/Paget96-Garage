@@ -295,8 +295,10 @@ mgu.run({
         }), 500);
         // the Test pattern too (I370): its frames cover the whole HUD, so once the car drives the HUD goes to On, the
         // driver's own picture in the place just set; same rule as the demo, over 5 km/h for 2 s
-        const testMoving = D.moveWatch();
+        const testMoving = D.moveWatch(), testClock = D.testClock();
         setInterval(guard.wrap('test', () => {
+            // and after 90 s on in one go, so a forgotten Test never stays on the glass (T367, T424)
+            if (testClock.step(val('hudOn') === 'test', now())) { log.info('hud: Test ended after 90 s'); settings.set('hudOn', 'on', 'user'); return; }
             if (val('hudOn') !== 'test' || !car.carPresent()) { testMoving.step(null, now()); return; }
             if (testMoving.step(car.data().speed, now())) { log.info('hud: Test ended, the car drives'); settings.set('hudOn', 'on', 'user'); }
         }), 500);

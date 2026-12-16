@@ -90,7 +90,7 @@ const INFO = {
 };
 const TOPICS = [
     { title: 'Put it on the glass', draw: ART.showArt, note: 'New, seen on one car so far: start with Test.',
-        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives, and the HUD goes to On.\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
+        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
     { title: 'Drive', draw: ART.driveArt,
         text: 'The gear big in the middle, up to four values beside it and the revs as a bar: a yellow mark at your shift point, the red zone always shown.\n\nWhile the oil is cold the red zone starts lower and climbs as it warms.\n\nThe gear is the car\'s own. A manual that does not send it gets it from the revs and the speed, in mint.' },
     { title: 'Track', draw: ART.trackArt, note: 'Only on a closed track, never on the road.',
@@ -226,7 +226,7 @@ function pagePosition(cv, f, st, act) {
     const small = st.scene && st.scene.w < 480, ix = x + 24, iw = w - 48;
     UI.explain(cv, ix, T + 66, iw, st.placeMode ? 'The place in ' + st.placeMode + ': each drive mode keeps its own.' : small ? 'iDrive 8 gives apps one part of the HUD, over its speed: the picture moves inside it.' : 'Set Show on the HUD to Test to see the frame on the glass while you move it.');
     const LIM = { hudSize: [60, 140], hudX: [-200, 200], hudY: [-160, 160] };
-    const rows = [['hudSize', 'Size', '%', 10], ['hudX', 'Left and right', 'px', 20], ['hudY', 'Up and down', 'px', 20]];
+    const rows = [['hudSize', 'Size', '%', 10], ['hudX', 'Left and right', 'px', 10], ['hudY', 'Up and down', 'px', 10]];
     rows.forEach((r, i) => {
         const v = Number(s[r[0]]) || 0, l = LIM[r[0]];
         UI.sliderRow(cv, ix, T + 112 + i * Math.min(60, Math.floor((hh - 112 - 52) / 3)), iw, { name: r[1], text: (r[0] !== 'hudSize' && v > 0 ? '+' : '') + v + ' ' + r[2], part: (v - l[0]) / (l[1] - l[0]),

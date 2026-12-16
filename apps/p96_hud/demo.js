@@ -37,4 +37,21 @@ function moveWatch() {
         },
     };
 }
-module.exports = { frameAt, moveWatch, MOVE_KMH, MOVE_MS };
+/*
+ * The Test pattern ends by itself after TEST_MAX_MS too (T367, T424, I292): a placing picture left on the glass while the
+ * driver forgot it. step(on, now ms) -> true once it has been on that long in one go; off starts it again.
+ */
+const TEST_MAX_MS = 90000;
+function testClock() {
+    let since = 0;
+    return {
+        step(on, t) {
+            if (!on) { since = 0; return false; }
+            if (!since || t < since) since = t;
+            if (t - since < TEST_MAX_MS) return false;
+            since = 0;
+            return true;
+        },
+    };
+}
+module.exports = { frameAt, moveWatch, testClock, MOVE_KMH, MOVE_MS, TEST_MAX_MS };
