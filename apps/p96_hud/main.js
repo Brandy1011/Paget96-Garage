@@ -123,10 +123,13 @@ mgu.run({
         // the launch time (launch.js, T118): 0 to 100 km/h, or 0 to 60 mph with miles
         const launch = new Launch();
         let topGear = 0;
+        // the warm-up tracker (a settled coolant or gearbox oil counts as warm) and the turbo cool-down (T621)
+        const warm = new Cold.Warm();
         const launchTarget = () => (UNITS.of(val('units')).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
+            warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
             if (val('launchTime') !== false) launch.feed(tMs, d.speed, launchTarget());
             const pr = E.revScale(detector ? detector.profile() : E.profile(engineStore.get())).redline;
@@ -204,7 +207,7 @@ mgu.run({
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
             const p = detector ? detector.profile() : E.profile(engineStore.get());
-            const g = Cold.guard(r, { oil: d.oil, coolant: d.coolant }, p && p.engine === false ? 'electric' : p && p.diesel ? 'diesel' : 'petrol');
+            const g = Cold.guard(r, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, p && p.engine === false ? 'electric' : p && p.diesel ? 'diesel' : 'petrol');
             const redline = g.redline, shift = g.shift;
             const n = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
             const kmh = n(val('speedAs') === 'dash' ? dash.of(d.speed, t) : d.speed);
@@ -217,6 +220,7 @@ mgu.run({
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
+                    .concat([Cold.coolReadout(warm.coolLeft(), n(d.speed))].filter(Boolean))
                     .concat([{ label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }]),
                 lap: { name: 'Lap', time: null, delta: null }, turn: nav.view() || { dir: null, dist: null, road: null },
                 // the sign against the true speed: the margin is the driver's, the dashboard's lead is not added to it

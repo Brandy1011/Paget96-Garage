@@ -38,6 +38,11 @@ numbers while you drive; the car's own values come back at once.
 Speed (settings): the true speed, or as the dashboard shows it, which is a little higher. A car that does not send the
 dashboard's figure keeps the true speed. Not tried on a car yet.
 
+The gearbox oil holds the revs down too where the car sends its temperature (COLD GEARBOX). A coolant or gearbox oil
+that stopped rising within 15 °C of its mark counts as warm, as the car's heat management keeps it there. After hard
+use (over 3800 rpm or 90 kW for 8 s or more) the Drive layout shows Cool down with the time of gentle running still
+advised, only under 10 km/h, so the turbo can cool before you switch off; 30 s to 3 minutes, our own figure, not BMW's.
+
 Temperatures (settings): oil and water on the Drive layout always (the default), only while they need attention (cold in
 blue, warming in yellow, hot in red, and the outside air in blue at 3 °C and under), or until warm (once warm a value stays
 away for the rest of the drive unless it gets hot). Low tyre (settings, on by default): a small picture of the car with the

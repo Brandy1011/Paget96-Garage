@@ -445,6 +445,31 @@ console.log('ok   p96_hud glass');
     });
     console.log('ok   p96_hud cold guard');
 }
+// T621: a settled gearbox oil lifts the cold limit; the turbo cool-down shows under 10 km/h before switch-off
+{
+    const C = require('../apps/p96_hud/cold');
+    const rev = { redline: 6500, shift: 6200, max: 7000 };
+    const held = C.guard(rev, { oil: 95, coolant: 88, gearbox: 50 }, 'petrol');
+    assert.strictEqual(held.cold.word, 'COLD GEARBOX', 'a gearbox under its mark holds the revs');
+    assert.strictEqual(C.guard(rev, { oil: 95, coolant: 88, gearbox: 50, settled: { gearbox: true } }, 'petrol').cold, null, 'settled: warm');
+    const w = new C.Warm();
+    // the gearbox stops at 50 °C (within 15 of its mark) for over a minute: settled
+    for (let t = 0; t <= 90000; t += 250) w.feed(t, { oil: 95, coolant: 88, gearbox: 50, rpm: 1500, torque: 100 });
+    assert.strictEqual(w.settled().gearbox, true, 'a gearbox oil that stopped rising near its mark settles');
+    assert.strictEqual(w.coolLeft(), 0, 'gentle driving: no cool-down');
+    // 20 s of hard use (4500 rpm): 30 + 3 per hard second of advice, counted from the 8th second
+    for (let t = 91000; t <= 111000; t += 1000) w.feed(t, { rpm: 4500, torque: 300 });
+    const left = w.coolLeft();
+    assert.ok(left >= 60 && left <= 180, 'hard use: cool-down advised, ' + left);
+    w.feed(112000, { rpm: 900, torque: 20 });
+    w.feed(112500, { rpm: 6000, torque: 400 });   // under a second later: not taken
+    assert.ok(w.coolLeft() <= left, 'fed once a second');
+    assert.deepStrictEqual(C.coolReadout(80, 0), { label: 'Cool down', value: '1:20', unit: '', tone: 'warm' });
+    assert.strictEqual(C.coolReadout(80, 50), null, 'driving on: not shown');
+    assert.strictEqual(C.coolReadout(0, 0), null, 'nothing to cool');
+    assert.strictEqual(C.coolReadout(9, null).value, '0:09');
+    console.log('ok   p96_hud settled parts and cool-down (T621)');
+}
 // the speed as the dashboard shows it: the true speed plus what the dashboard reads over it
 {
     const { ShownSpeed } = require('../apps/p96_hud/shownspeed');
