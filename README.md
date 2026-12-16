@@ -1002,6 +1002,7 @@ from the head unit. For a local build, put your own copy in `oap-sdk/` (ignored 
 ```
 python tools/build.py <app id>      # dist/<id>@<version>.tgz
 python tools/check_docs.py          # every app documented, icons in spec, no em dashes
+python tools/build_check.py --twice <app id>   # two builds the same, file by file (or two .mgu files)
 node tools/ui_demo.js               # the Paget96 Garage UI reference pages drawn and checked
 node tools/ui_demo.js --write       # the same, written to docs/design/ui-demo*.png
 python tools/make_icon.py clock apps/<id>/icon.png
