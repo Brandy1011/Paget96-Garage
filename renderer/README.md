@@ -177,6 +177,11 @@ log says which of these the unit has, and the stats line adds how much of the sc
 session whole and partly into two buffers and compares every pixel (exit 1 on a difference), with the time of each.
 `node tools/gpu_session.js <app> session.bin [frames per page] [pages]` records a Garage app with its demo values.
 
+`sh tools/status.sh`, copied to the head unit and run in an SSH shell, lists the renderer services, their processes,
+every renderer socket and the process that holds it (the controller's `@mgu-renderd-ccu` too), the graphics driver,
+the GL line of the start and the newest stats, controller and warning lines. It only reads: nothing is started,
+stopped or written. Stats lines are measured frames; a software GL in the GL line means the CPU draws.
+
 ## Files
 
 | | |

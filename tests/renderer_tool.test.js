@@ -159,5 +159,21 @@ else check('the sixth start within 600 s ends with success at once, older and wr
         assert.strictEqual(r.kept.length, 1);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+// T294: tools/status.sh, run by hand on the unit, only reads: it names every renderer socket and says who holds each
+check('the status script only reads and names every renderer socket (T294)', () => {
+    const p = path.join(ROOT, 'renderer', 'tools', 'status.sh');
+    const src = fs.readFileSync(p, 'utf8');
+    const code = src.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.ok(!/systemctl\s+(start|stop|restart|reload|kill|enable|disable|mask|reset-failed)/.test(code), 'no systemctl that changes a unit');
+    assert.ok(!/\b(touch|rm|mv|cp|mkdir|kill|pkill|nft|mount|umount|tee|truncate)\s/.test(code), 'no command that writes or stops');
+    assert.ok(!/>\s*[^&\s/]/.test(code.replace(/2>\/dev\/null|>\/dev\/null/g, '')), 'no redirect into a file');
+    [ours.socket_path, theirs.socket_path || '/run/mgu-render/render.sock', '/run/mgu-renderd/renderd.sock', '@mgu-renderd-ccu']
+        .forEach((s) => assert.ok(src.includes(s), s));
+    assert.ok(/stats-log/.test(src) && /GL: /.test(src) && /llvmpipe/.test(src), 'stats switch, GL line, software GL');
+    if (sh.status === 0) {
+        const r = cp.spawnSync('sh', ['-n', p], { encoding: 'utf8' });
+        assert.strictEqual(r.status, 0, r.stderr);
+    }
+});
 console.log(failed ? failed + ' failed' : 'all passed');
 process.exit(failed ? 1 : 0);
