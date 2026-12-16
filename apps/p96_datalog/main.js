@@ -291,6 +291,19 @@ mgu.run({
             return Promise.all([d, p]);
         }), 1000);
 
+        /* ---------- brake pressure (brakepress.js, T250): reads only, while the Brakes view is shown and the car coasts or brakes ---------- */
+        const BP = require('./brakepress');
+        const bp = m.bpress = new BP.BrakePress({ log,
+            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; } });
+        setInterval(safe('brake pressure', () => {
+            if (m.isDemo()) return;
+            const v = m.v || {};
+            // moving (so not in P) with the accelerator under 4 % or not known
+            const want = shown && m.ui.view === 'main' && m.ui.page === 'Runs' && m.ui.runsView === 'brakes' &&
+                typeof v.speed === 'number' && v.speed > 3 && !(typeof v.pedal === 'number' && v.pedal >= 4);
+            return bp.poll(want).then(() => { const p = bp.value(); if (p) m.realBrakes.press(p.bar); });
+        }), 250);
+
         /* ---------- the Incline page (incline.js, T447): reads only, the page only on the airbag unit the read is known on ---------- */
         const IN = require('./incline');
         const inFile = path.join(ctx.dataDir, 'incline.json');

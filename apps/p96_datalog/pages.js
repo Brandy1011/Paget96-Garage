@@ -827,7 +827,9 @@ function brakesCard(cv, m, x, y, w, h) {
     let yy = y + 104;
     if (last) {
         ltext(cv, secs(last.time) + ' s', x + 20, yy, 40, C.accent, 'bold');
-        rtext(cv, dist(last.dist) + (isNum(last.peakG) ? ', ' + last.peakG.toFixed(2) + ' g' : ''), x + w - 20, yy, 20, C.text, 'bold');
+        // the highest brake pressure the DSC gave during the stop (T250), when it was read
+        rtext(cv, dist(last.dist) + (isNum(last.peakG) ? ', ' + last.peakG.toFixed(2) + ' g' : '') +
+            (isNum(last.peakBar) ? ', ' + Math.round(U.press(last.peakBar)) + ' ' + U.pressU : ''), x + w - 20, yy, 20, C.text, 'bold');
         ltext(cv, 'Last stop: ' + kmh(last.from) + ' to 0, ' + dayName(last.at, now) + ' ' + clock(last.at), x + 20, yy + 28, 15, C.soft, null, w - 40);
         // the road (T283): its grade from the car's acceleration sensor, and the same stop on a flat road
         if (isNum(last.grade)) {

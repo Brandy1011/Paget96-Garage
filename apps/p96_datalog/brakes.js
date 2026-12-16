@@ -9,7 +9,9 @@
  *
  *   const b = new BrakeLog({ file, starts: () => [100, 200] });
  *   b.sample(t, kmh, gLong)   every speed sample (t ms, km/h; gLong g, minus while braking, may be missing)
- *   b.stops                   [{ at, from, time s, dist m, peakG, grade, flatTime s, flatDist m }] newest last, kept in
+ *   b.press(bar)              the brake pressure now, when the DSC gives it (brakepress.js, T250)
+ *   b.stops                   [{ at, from, time s, dist m, peakG, peakBar (the highest brake pressure, null not read),
+ *                             grade, flatTime s, flatDist m }] newest last, kept in
  *                             the file (KEEP of them); grade: the road (+ uphill, null unknown), flat*: the same stop on a
  *                             flat road (T283), null when the grade is unknown or under 0.3 %
  *   b.best(from, limit)       the shortest stop from that start speed, or null; limit %: a stop on a road rising more
@@ -65,10 +67,16 @@ class BrakeLog {
                 const time = (t1 - tr.t0) / 1000, grade = tr.slope.grade(), fl = flat(s, time, tr.dist, grade);
                 this._done({ at: Math.round(t1), from: s, time: Math.round(time * 100) / 100, dist: Math.round(tr.dist * 10) / 10,
                     peakG: tr.peakG === null ? null : Math.round(tr.peakG * 100) / 100,
+                    peakBar: typeof tr.peakBar === 'number' ? Math.round(tr.peakBar) : null,
                     grade: grade, flatTime: fl ? Math.round(fl.time * 100) / 100 : null, flatDist: fl ? Math.round(fl.dist * 10) / 10 : null });
                 delete this.tries[key];
             }
         });
+    }
+    /** The brake pressure now (bar, brakepress.js, T250): the highest during each stop going on is kept with it. */
+    press(barNow) {
+        if (typeof barNow !== 'number' || !isFinite(barNow)) return;
+        Object.keys(this.tries).forEach((k) => { const tr = this.tries[k]; tr.peakBar = Math.max(typeof tr.peakBar === 'number' ? tr.peakBar : 0, barNow); });
     }
     _done(s) {
         this.stops.push(s);

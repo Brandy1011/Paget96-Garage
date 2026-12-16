@@ -358,7 +358,10 @@ const INFO = {
         text: 'Any stop from 100 or 200 km/h (60 or 100 mph in miles) to a standstill within 15 s is timed by itself, from the moment ' +
             'the speed falls through the start speed: the time, the distance and the hardest braking in g. A stop where the speed ' +
             'rises again on the way down is not counted.\n\nThe road\'s grade comes from the car\'s acceleration sensor, with the same stop ' +
-            'on a flat road beside it. Uphill the hill brakes too: past the Downhill runs limit, such a stop is no best.',
+            'on a flat road beside it. Uphill the hill brakes too: past the Downhill runs limit, such a stop is no best.\n\n' +
+            'While this view is on the screen and your foot is off the accelerator, Datalog reads the brake pressure from the ' +
+            'DSC (reads only) and the highest of the stop shows beside it, in your pressure unit. A DSC that does not give it ' +
+            'shows none; this read is from other drivers\' notes, not yet checked on a car of ours.',
         note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
     myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
         text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
