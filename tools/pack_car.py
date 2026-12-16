@@ -3,10 +3,12 @@
 # Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage. See NOTICE.
 """Pack the rendered car turntable into renderer/prebuilt/garage_car.bin (read by lib/car3d.js).
 
-    python tools/pack_car.py <render dir> [--out renderer/prebuilt/garage_car.bin]
+    python tools/pack_car.py <render dir> [--out renderer/prebuilt/garage_car.bin] [--sets side,cab30] [--keep old.bin]
 
 <render dir> holds side/ (14 degrees up) and top/ (from above) from tools/car/render.py (Blender): PNG frames with a transparent
-background and meta.json (where lamps, wheels and the exhaust land on each frame).
+background and meta.json (where lamps, wheels and the exhaust land on each frame). --sets: only these sets are packed from
+the renders. --keep: the sets not packed from the renders are taken over from that pack as they are (T148: the side again
+at 2.5 degrees, the rest kept).
 
 Every set (a camera height) is cut to the box that holds the car in all of its frames, so each frame
 of a set has the same size: the renderer then only overwrites the picture as the car turns. Two sizes
@@ -164,6 +166,31 @@ def pack_set(meta, frames, d, size_name, blobs, off):
     return out, off
 
 
+def keep_sets(path, index, blobs, off):
+    """The sets of the pack at path that are not in index yet, their parts copied as they are."""
+    raw = open(path, 'rb').read()
+    if raw[:8] != b'G20CAR04':
+        sys.exit('%s: not a car pack' % path)
+    n = int.from_bytes(raw[8:12], 'little')
+    base = 12 + n
+    for name, st in json.loads(raw[12:base].decode('utf-8'))['sets'].items():
+        if name in index['sets']:
+            continue
+        moved = {}       # a part several frames share (the low set's nearest angles) is copied once
+        for sz in SIZES:
+            for fr in st[sz]['frames']:
+                for part in [fr['b']] + ([fr['m']] if 'm' in fr else []) + list(fr.get('o', {}).values()):
+                    old = part[0]
+                    if old not in moved:
+                        blobs.append(raw[base + old:base + old + part[1]])
+                        moved[old] = off
+                        off += part[1]
+                    part[0] = moved[old]
+        index['sets'][name] = st
+        print('%s: kept, %.2f MB so far' % (name, off / 1e6))
+    return off
+
+
 def add(argv):
     name, src = argv[1], argv[2]
     dst = argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(os.path.dirname(__file__), '..', 'renderer', 'prebuilt', 'garage_car.bin')
@@ -213,7 +240,10 @@ def main(argv):
     # as well as round (owner 2026-12-01 23:20)
     jobs = [('side', 'side', 14, None), ('top', 'top', 90, None), ('topv', 'topv', 90, None), ('cabin', 'cabin', 90, None)]
     jobs += [('cab%d' % e, 'cabin3d', e, e) for e in (30, 45, 60, 75)]
+    pick = argv[argv.index('--sets') + 1].split(',') if '--sets' in argv else None
     for name, folder, elev, only in jobs:
+        if pick is not None and name not in pick:
+            continue
         d = os.path.join(src, folder)
         if not os.path.isfile(os.path.join(d, 'meta.json')):
             continue
@@ -224,6 +254,8 @@ def main(argv):
         for sz in SIZES:
             index['sets'][name][sz], off = pack_set(meta, frames, d, sz, blobs, off)
             print('%s %s: %d frames %dx%d, %.2f MB so far' % (name, sz, len(frames), index['sets'][name][sz]['w'], index['sets'][name][sz]['h'], off / 1e6))
+    if '--keep' in argv:
+        off = keep_sets(argv[argv.index('--keep') + 1], index, blobs, off)
     ib = json.dumps(index, separators=(',', ':')).encode('utf-8')
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     with open(dst, 'wb') as f:
