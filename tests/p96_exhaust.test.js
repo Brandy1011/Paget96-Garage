@@ -585,6 +585,73 @@ test('demo data covers every page', () => {
     assert.ok(S.flapLog.length >= 5);
 });
 
+/* ---------- a diesel's engine page and filter messages (T103, T400, T453) ---------- */
+test('diesel engine page: the unit family from its index, its identifiers and scalings', () => {
+    assert.strictEqual(M.ddeFamily('0f267c'), 'dde83');
+    assert.strictEqual(M.ddeFamily('0F1F80'), 'dde7');
+    assert.strictEqual(M.ddeFamily('0F1A10'), null);
+    assert.strictEqual(M.catalogFor('diesel'), M.CATALOG_DIESEL, 'no index: the common list');
+    assert.strictEqual(M.catalogFor('diesel', '0F267C'), M.CATALOG_DDE83);
+    assert.strictEqual(M.catalogFor('diesel', '0F1F70'), M.CATALOG_DDE7);
+    assert.strictEqual(M.catalogFor('petrol', '0F267C'), M.CATALOG);
+    assert.ok(M.isDieselCatalog(M.CATALOG_DDE7) && !M.isDieselCatalog(M.CATALOG));
+    assert.strictEqual(M.CATALOG_DIESEL.egr, undefined, 'an unknown unit is not asked for its EGR or injectors');
+    assert.strictEqual(M.CATALOG.rail, undefined, 'a petrol is never asked for the diesel page');
+    const say = (e, raw) => M.decode(e, [0x62, e.did >> 8, e.did & 0xFF, raw >> 8, raw & 0xFF]);
+    assert.strictEqual(M.CATALOG_DDE83.egr[0].did, 0x4D8C);
+    assert.strictEqual(M.CATALOG_DDE7.egr[0].did, 0x4C97);
+    assert.ok(Math.abs(say(M.CATALOG_DDE83.egr[0], 34243) - 18.0) < 0.1);
+    assert.ok(Math.abs(say(M.CATALOG_DDE7.egr[0], 25777) - 18.0) < 0.1);
+    assert.ok(Math.abs(say(M.CATALOG_DDE83.inj3[0], 32807) - 0.4) < 0.01);
+    assert.strictEqual(M.CATALOG_DDE83.inj6[0].did, 0x5575);
+    assert.ok(Math.abs(say(M.CATALOG_DIESEL.rail[0], 27088) - 1240) < 0.5);
+    assert.ok(Math.abs(say(M.CATALOG_DIESEL.fuelSince[0], 3860) - 38.6) < 0.001);
+    assert.strictEqual(say(M.CATALOG_DDE83.inj1[0], 0xFFFF), null, 'a filler is no correction');
+    assert.strictEqual(M.boostBar(2440, 1015), 1.43);
+    assert.strictEqual(M.boostBar(null, 1015), null);
+    // firing order: the place in the list is not the cylinder
+    assert.deepStrictEqual(M.injWorst([0.1, -0.2, 0.4, 0.2, -0.1, 0.3], 6), { mg: 0.4, cyl: 3, n: 6 });
+    assert.deepStrictEqual(M.injWorst([0.1, -1.3, null, 0.2, 0.5, 0.6], 4), { mg: -1.3, cyl: 3, n: 3 });
+    assert.strictEqual(M.injWorst([null, null], 6), null);
+});
+test('diesel engine page shows only on a diesel whose unit answers', () => {
+    const diesel = { fuel: 'diesel', diesel: true };
+    assert.ok(M.pagesFor({ rail: true }, diesel).indexOf(M.ENGINE) >= 0);
+    assert.ok(M.pagesFor({ rail: false, boost: false }, diesel).indexOf(M.ENGINE) < 0);
+    assert.ok(M.pagesFor({ rail: true }, { fuel: 'petrol' }).indexOf(M.ENGINE) < 0);
+    assert.ok(M.capsForCar(E.demoCar('b48')).rail === false);
+});
+test('next regeneration from the soot, typical length, cut short, the since bar (T400, T453)', () => {
+    // 4B52 started at 24 g, 4B53 ended at 6 g, 380 km since, 14 g now: 8 g in 380 km, 10 g to go = 475 km, to 10 km
+    assert.strictEqual(M.untilBySoot(14, 380, 6, 24), 480);
+    assert.strictEqual(M.untilBySoot(25, 380, 6, 24), 0, 'already there');
+    assert.strictEqual(M.untilBySoot(14, 8, 6, 24), null, 'under 10 km');
+    assert.strictEqual(M.untilBySoot(6.3, 380, 6, 24), null, 'under 0.5 g gained');
+    assert.strictEqual(M.untilBySoot(14, 380, null, 24), null);
+    const h = [{ mins: 22 }, { mins: 30, cut: true }, { unseen: true }, { mins: 18 }, { mins: 25 }];
+    assert.strictEqual(M.typicalRegenMins(h), 22);
+    assert.strictEqual(M.typicalRegenMins([{ mins: 20 }]), null);
+    assert.deepStrictEqual(M.interrupted(h), { cut: 1, of: 5 });
+    assert.strictEqual(M.interrupted([]), null);
+    assert.deepStrictEqual(M.sinceScale(380, 870, 1040), { km: 380, avg: 870, longest: 1040, max: 1150 });
+    assert.strictEqual(M.sinceScale(null, 870, 1040), null);
+});
+test('diesel filter messages: once a drive, once a regeneration, 20 s each (T453)', () => {
+    const seen = {}, t = 1e9, base = { dpf: true, driveId: 5, untilKm: 120, typicalMins: 22 };
+    const n = M.dieselNotice(base, seen, t);
+    assert.strictEqual(n.kind, 'near'); assert.strictEqual(n.km, 120); assert.ok(seen.changed);
+    assert.ok(M.dieselNotice(base, seen, t + 19000));
+    assert.strictEqual(M.dieselNotice(base, seen, t + 21000), null, 'gone after 20 s');
+    assert.strictEqual(M.dieselNotice(base, seen, t + 60 * MIN), null, 'not again in the same drive');
+    assert.strictEqual(M.dieselNotice(Object.assign({}, base, { driveId: 6 }), seen, t + 90 * MIN).kind, 'near', 'the next drive');
+    assert.strictEqual(M.dieselNotice(Object.assign({}, base, { untilKm: 400, driveId: 7 }), seen, t), null, 'not near yet');
+    const r = M.dieselNotice(Object.assign({}, base, { regenStart: 77 }), seen, t + 100 * MIN);
+    assert.strictEqual(r.kind, 'started'); assert.ok(/22 min/.test(r.text));
+    assert.strictEqual(M.dieselNotice(Object.assign({}, base, { regenStart: 77 }), seen, t + 101 * MIN), null);
+    assert.strictEqual(M.dieselNotice(Object.assign({}, base, { dpf: false }), {}, t), null, 'a petrol: none');
+    assert.ok(!/block/i.test(r.text + n.text), 'never says the unit blocks one');
+});
+
 /* ---------- every engine (owner rule 2026-11-26 19:03) ---------- */
 const E = require(path.join(__dirname, '..', 'lib', 'engine'));
 const ART = require(path.join(APP, 'art'));
@@ -593,13 +660,13 @@ test('each demo car: the pages that show and the ones that hide', () => {
     // 10 is Home, the page the app opens on (owner 2026-11-27 22:20)
     assert.deepStrictEqual(pages('b48'), [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     assert.deepStrictEqual(pages('s63'), [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    assert.deepStrictEqual(pages('b57'), [10, 0, 3, 4, 5, 6, 7, 8, 9], 'a diesel without a flap: no Flap pages');
+    assert.deepStrictEqual(pages('b57'), [10, 0, 3, 11, 4, 5, 6, 7, 8, 9], 'a diesel without a flap: no Flap pages, its engine page (T103)');
     assert.deepStrictEqual(pages('phev'), [10, 0, 3, 4, 5, 6, 7, 8, 9]);
     assert.deepStrictEqual(pages('ev'), [10], 'an electric car: only the page that says there is no exhaust');
     // the side menu: five groups at most, Flap only with a flap
     const groups = (id) => M.groupsFor(M.capsForCar(E.demoCar(id)), E.demoCar(id)).map((g) => g.name);
     assert.deepStrictEqual(groups('b48'), ['Home', 'OPF', 'Care', 'Cold start', 'Sound', 'Better sound', 'Exhaust path', 'History', 'Setup']);
-    assert.deepStrictEqual(groups('b57'), ['Home', 'DPF', 'Care', 'Cold start', 'Sound', 'Better sound', 'Exhaust path', 'History', 'Setup']);
+    assert.deepStrictEqual(groups('b57'), ['Home', 'DPF', 'Engine', 'Care', 'Cold start', 'Sound', 'Better sound', 'Exhaust path', 'History', 'Setup']);
     assert.deepStrictEqual(groups('ev'), ['Home']);
     assert.strictEqual(M.tabsFor(E.demoCar('b57'))[3], 'DPF');
     assert.strictEqual(M.tabsFor(E.demoCar('b48'))[3], 'OPF');

@@ -78,6 +78,12 @@ answer the standard OBD request for it (read on one G05 40d only). The soot the 
 its last regeneration goes with the car's own Last one on the Filter page, and the filter life left that the unit counts
 takes the place of the app's own estimate on the ash card (both read on the same car only). The litres in the AdBlue
 tank, asked from the SCR unit and not the engine unit, go on the AdBlue card's line (not read on a car of ours yet).
+On a diesel whose engine unit answers, an Engine page shows the rail pressure, the boost, the EGR valve and the air mass
+a stroke, each with what the unit asks for, the injectors' quantity corrections (the largest and its cylinder, in firing
+order), the fuel since the last regeneration and the km since it on a bar with the car's average and the longest the app
+saw, with how many of the last regenerations were cut short. The EGR valve and the injectors are asked only on a DDE 7 or
+DDE 8.3 (DDE 9 read like 8.3), found by the unit's index; a value the unit refuses is left off, never shown as 0. These
+are read every 30 s, and every round while the page shows; none of them was tried on a diesel of ours yet.
 
 ## Limits
 
@@ -86,6 +92,12 @@ tank, asked from the SCR unit and not the engine unit, go on the AdBlue card's l
   filter stays under its end temperature for 30 s, so a short dip does not split it in two. On a diesel Exhaust asks for the
   engine unit's own status, the km since the last regeneration and the car's average between two, so one that
   finished with the app closed is listed too, without its figures. These diesel values were not tried on a car yet.
+- Where a diesel gives no average between two, the next regeneration is estimated from its soot: the soot its last one
+  started at, less the soot now, over the soot gained a km since (after 10 km and 0.5 g, rounded to 10 km).
+- A diesel's filter messages come up for 20 s over the page while Exhaust is shown (tap to put one away): "A regeneration
+  is near" once a drive within about 150 km of the next one, and "Regeneration started" once a regeneration, with how
+  long this car's usually take. Advice only; the 150 km mark is a first guess until a diesel's log sets it. The notice over
+  the cluster's map is not built yet.
 - The regeneration mark (about 80 %), the point where a filter counts as full of ash (45 g) and the catalyst's
   working temperature (300 °C) are estimates; the car does not report them.
 - The km are the ones Exhaust counted from the speed, not the odometer.
@@ -120,7 +132,8 @@ The Display block (the same in every Paget96 Garage app): Renderer, Frame rate (
 Theme, Follow ambient lighting, Colour and Units (shared by every Garage app), Demo data (Off or On, Off by default; while it is on the header says DEMO, tap it to turn it off), and while the demo runs Demo car (B48, B58, S58, S63 V8, B57 diesel, PHEV or EV). Then Exhaust's own:
 Hold OPEN and CLOSE (sent again every 15 s), Through an MHD map (Off by default: on a car with an MHD map the flap
 is set through MHD's own control, which holds while driving; a car without MHD refuses it once and goes the car's own
-way, as before), Keep CLOSED up to (3 000, 4 000, 5 000 rpm or never), on a car with two flaps, Left flap is
+way, as before. Its last command hands the flap back to the tune (2F 02 00); one MHD user's flap stopped opening in Sport
+after that, not proven: if yours does, switch the setting off), Keep CLOSED up to (3 000, 4 000, 5 000 rpm or never), on a car with two flaps, Left flap is
 (bank 1 or 2), and on a diesel, Regeneration ends near (3, 6, 9 or 12 g of soot, 6 by default: a regeneration's
 progress and time left are counted down to it).
 

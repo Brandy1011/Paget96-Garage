@@ -21,7 +21,10 @@ function values(t, car) {
     if (car && car.engine === false) return { speed: 92 + 6 * w, mode: 1, outside: 4 };
     if (car && car.diesel) return { rpm: 2100 + 180 * w, speed: 92 + 6 * w, gear: 6, mode: 1, coolant: 88, outside: 4, soot: 22.4, ash: 31, load: 46,
         pfTemp: 360 + 10 * w2, egt: 390 + 12 * w, engLoad: 58 + 6 * w2, adblue: 62, dp1: 34 + 3 * w2, catT1: 410 + 10 * w, regenState: 0, sinceKm: 380, gapKm: 870,
-        adblueKm: 6200, noxIn: 310 + 40 * w2, noxOut: 14 + 4 * w, scrClean: 95 };
+        adblueKm: 6200, noxIn: 310 + 40 * w2, noxOut: 14 + 4 * w, scrClean: 95,
+        // the engine page (T103): rail bar, boost and ambient hPa absolute, EGR %, air mg a stroke, injectors mg in firing order
+        rail: 1240 + 30 * w, railAsk: 1250 + 30 * w, boost: 2440 + 40 * w2, boostAsk: 2470 + 40 * w2, ambient: 1015, egr: 18 + 2 * w2, egrAsk: 20,
+        airMass: 412 + 12 * w, airAsk: 420 + 12 * w, fuelSince: 38.6, inj: [0.1, -0.2, 0.4, 0.2, -0.1, 0.3], sinceLongest: 1040 };
     const v8 = car && car.banks === 2;
     return { rpm: 3400 + 260 * w, speed: 92 + 6 * w, gear: 3, mode: 1, coolant: 91, outside: 4, soot: v8 ? 11.8 : 9.1, ash: v8 ? 19 : 14, load: 38,
         pfTemp: 560 + 12 * w2, egt: (v8 ? 680 : 640) + 14 * w, exVanos: 12.5 + w, engLoad: 72 + 6 * w2,

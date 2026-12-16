@@ -258,9 +258,9 @@ mgu.run({
          * were asked (or in an older version were always asked) by the petrol list: what that found is forgotten once.
          */
         const catalog = () => {
-            const cat = M.catalogFor(engineFacts().fuel);
+            const cat = M.catalogFor(engineFacts().fuel, engineFacts().index);
             if (cat !== catNow) { if (catNow) Object.keys(pick).forEach((k) => { delete pick[k]; }); catNow = cat; }
-            if (cat === M.CATALOG_DIESEL && caps().list !== 'diesel') {
+            if (M.isDieselCatalog(cat) && caps().list !== 'diesel') {
                 const c = caps();
                 Object.keys(M.CATALOG).concat(Object.keys(cat)).forEach((k) => { delete c[k]; delete v[k]; delete at[k]; });
                 c.list = 'diesel';
@@ -298,6 +298,11 @@ mgu.run({
             return out;
         }
         const FAST = ['egt', 'pfTemp', 'soot', 'load', 'engLoad', 'regenState', 'noxIn', 'noxOut'], SLOW = ['ash', 'exVanos', 'catO2', 'sinceKm', 'gapKm', 'adblueKm', 'scrClean', 'dpDde', 'lastSootFrom', 'lastSootTo', 'filterLeftKm', 'adblueL'];
+        // a diesel's engine page (T103): asked with the slow values, so the page can appear, and every round while it shows;
+        // the injectors only as many as the engine has cylinders. A petrol's list has none of these: nothing more is asked
+        const ENGINE_FAST = ['rail', 'railAsk', 'boost', 'boostAsk', 'egr', 'egrAsk', 'airMass', 'airAsk'];
+        const engineSlow = () => ['ambient', 'fuelSince'].concat(M.INJ.slice(0, Math.min(6, Number(engineFacts().cylinders) || 6)));
+        const enginePage = () => { try { return V.page === M.ENGINE && V.mode === 'main'; } catch (e) { return false; } };
         let slowAt = 0;
         let engineNow = null;            // the engine of the last frame: the regeneration's temperatures follow its filter
         const regen = new M.Regen(P.regens, () => E.filterFigures(engineNow), P.sinceKm);
@@ -310,9 +315,10 @@ mgu.run({
                     // one round that throws does not end the reads while the page shows: the next one goes out (F249)
                     try {
                         if (useDemo() || !link.available) { await sleep(1000); continue; }
-                        const keys = FAST.concat(Date.now() - slowAt > 30000 ? SLOW : []);
-                        if (keys.length > FAST.length) slowAt = Date.now();
-                        if (keys.length > FAST.length) await readEngine();      // first: the fuel says which list to ask
+                        const slow = Date.now() - slowAt > 30000;
+                        const keys = FAST.concat(slow || enginePage() ? ENGINE_FAST : [], slow ? SLOW.concat(engineSlow()) : []);
+                        if (slow) slowAt = Date.now();
+                        if (slow) await readEngine();      // first: the fuel says which list to ask
                         const got = await readValues(keys);
                         Object.keys(got).forEach((k) => { if (shown && got[k] !== null) put(k, got[k]); });
                         afterRead();
@@ -358,6 +364,8 @@ mgu.run({
             if (regen.changed) { regen.changed = false; P.regens = regen.history; save(); }
             // the counter is kept, so one that finished with the app closed is noticed at the next start
             if (regen.since != null && (P.sinceKm == null || Math.abs(P.sinceKm - regen.since) >= 1)) { P.sinceKm = regen.since; save(); }
+            // the longest stretch between two the app saw, for the bar on the engine page (T453)
+            if (regen.since != null && regen.since > (P.sinceLongest || 0) + 1) { P.sinceLongest = Math.round(regen.since); save(); }
             const soot = fresh('soot');
             if (soot != null && now - lastSootAt > 10 * MIN) { lastSootAt = now; P.soots = (P.soots || []).concat([[now, Math.round(soot * 10) / 10]]).filter((p) => now - p[0] < 57 * M.DAY).slice(-1400); save(); }
             const load = fresh('load');
@@ -549,7 +557,10 @@ mgu.run({
                     egt: fresh('egt', 10000), exVanos: fresh('exVanos', 120000), engLoad: fresh('engLoad', 10000), adblue: fresh('adblue', 120000), dp1: dpOwn ? dpDde : dpObd, dp2: fresh('dp2', 120000), catT1: fresh('catT1', 120000), catT2: fresh('catT2', 120000),
                     regenState: fresh('regenState', 10000), sinceKm: fresh('sinceKm', 120000), gapKm: fresh('gapKm', 120000),
                     lastSootFrom: fresh('lastSootFrom', 120000), lastSootTo: fresh('lastSootTo', 120000), filterLeftKm: fresh('filterLeftKm', 120000), adblueL: fresh('adblueL', 120000),
-                    adblueKm: fresh('adblueKm', 120000), noxIn: fresh('noxIn', 10000), noxOut: fresh('noxOut', 10000), scrClean: fresh('scrClean', 120000) },
+                    adblueKm: fresh('adblueKm', 120000), noxIn: fresh('noxIn', 10000), noxOut: fresh('noxOut', 10000), scrClean: fresh('scrClean', 120000),
+                    rail: fresh('rail', 10000), railAsk: fresh('railAsk', 10000), boost: fresh('boost', 10000), boostAsk: fresh('boostAsk', 10000), ambient: fresh('ambient', 120000),
+                    egr: fresh('egr', 10000), egrAsk: fresh('egrAsk', 10000), airMass: fresh('airMass', 10000), airAsk: fresh('airAsk', 10000), fuelSince: fresh('fuelSince', 120000),
+                    inj: M.INJ.map((k) => fresh(k, 120000)), sinceLongest: P.sinceLongest || null },
                     hist: hist, regens: P.regens, loads: P.loads, soots: P.soots || [], loadsKm: P.loadsKm, drives: P.drives, ash: P.ash, kmNow: Math.round(P.km),
                     warm: P.warm, warmWhen: P.warmWhen, warmOutside: P.warmOutside, lightOffs: P.lightOffs, starts: P.starts,
                     flapLog: P.flapLog, flapWeekLog: P.flapLog, setup: P.setup, setupFound: P.setupFound || {} };
@@ -570,6 +581,15 @@ mgu.run({
             const regenEnd = S.engine && S.engine.filter === 'dpf' ? Number(settings.get('regenEnd') || M.REGEN_TARGET) || M.REGEN_TARGET : null;
             if (!d) S.regen = regen.now(now, regenEnd);
             else if (V.regenDemo) S.regen = DEMO.regenNow(regenEnd);
+            // the diesel filter's messages (T453): once a drive, once a regeneration, for 20 s (model.js dieselNotice)
+            if (!d) {
+                const sv = S.v, byCar = M.untilByAverage(sv.sinceKm, sv.gapKm);
+                P.notes = P.notes || {};
+                S.notice = M.dieselNotice({ dpf: !!(S.engine && S.engine.filter === 'dpf'), driveId: drive && fresh('rpm') > 0 ? drive.start : null,
+                    regenStart: S.regen ? S.regen.start : null, untilKm: byCar != null ? byCar : M.untilBySoot(sv.soot, sv.sinceKm, sv.lastSootTo, sv.lastSootFrom),
+                    typicalMins: M.typicalRegenMins(P.regens) }, P.notes, now);
+                if (P.notes.changed) { delete P.notes.changed; save(); }
+            }
             return S;
         }
 
@@ -587,6 +607,8 @@ mgu.run({
 
         const A = {
             tab: (i) => { V.page = i; changed(); },
+            // a filter message put away before its 20 s (T453)
+            noticeOff: () => { if (S && S.notice && P.notes) { P.notes[S.notice.key + 'At'] = 0; save(); } changed(); },
             help: () => { V.mode = V.mode === 'help' ? 'main' : 'help'; changed(); },
             settings: () => { V.mode = V.mode === 'settings' ? 'main' : 'settings'; changed(); },
             back: () => { V.mode = 'main'; changed(); },
