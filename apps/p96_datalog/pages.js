@@ -410,10 +410,15 @@ function cockpitTile(cv, m, key, x, y, w, h, opts) {
             cv.text(cap, sx, gc.y + 20, 15, C.soft, { font: 'label', align: 'center', literal: true });
         };
         gtxt(v.gLong, 'long', gx + gw * 0.15); gtxt(v.gLat, 'lat', gx + gw * 0.85);
+        // the peak hold (T356): the most of each since the last tap on the tile, which clears it
+        const pk = m.gPeak || {}, ptxt = (val, sx) => { if (isNum(val)) cv.text('max ' + val.toFixed(2), sx, gc.y + 40, 13, C.dim, { font: 'label', align: 'center', literal: true }); };
+        if (rh >= 150) { ptxt(pk.long, gx + gw * 0.15); ptxt(pk.lat, gx + gw * 0.85); }
+        if (!opts.edit && cv.target && m.gPeakReset) cv.target(x, y, w, h, () => m.gPeakReset(), 'ck|gpeak', 6);
         const total = isNum(v.gLong) && isNum(v.gLat) ? Math.hypot(v.gLong, v.gLat) : null;
         const ts = isNum(total) ? total.toFixed(2) : '--', tw = cv.textWidth(ts, 32, { font: 'bold', literal: true });
         cv.text(ts, gc.x - (tw + 16) / 2, gy + rh * 0.86, 32, C.strong, { font: 'bold', literal: true });
         cv.text('G', gc.x - (tw + 16) / 2 + tw + 3, gy + rh * 0.86, 18, C.strong, { font: 'bold', literal: true });
+        if (isNum(pk.total) && rh >= 150 && gw >= 260) cv.text('max ' + pk.total.toFixed(2), gx + gw - 14, gy + rh * 0.86, 13, C.dim, { font: 'label', align: 'right', literal: true });
         if (gen.a < 1) cv.alpha(1);
         return;
     }
@@ -1335,8 +1340,26 @@ const HOLDS = { oil: 'the engine oil', gearbox: 'the gearbox oil', coolant: 'the
 /** The minutes words: 0 warm, a number "in about N min", null not warming yet. */
 const etaWords = (e) => (e === 0 ? 'warm' : isNum(e) ? 'warm in about ' + e + ' min' : 'not warming yet');
 let lastWhy = '';         // the reason line as it fades out
+/*
+ * Back to Now once warm (T356, I277): watched cold on this page, then everything that frees the revs is warm, the page
+ * goes back to Now JUMP_MS later; a tap on the ring stays. Leaving the page, or 2 s without drawing it, starts over, so a
+ * car that is warm when the page is opened never jumps. Returns the seconds left, or null when no jump is coming.
+ */
+const JUMP_MS = 5000;
+function warmJump(m, st, now) {
+    let j = m.ui.warmJump;
+    if (!j || now - (j.seen || 0) > 2000 || now < (j.seen || 0)) j = m.ui.warmJump = { cold: false, at: 0 };
+    j.seen = now;
+    if (j.stay || !st.known) return null;
+    if (st.cold) { j.cold = true; j.at = 0; return null; }
+    if (!j.cold) return null;
+    if (!j.at) j.at = now;
+    if (now - j.at >= JUMP_MS) { m.ui.warmJump = null; m.ui.page = 'Now'; return null; }
+    return Math.ceil((JUMP_MS - (now - j.at)) / 1000);
+}
 function pageWarmup(cv, m, t) {
     const U = units(m), st = m.warmup(), W = M.W, eta = st.eta || {}, parts = st.parts;
+    const back = warmJump(m, st, Date.now());
     const hh = UI.hh(), RP = 48, rr = Math.min(150, Math.round(hh * 0.3)), cx = L + RP + rr - 22, cy = T + Math.round(hh / 2), x0 = L + 2 * (RP + rr);
     /* the ring: the safe limit now, the red part up to the redline not allowed yet. It ends at the redline, so "full
        revs allowed" is the whole ring (owner 2026-12-03 20:23: allowed now, yet the ring stopped at 6 500 of 8 000) */
@@ -1365,7 +1388,9 @@ function pageWarmup(cv, m, t) {
     const sh = st.shift || { rpm: st.redline, cold: false, word: null }, sy = wy + 24 * k;
     // (the word, COLD GEARBOX, only when the reason line above does not already say it)
     line('shift ' + rpmText(sh.rpm) + ' rpm' + (sh.cold && sh.word && !(why && st.by) ? '  ' + sh.word : ''), sy, 16, sh.cold ? C.amber : C.soft);
-    cv.text('redline ' + rpmText(st.redline) + ' rpm', cx, Math.min(cy + rr + 46, T + hh - 6), 15, C.dim, { align: 'center', literal: true });
+    cv.text(back !== null ? 'Back to Now in ' + back + ' s, tap to stay' : 'redline ' + rpmText(st.redline) + ' rpm', cx,
+        Math.min(cy + rr + 46, T + hh - 6), 15, back !== null ? C.green : C.dim, { align: 'center', literal: true });
+    if (back !== null && cv.target) cv.target(cx - rr, cy - rr, 2 * rr, 2 * rr + 50, () => { m.ui.warmJump = { stay: true, seen: Date.now() }; }, 'go|warmstay', rr);
     /* one card for each part this car reports */
     const gap = 18, ks = ['oil', 'coolant', 'gearbox'].filter((k) => parts[k]), th = Math.floor((hh - 14) * 0.56), bh = hh - 14 - th;
     const cw = ks.length ? Math.floor((R - x0 - (ks.length - 1) * gap) / ks.length) : 0;

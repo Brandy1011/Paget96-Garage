@@ -11,7 +11,8 @@ side by side. After a cold start, Warm-up shows how far you may rev while the oi
 limit, when full revs are allowed and what to do meanwhile. The coolant and the gearbox oil also count as warm once they
 stop rising within 15 °C of their mark, as the car holds them lower under load; the engine oil must reach its mark. After
 hard use the page asks to let the engine idle for some seconds (30 s plus 3 s for each hard second, at most 180 s) so the
-turbo cools; these numbers are ours, not BMW figures.
+turbo cools; these numbers are ours, not BMW figures. Watched while it warms, the page goes back to Now 5 s after
+everything is warm; a tap on the ring stays.
 
 **Home-screen widget.** Datalog's widget shows the Warm-up page's safe rev limit now, what holds it and when full revs
 come (a guess from how fast the oils warmed in the last two minutes), with a bar up to the redline; once everything is
@@ -278,7 +279,7 @@ and Units (metric or imperial).
 
 **Map under the track** (Settings, off by default): on the Laps page, the roads round a learned track under it, from the OpenStreetMap map pack the HUD keeps for its speed limit (or a pack in Datalog's own maps/ folder). Reads only: nothing is fetched or sent, and the track's place never leaves the car. Map data (c) OpenStreetMap contributors, ODbL.
 
-**G meter** (Settings, Speeding up on top by default): on the Cockpit's G tile the dot goes up when the car speeds up; Braking on top turns it round, so the dot goes up on a brake, the way the weight moves to the front wheels.
+**G meter** (Settings, Speeding up on top by default): on the Cockpit's G tile the dot goes up when the car speeds up; Braking on top turns it round, so the dot goes up on a brake, the way the weight moves to the front wheels. The tile also holds the most g along, across and in total since the last tap on it; a tap clears them.
 
 **Yellow band** (Settings, At the shift point by default): the Cockpit's Engine speed tile has a bar from 0 to the end of the rev scale, white, then yellow from the shift point (or 500, 1000 or 1500 rpm before it) to the redline, then red. While the oil is cold there is no yellow and the red starts at the safe limit of the Warm-up page. The Engine speed and Boost bars mark their highest value of the last 3 seconds, with the number in the tile's top right corner (PEAK). After an upshift the Engine speed tile says for 3 seconds how it was timed against the shift point of the moment (the red line less 300 rpm, lower while the oil is cold): SPOT ON, EARLY, LATE, COLD REV or LIMITER; a gentle shift far under the shift point gets no word. The same choices as the HUD's Yellow band.
 

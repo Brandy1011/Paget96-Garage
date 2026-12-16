@@ -142,6 +142,7 @@ class Model {
         this.lapMap = new LM.LapMap({ log: this.o.log, dirs: [path.join(__dirname, 'maps'), dd ? path.join(dd, 'maps') : null,
             path.join(__dirname, '..', 'p96_hud', 'maps'), path.join(__dirname, '..', 'p96_hud', 'data', 'maps')].filter(Boolean) });
         this.gTrail = [];
+        this.gPeak = { long: null, lat: null, total: null };
         // the car's own shift recommendation (T398): main.js puts what the car sends
         this.shiftArrow = new ShiftArrow();
         this.ui = { page: 'Now', view: 'main', topic: 0, logSession: 0, logOff: 0, logRun: null, cmpA: null, cmpB: null };
@@ -314,7 +315,7 @@ class Model {
         if (demo !== this.wasDemo) {
             this.wasDemo = demo; this.cold = null;
             HIST.forEach((k) => { this.h1[k].length = 0; this.h10[k].length = 0; });
-            this.warmTrack.reset(); this.warmCool.reset();
+            this.warmTrack.reset(); this.warmCool.reset(); this.gPeakReset();
         }
         if (demo) {
             this._demoOn(t);
@@ -422,6 +423,11 @@ class Model {
         v.wheels = s.wheels(v.wheelsRaw);
         if (num(v.gLong) !== null || num(v.gLat) !== null) this.gTrail.push([num(v.gLat) || 0, num(v.gLong) || 0]);
         while (this.gTrail.length > 30) this.gTrail.shift();
+        // the G meter's peak hold (T356): the most forward or braking, sideways and total g since the last reset (a tap)
+        const pk = this.gPeak, gl = num(v.gLong), gt = num(v.gLat);
+        if (gl !== null) pk.long = Math.max(pk.long || 0, Math.abs(gl));
+        if (gt !== null) pk.lat = Math.max(pk.lat || 0, Math.abs(gt));
+        if (gl !== null && gt !== null) pk.total = Math.max(pk.total || 0, Math.hypot(gl, gt));
         if (s !== this.realSlide) return;
         this._gAtRest(t, v);
         const last = s.list[s.list.length - 1], now = JSON.stringify(s.learned());
@@ -462,6 +468,9 @@ class Model {
         st.eta = eta;
         return st;
     }
+
+    /** The G meter's peak hold back to nothing (T356): a tap on the G tile, and the demo going on or off. */
+    gPeakReset() { this.gPeak = { long: null, lat: null, total: null }; }
 
     /** The newest graded upshift of the last 3 s (T282): { word, rpm, gear } or null. */
     upshift() { const g = this[this.isDemo() ? 'upDemo' : 'upReal']; return g ? g.shown(this.lastT || Date.now(), 3000) : null; }
