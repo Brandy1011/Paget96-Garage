@@ -25,7 +25,9 @@
  *       lap: { name, time, delta }, cue: { from, at, shift, limiter }, blink, turn: { dir, dist, unit, road, eta },
  *       mode, cold: null | { rpm, by, word, redline } (cold.js: redline is then the safe limit, cold.redline the engine's;
  *       word: why the shift point is lowered, from lib/warmup.js shift, I54),
- *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit) }
+ *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit),
+ *       letter: null | 'D' | 'S' | 'M' (the drive letter before the gear, T397),
+ *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -153,9 +155,37 @@ function arrow(cv, x, y, dir, c) {
     cv.triangle([[cx + m * 8, y + 4], [cx + m * 24, y + 18], [cx + m * 8, y + 32]], c);
 }
 
+// the drive letter's colour (T397): D in the HUD's blue, S yellow, M red
+const LETTER = { D: P.acc, S: P.mid, M: P.high };
+/**
+ * The gear centred on x at size, with its drive letter before it where the frame has one (T397: D3); in D with no gear
+ * the letter alone. Returns the centre x of the gear number, for the glow line under it.
+ */
+function gearText(cv, x, y, size, f) {
+    const L = f.letter && LETTER[f.letter] ? f.letter : null;
+    if (!L) { T(cv, f.gear == null ? '-' : f.gear, x, y, size, gearCol(f), { font: 'bold', align: 'center' }); return x; }
+    if (f.gear == null) { T(cv, L, x, y, size, LETTER[L], { font: 'bold', align: 'center' }); return x; }
+    T(cv, L, x - size * 0.4, y, size * 0.58, LETTER[L], { font: 'bold', align: 'center' });
+    T(cv, f.gear, x + size * 0.25, y, size, gearCol(f), { font: 'bold', align: 'center' });
+    return x + size * 0.25;
+}
 function gear(cv, x, y, f) {
-    T(cv, f.gear == null ? '-' : f.gear, x, y, 120, gearCol(f), { font: 'bold', align: 'center' });
-    glowLine(cv, x - 34, y + 16, 68);
+    const gx = gearText(cv, x, y, 120, f);
+    glowLine(cv, gx - 34, y + 16, 68);
+}
+/**
+ * A tyre off its pressure (T197, lowtyre.js): the car from above in a box about 64 x 90 around (x, y) at its top, the
+ * tyres lit red or orange, the worst one's pressure under it. t: { wheels: { FL: 'high' | 'mid' | null }, value, unit, tone }.
+ */
+function tyrePic(cv, x, y, t) {
+    const body = [150, 210, 250, 110];
+    cv.strokeRoundRect(x - 18, y, 36, 62, 10, 2, body);
+    const at = { FL: [x - 27, y + 6], FR: [x + 17, y + 6], RL: [x - 27, y + 36], RR: [x + 17, y + 36] };
+    Object.keys(at).forEach((w) => {
+        const c = t.wheels[w] === 'high' ? P.high : t.wheels[w] === 'mid' ? P.mid : [150, 210, 250, 120];
+        cv.roundRect(at[w][0], at[w][1], 10, 20, 3, c);
+    });
+    if (t.value != null) T(cv, t.value + (t.unit ? ' ' + t.unit : ''), x, y + 88, 22, t.tone === 'high' ? P.high : P.mid, { font: 'bold', align: 'center' });
 }
 /**
  * The speed limit sign (limit.js), light on the glass like everything else: a ring and the number. A mapped limit has
@@ -175,11 +205,16 @@ const hasSign = (f) => !!(f.limit && f.limit.limit);
 function drive(cv, f) {
     const cx = 400;
     gear(cv, cx, 160, f);
-    // the sign takes the fourth readout's place
-    const rs = (f.readouts || []).slice(0, hasSign(f) ? 3 : 4), at = [cx - 330, cx - 170, cx + 170, cx + 330];
-    if (hasSign(f)) sign(cv, at[3], 122, 44, f.limit);
+    // the sign takes the fourth readout's place, a low tyre (T197) the one before it
+    const ty = f.tyre ? 1 : 0, sg = hasSign(f) ? 1 : 0;
+    const rs = (f.readouts || []).slice(0, 4 - sg - ty), at = [cx - 330, cx - 170, cx + 170, cx + 330];
+    if (sg) sign(cv, at[3], 122, 44, f.limit);
+    if (ty) tyrePic(cv, at[3 - sg], 72, f.tyre);
     rs.forEach((r, i) => readout(cv, at[i], 82, r));
-    [cx - 250, cx - 90, cx + 90, cx + 250].forEach((x, i) => { if (rs.length + (hasSign(f) ? 1 : 0) > (i < 2 ? i + 1 : i)) cv.fillRect(x, 76, 1.5, 84, P.line); });
+    // a thin line between two filled places, and beside the gear when both sides have something
+    const occ = at.map((x, i) => i < rs.length || (sg && i === 3) || (ty && i === 3 - sg));
+    const both = (occ[0] || occ[1]) && (occ[2] || occ[3]);
+    [occ[0] && occ[1], both, both, occ[2] && occ[3]].forEach((on, i) => { if (on) cv.fillRect([cx - 250, cx - 90, cx + 90, cx + 250][i], 76, 1.5, 84, P.line); });
     tach(cv, cx - 320, 234, 560, 16, f);
     coldWord(cv, cx - 320, 274, f);
     rpmText(cv, cx + 262, 252, f);
@@ -187,8 +222,8 @@ function drive(cv, f) {
 function track(cv, f) {
     const cx = 400, lap = f.lap || {};
     lights(cv, cx - 330, 36, 660, 22, f);
-    T(cv, f.gear == null ? '-' : f.gear, cx, 186, 128, gearCol(f), { font: 'bold', align: 'center' });
-    glowLine(cv, cx - 34, 202, 68);
+    const gx = gearText(cv, cx, 186, 128, f);
+    glowLine(cv, gx - 34, 202, 68);
     T(cv, lap.name || 'Lap', cx - 306, 120, 22, P.sub);
     T(cv, lap.time || '--', cx - 306, 174, 48, P.text, { font: 'bold' });
     T(cv, 'Delta', cx + 124, 120, 22, P.sub);
@@ -205,7 +240,7 @@ function turn(cv, f) {
     if (t.road && drawable(t.road, 24)) T(cv, t.road, cx - 130, 160, 24, P.sub);
     if (t.eta) T(cv, t.eta, cx + 210, 124, 20, P.sub, { align: 'right' });
     if (hasSign(f)) sign(cv, cx + 300, 126, 40, f.limit);
-    T(cv, f.gear == null ? '-' : f.gear, cx - 270, 266, 64, gearCol(f), { font: 'bold', align: 'center' });
+    gearText(cv, cx - 270, 266, 64, f);
     tach(cv, cx - 220, 252, 470, 14, f);
     coldWord(cv, cx - 220, 290, f);
     rpmText(cv, cx + 262, 264, f);
@@ -249,8 +284,9 @@ function ticks(cv, x, y, w, f) {
 }
 function minimal(cv, f) {
     const cx = 400;
-    T(cv, f.gear == null ? '-' : f.gear, cx - 130, 170, 110, gearCol(f), { font: 'bold', align: 'center' });
-    glowLine(cv, cx - 160, 186, 60);
+    const gx = gearText(cv, cx - 130, 170, 110, f);
+    glowLine(cv, gx - 30, 186, 60);
+    if (f.tyre) tyrePic(cv, cx - 300, 92, f.tyre);
     T(cv, isNum(f.speed) ? Math.round(f.speed) : '--', cx + 150, 170, 110, P.text, { font: 'bold', align: 'right' });
     T(cv, f.speedUnit || 'km/h', cx + 162, 170, 24, P.sub);
     if (hasSign(f)) sign(cv, cx + 300, 132, 44, f.limit);
@@ -291,4 +327,4 @@ function draw(canvas, f) {
     return canvas;
 }
 
-module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), layoutOf, segCol, bandOf, drawable, P };
+module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), layoutOf, segCol, bandOf, drawable, P, LETTER };

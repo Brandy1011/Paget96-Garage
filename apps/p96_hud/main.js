@@ -33,6 +33,9 @@ const { MapGet } = require('./mapget');
 const { Panel, freshTyres } = require('./panel');
 const { Guard } = require('./guard');
 const { ShiftCue } = require('./shiftcue');
+const { Temps } = require('./temps');
+const LowTyre = require('./lowtyre');
+const { GearHold, letterOf } = require('./gearletter');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -148,12 +151,22 @@ mgu.run({
             f.band = H.bandOf(f, val('shiftBand'));
             return f;
         }
+        // the temperatures when they matter (T196, T367), the gear held through a shift with its letter (T397)
+        const temps = new Temps(), gearHold = new GearHold();
+        /** A tyre off its pressure (T197) in the driver's unit, or null. */
+        function tyreOf() {
+            if (val('hudTyre') === false) return null;
+            const lo = LowTyre.low(outer.tyres, Date.now());
+            if (!lo) return null;
+            const U = UNITS.of(val('units')), v = U.press(lo.bar);
+            return { wheels: lo.wheels, value: typeof v === 'number' && isFinite(v) ? v.toFixed(U.pressU === 'psi' ? 0 : 1) : null, unit: U.pressU, tone: lo.tone };
+        }
         /** The car's values, or the demo drive. */
         function frameOf(t) {
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
-            // no car and no demo: one still example (the page rests, D36); the demo drives it
-            if (!usingDemo() && !car.carPresent()) return Object.assign(D.frameAt(3600, r), { example: true });
+            // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
@@ -162,13 +175,16 @@ mgu.run({
             const redline = g.redline, shift = g.shift;
             const n = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
             const kmh = n(val('speedAs') === 'dash' ? dash.of(d.speed, t) : d.speed);
-            const temp = (label, x) => ({ label: label, value: n(x) == null ? null : String(Math.round(x)), unit: '°C', tone: n(x) != null && x < 60 ? 'cold' : null });
+            const letter = letterOf(d.stage, val('gearLetter') === true), gr = gearHold.step(d.stage, d.gear, t);
             return {
-                gear: d.stage && d.stage !== 'D' ? d.stage : d.gear > 0 ? d.gear : d.gear === -1 ? 'R' : d.gear === 0 ? 'N' : null,
+                // in D with the letter on and no gear (standing, or the car between gears past the hold): the letter alone
+                gear: d.stage && d.stage !== 'D' ? d.stage : gr > 0 ? gr : letter ? null : gr === -1 ? 'R' : gr === 0 ? 'N' : null,
+                letter: letter, tyre: tyreOf(),
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline),
-                readouts: [temp('Oil', d.oil), temp('Water', d.coolant), { label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }],
+                readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
+                    .concat([{ label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }]),
                 lap: { name: 'Lap', time: null, delta: null }, turn: nav.view() || { dir: null, dist: null, road: null },
                 // the sign against the true speed: the margin is the driver's, the dashboard's lead is not added to it
                 limit: limitOn() ? limit.view(n(d.speed), Number(val('limitOver')) || 10) : null,
