@@ -21,6 +21,7 @@ const UI = require('../lib/ui');
 if (process.env.GARAGE_LAYOUT) UI.setLayout(process.env.GARAGE_LAYOUT);
 const M = require('../apps/p96_standby/model');
 const P = require('../apps/p96_standby/pages');
+const VL = require('../apps/p96_standby/valet');
 
 // --car <id>: the Glance of one demo car of lib/engine.js (the compatibility gallery), nothing else
 let argv = process.argv.slice(2), CAR = null;
@@ -35,6 +36,8 @@ for (let k = 59; k >= 0; k--) { const d = M.Demo.values(T0 - k * 10000); hist.ou
 function values(t) {
     const v = M.Demo.values(t, CAR);
     v.outsideHist = hist.outside; v.voltsHist = hist.volts; v.drives = drives; v.book = M.Demo.book(T0, CAR); v.has = (k) => v[k] !== undefined && v[k] !== null;
+    // the Valet tab: the app's own demo log (valet.js demo, an afternoon at a garage)
+    v.valet = VL.demo(T0).report();
     // the parking note as the app's demo has it (main.js park()): a Parked here card on Glance, the note on the Clock once written
     v.parked = st.parkNote === undefined ? null : { at: T0 - 25 * 60000, km: 14.2, text: st.parkNote };
     return v;
@@ -78,6 +81,7 @@ const files = [
     shot('drive', { tab: 2 }),
     shot('trips', { tab: 3 }),
     shot('popup-trips', { tab: 3 }, 4.2, P.INFO.trips),
+    shot('valet', { tab: 4 }),
     shot('help', { page: 'help' }, 2.2),
     shot('settings', { page: 'settings' }),
     shot('popup', { tab: 1 }, 2.4, P.INFO.outside),
@@ -88,18 +92,19 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sbshots-'));
 let k = 0;
 const put = (t, popup) => fs.writeFileSync(path.join(tmp, ('000' + k++).slice(-4) + '.png'), frame(t, popup).png);
 Object.assign(st, { page: 'main', tab: 0, menuA: 1, nightP: 0, now: T0, settings: SET });
-for (let i = 0; i < 12; i++) put(i / 8);                                        // the clock with its menu
-for (let i = 0; i <= 8; i++) { st.menuA = 1 - i / 8; put(1.5 + i / 8); }        // the menu fades out
-for (let i = 0; i < 10; i++) { st.now = T0 + i * 1500; put(2.6 + i / 8); }      // 21:46 becomes 21:47, nothing moves
-for (let i = 0; i <= 12; i++) { st.nightP = i / 12; put(4 + i / 8); }           // night comes
-for (let i = 0; i < 4; i++) put(5.6 + i / 8);
+for (let i = 0; i < 8; i++) put(i / 8);                                         // the clock with its menu
+for (let i = 0; i <= 4; i++) { st.menuA = 1 - i / 4; put(1 + i / 8); }          // the menu fades out
+for (let i = 0; i < 6; i++) { st.now = T0 + i * 2500; put(2 + i / 8); }         // 21:46 becomes 21:47, nothing moves
+for (let i = 0; i <= 5; i++) { st.nightP = i / 5; put(3 + i / 8); }             // night comes
+for (let i = 0; i < 3; i++) put(4.2 + i / 8);
 st.menuA = 1; st.nightP = 0;
-// the pages held a second each, the popup and How to use a little longer: 92 frames keep the GIF under 3 MB
-[1, 2, 3].forEach((tab) => { st.tab = tab; for (let i = 0; i < 8; i++) put(i / 8); });
+// the pages held most of a second each, the popup and How to use as long: 58 frames keep the GIF under 3 MB
+// (the pages grew since December 12 and the Valet tab came; 92 and then 69 frames went over)
+[1, 2, 3, 4].forEach((tab) => { st.tab = tab; for (let i = 0; i < 5; i++) put(i / 8); });
 st.tab = 1;
-for (let i = 0; i < 10; i++) put(i / 8, P.INFO.outside);
+for (let i = 0; i < 5; i++) put(i / 8, P.INFO.outside);
 st.page = 'help';
-for (let i = 0; i < 10; i++) put(i / 8);
+for (let i = 0; i < 5; i++) put(i / 8);
 const gif = path.join(out, 'standby.gif');
 execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'frames_to_gif.py'), tmp, gif, '8'], { stdio: 'inherit', timeout: 300000 });
 fs.readdirSync(tmp).forEach((n) => fs.unlinkSync(path.join(tmp, n)));

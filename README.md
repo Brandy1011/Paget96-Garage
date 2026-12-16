@@ -518,6 +518,7 @@ time stays, large and dim on black, in the colour of your ambient light. Standby
 | Clock with a parking note | ![](docs/media/p96_standby/clock-parked.png) |
 | Last drive | ![](docs/media/p96_standby/drive.png) |
 | Trips: every drive, the months, since refuelling | ![](docs/media/p96_standby/trips.png) |
+| Valet: what happened while you were away | ![](docs/media/p96_standby/valet.png) |
 | Card info | ![](docs/media/p96_standby/popup.png) |
 | How to use | ![](docs/media/p96_standby/help.png) |
 | Settings | ![](docs/media/p96_standby/settings.png) |
