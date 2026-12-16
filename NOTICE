@@ -42,7 +42,8 @@ cauliflowermossgrape); the files say which parts they are.
 Electric (apps/p96_electric: range.js, and parts of model.js and main.js) adapts eDrive of
 idrive7-apps (apps/edrive: range.js, main.js, live.js): the range model as it is, the charge session
 rules, the reading plan and the battery units' identifiers in app.json. The fully electric cars'
-identifiers come from the OBDb captures of the iX3 and iX (CC BY-SA 4.0). HUD (apps/p96_hud: nav.js,
+identifiers come from the OBDb captures of the iX3 and iX, the drive motor's, inverter's and charger's
+from the OBDb capture of the 3 Series plug-in hybrid (github.com/OBDb, CC BY-SA 4.0). HUD (apps/p96_hud: nav.js,
 limiter.js) adapts Redline's directions and limiter. Those parts are used under the MIT license below
 (Copyright (c) 2026 cauliflowermossgrape); the files say which parts they are.
 

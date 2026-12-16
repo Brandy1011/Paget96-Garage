@@ -91,7 +91,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_electric/howto/thanks.gif" width="400" alt="Thanks"></td>
-<td><b>8. Thanks</b><br><br>The range model and many of the battery unit's identifiers come from eDrive in idrive7-apps by cauliflowermossgrape (MIT), the electric car identifiers from the OBDb captures (CC BY-SA 4.0).</td>
+<td><b>8. Thanks</b><br><br>The range model and many of the battery unit's identifiers come from eDrive in idrive7-apps by cauliflowermossgrape (MIT), the electric car, drive motor and charger identifiers from the OBDb captures (CC BY-SA 4.0).</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/howto/demo-data.gif" width="400" alt="Demo data"></td>

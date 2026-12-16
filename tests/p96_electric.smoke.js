@@ -15,6 +15,7 @@ process.env.GARAGE_MENU = 'off';
  *   - the head unit clock set back a year: the reads go on, and a battery health saved under a date to come is
  *     asked again (F401)
  *   - every page draws, live and in demo
+ *   - the Readings page: the drive motor, inverter and charger are asked only while it is shown, and shown decoded
  *
  *   node tests/p96_electric.smoke.js       (about 15 s)
  */
@@ -65,7 +66,12 @@ const SME = {
     0xDFA5: () => { const o = []; for (let i = 0; i < 96; i++) o.push.apply(o, u16((3.72 + (i === 7 ? -0.012 : 0)) / 0.001)); return o; },
     0xDDC0: () => u16(17 / 0.01).concat(u16(20 / 0.01), u16(18 / 0.01)),
 };
+// the drive electronics (0x1A) and the charger (0x15): 40.56 and 42.12 degC, inverter 39 degC, charger board 31.2, 3.7 kW at 94 %
+const EME = { 0xDEA6: () => u16(2600).concat(u16(2700)), 0xDE8C: () => { const o = u16(2500).concat(u16(2500), u16(2500)); while (o.length < 22) o.push(0); return o.concat(u16(2000)); } };
+const LAD = { 0xDE85: () => [0x5E, 0x5E].concat(u16(3700)) };
 function reply(target, sid, data) {
+    const other = target === 0x1A ? EME : target === 0x15 ? LAD : null;
+    if (other && sid === 0x22) { const g = other[(data[0] << 8) | data[1]]; return g ? [0x62, data[0], data[1]].concat(g()) : [0x7F, 0x22, 0x31]; }
     if (target !== 0x07) return null;        // nothing else answers: no engine unit was ever asked for anything
     if (sid !== 0x22) return [0x7F, sid, 0x11];
     const did = (data[0] << 8) | data[1], f = SME[did];
@@ -95,11 +101,12 @@ const signals = {
 const store = {}, changes = [];
 const settings = { get: (k) => store[k], set: (k, v) => { store[k] = v; changes.forEach((f) => f(k)); }, onChange: (f) => changes.push(f) };
 let lastCv = null, visible = null, renderFn = null;
+const texts = [];          // every text drawn, to find the Readings page's words
 const ctx = {
     log: { info() {}, warn() {}, error() {} }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
     spec: JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')),
     ui: { image: (n, cv) => { lastCv = cv; return Promise.resolve(); }, onClick() {}, onVisible: (f) => { visible = f; }, isVisible: () => false },
-    canvas: (w, h) => new Recorder(w, h),
+    canvas: (w, h) => { const r = new Recorder(w, h), tx = r.text.bind(r); r.text = function (s) { texts.push(String(s)); return tx.apply(null, arguments); }; return r; },
     loop: (name, fps, fn) => { renderFn = fn; return { kick() {} }; },
     onTab() {}, hideButton() {},
 };
@@ -146,15 +153,21 @@ async function tap(key) {
     assert.ok(log[log.length - 1].curve && log[log.length - 1].peakKw > 3, 'no power curve: ' + JSON.stringify(log[log.length - 1]).slice(0, 200));
     // every page draws, live
     for (let p = 0; p < 6; p++) { await tap('p96tab' + p); await frame(); }
-    // the Readings page draws the replies, the cells' long one too
+    // nothing asked of the drive electronics or the charger without the Readings page
+    assert.ok(!sent.some((s) => /^(1A|15) /.test(s)), 'the motor or charger asked without the Readings page');
+    // the Readings page: shown, it asks them and draws their values in words
     settings.set('readings', true);
-    await tap('p96tab' + require(path.join(dir, 'pages.js')).tabsFor({ kind: 'phev', settings: { readings: true } }).indexOf('Readings'));
-    assert.ok(await frame(), 'the Readings page did not draw');
+    const tabs = require(path.join(dir, 'pages.js')).tabsFor({ kind: 'phev', settings: { readings: true } });
+    await tap('p96tab' + tabs.indexOf('Readings'));
+    // until the replies are on the page, not only asked for (a busy machine answers later)
+    for (const end = realNow() + 10000; realNow() < end;) { car(30, 0); await sleep(100); texts.length = 0; await frame(); if (/3\.7 kW, 94 %/.test(texts.join(' | '))) break; }
+    const words = texts.join(' | ');
+    assert.ok(/motor 41, 42/.test(words) && /inverter 39, 39, 39/.test(words) && /charger 31/.test(words) && /3\.7 kW, 94 %/.test(words), 'Readings: ' + texts.filter((q) => q.length < 70).join(' | ').slice(0, 900));
     settings.set('readings', false);
     await tap('p96tab0');
-    // only reads, only to the battery unit
+    // only reads, only to the battery unit (and the motor and charger, for the Readings page)
     // (and the car's paint code, once, by lib/ui.js for every app: the vehicle order, read only)
-    sent.forEach((s) => assert.ok(/^07 22 /.test(s) || /^(40|10|60) 22 3F 1[CD]$/.test(s) || /^(10|40) 22 3F 06$/.test(s), 'unexpected request ' + s));
+    sent.forEach((s) => assert.ok(/^07 22 /.test(s) || /^1A 22 DE (A6|8C)$/.test(s) || /^15 22 DE 85$/.test(s) || /^(40|10|60) 22 3F 1[CD]$/.test(s) || /^(10|40) 22 3F 06$/.test(s), 'unexpected request ' + s));
     // the driving mode: nothing sent while the two choices are off, then once at a start (T76)
     const state = (n) => send('de.bmw.infrastructure.VehicleCondition', 'VehicleCondition', { statusConditionVehicle: n });
     const mode = (m) => send('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });

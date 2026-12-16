@@ -235,7 +235,7 @@ mgu.run({
                     else { const x = M.decodeFields(r, { did: c.did, fields: { v: c } }); v = x ? x.v : null; }
                 }
                 back.note(name + i, v !== null, mono());
-                if (v !== null) { if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
+                if (v !== null) { raws[name].value = v; if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
                 if (shape === 'first' && o === 'value') return { value: null, outcome: o };
             }
             return { value: null, outcome: outcome };
@@ -301,6 +301,11 @@ mgu.run({
                             const co = await read('coolant', cfg.coolant); if (co.value) live.coolant = co.value.t;
                             const li = await read('limits', cfg.limits);
                             if (li.value && M.isNum(live.packV)) live.limits = { chargeKw: li.value.chargeA * live.packV / 1000, dischargeKw: li.value.dischargeA * live.packV / 1000 };
+                        }
+                        // the drive motor, its inverter and the charger (T591): their identifiers are not yet confirmed on a car,
+                        // so they are asked only while the Readings page is shown, and shown there decoded beside their bytes
+                        if (shown && name === 'Readings' && every('drive', 5000)) {
+                            await read('motorT', cfg.motorT); await read('inverterT', cfg.inverterT); await read('charger', cfg.charger);
                         }
                         // a health saved under a date still to come (the clock was wrong then, or is now) counts as old
                         if (kind() === 'phev' && (st.sohT > now() || now() - st.sohT > SOH_EVERY) && every('soh', 3600000)) {

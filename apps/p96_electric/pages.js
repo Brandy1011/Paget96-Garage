@@ -153,7 +153,7 @@ const INFO = {
     fuel: { label: 'Fuel in the tank', title: 'Fuel that sits', draw: A.shareArt,
         text: 'A plug-in hybrid driven mostly on electricity keeps the same fuel for months. Fuel ages, and an engine that rarely runs warm collects water in its oil. Electric counts the days since the level last rose (a refuel) and the litres used each month; after 3 months it suggests a longer drive with the engine warm and using up the tank before you refill.' },
     readings: { label: 'Readings', title: 'The raw replies', draw: A.cellsArt,
-        text: 'Every value Electric asks the battery unit for, with the bytes it answered or why it did not. For checking a car whose identifiers differ.' },
+        text: 'Every value Electric asks the battery unit for, with the bytes it answered or why it did not. For checking a car whose identifiers differ. While this page is shown, a hybrid or electric car is also asked for the drive motor\'s and inverter\'s temperatures and the charger\'s power and efficiency, shown decoded when the car answers. Their identifiers come from another car\'s capture and are not yet confirmed on a car, so check them before you trust them.' },
 };
 
 /* ---------- small parts ---------- */
@@ -511,18 +511,32 @@ function pageNone(cv) {
         (x0 + x1) / 2, y0 + 290, 17, C.dim, { align: 'center', literal: true }, x1 - x0 - 80);
 }
 
+/** The drive motor's, inverter's and charger's values in words (T591), or '' for a value shown as bytes only. */
+function decoded(r) {
+    const x = r.value || {}, list = (ks) => ks.filter((k) => isNum(x[k])).map((k) => f(U.temp(x[k])));
+    if (r.name === 'motorT') { const l = list(['t1', 't2']); return l.length ? 'motor ' + l.join(', ') + ' ' + U.tempU : ''; }
+    if (r.name === 'inverterT') {
+        const l = list(['u', 'v', 'w']), o = [];
+        if (l.length) o.push('inverter ' + l.join(', ') + ' ' + U.tempU);
+        if (isNum(x.charger)) o.push('charger ' + deg(x.charger));
+        return o.join(', ');
+    }
+    if (r.name === 'charger') { const o = []; if (isNum(x.kw)) o.push(f(x.kw, 1) + ' kW'); if (isNum(x.eff)) o.push(f(x.eff) + ' %'); return o.join(', '); }
+    return '';
+}
+
 function pageReadings(cv, S) {
     const x0 = L(), x1 = Rr(), y0 = T(), H = UI.hh(), raws = S.raws || [];
     UI.card(cv, x0, y0, x1 - x0, H, 'Readings', { info: INFO.readings });
     if (!raws.length) { cv.text('Nothing asked yet', (x0 + x1) / 2, y0 + H / 2, 20, C.dim, { align: 'center', literal: true }); return; }
-    // the rows flow down a column, each as many lines as its reply needs (never cut: the cells' reply is long), then
-    // into a second column when one does not hold them all; what fits in neither is left out
+    // the rows flow down a column, each as many lines as its reply needs (never cut), then into a second column
+    // when one does not hold them all (the motor and charger rows come last); what fits in neither is left out
     const pitch = 32, more = 20, top = y0 + 80, bottom = y0 + H - 16;
     const cols = raws.length > Math.floor((H - 80) / pitch) ? 2 : 1, cw = (x1 - x0) / cols;
     const ix = cols > 1 ? 170 : 260, bx = cols > 1 ? 290 : 420, room = cw - bx - 20;
     let col = 0, y = top;
     for (const r of raws) {
-        const txt = r.ok ? r.bytes : r.why || 'not asked';
+        const dv = r.ok ? decoded(r) : '', txt = r.ok ? (dv ? dv + '   ' : '') + r.bytes : r.why || 'not asked';
         const need = Math.max(1, Math.ceil(cv.textWidth(txt, 15 * 0.85, { literal: true }) / room));
         if (y + (need - 1) * more > bottom) { if (++col >= cols) break; y = top; }
         const cx = x0 + col * cw;
@@ -552,7 +566,7 @@ const TOPICS = [
     { title: 'The mode, switched for you', draw: A.modeArt,
         text: 'For a plug-in hybrid, in Settings, both off until you turn them on.\n\nBattery Control at every start: the car always starts in Hybrid; a few seconds after it is ready to drive, Battery Control comes on with the charge target from the car\'s own menu.\n\nSport at a low charge: when the charge is down to your level, the Sport mode you chose comes on, so the engine does the work and the rest stays for later.\n\nEach acts once per drive. A mode you pick yourself is left alone.' },
     { title: 'Thanks', draw: A.packArt,
-        text: 'The range model and many of the battery unit\'s identifiers come from eDrive in idrive7-apps by cauliflowermossgrape (MIT), the electric car identifiers from the OBDb captures (CC BY-SA 4.0).' },
+        text: 'The range model and many of the battery unit\'s identifiers come from eDrive in idrive7-apps by cauliflowermossgrape (MIT), the electric car, drive motor and charger identifiers from the OBDb captures (CC BY-SA 4.0).' },
     UI.DEMO_TOPIC,
 ];
 const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
@@ -605,7 +619,9 @@ function sample(now, kind, demo, settings) {
         bands: model.bands(), sohHist: demo && M.hasHv(kind) && isNum(soh) ? [[202601, 3.1], [202603, 2.6], [202605, 2.2], [202607, 1.5], [202609, 1.1], [202611, 0.4], [202612, 0]].map((q) => [q[0], Math.round((soh + q[1]) * 10) / 10]) : [],
         tank: demo && kind === 'phev' ? { days: 104, note: 'Filled 104 days ago.', month: 3.8 } : {},
         raws: demo ? [{ name: 'charge', id: '07 DDBC', ok: true, bytes: '62 DD BC 02 44' }, { name: 'pack V', id: '07 DDB4', ok: true, bytes: '62 DD B4 89 80' },
-            { name: 'SOH', id: '07 6335', ok: false, why: 'NRC 31 request out of range' }] : [],
+            { name: 'SOH', id: '07 6335', ok: false, why: 'NRC 31 request out of range' },
+            { name: 'motorT', id: '1A DEA6', ok: true, bytes: '62 DE A6 0A 28 0A 8C', value: { t1: 40.6, t2: 42.1 } },
+            { name: 'charger', id: '15 DE85', ok: true, bytes: '62 DE 85 5E 5E 0E 74', value: { eff: 94, kw: 3.7 } }] : [],
     };
     S.has = (k) => (k === 'soc' ? isNum(v.soc) : k === 'kw' ? isNum(v.kw) : k === 'batt' ? !!v.batt : k === 'limits' ? !!v.limits : k === 'mode' ? !!v.mode : v[k] != null);
     return S;
