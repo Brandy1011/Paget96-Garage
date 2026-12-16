@@ -62,6 +62,7 @@ const UN = require('./garage_units');
 const { HealthLink, ENGINE } = require('./diaglink');
 const BODY = 0x40;                     // the body unit (BDC), the second VIN (I271)
 const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
+const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -91,8 +92,10 @@ mgu.run({
         /* ---------- what Health keeps (data/health.json) ---------- */
         const FILE = path.join(ctx.dataDir, 'health.json');
         T.setOnline(Online.load(ctx.dataDir));      // the words fetched earlier stay when the car is offline
-        let P = {};
-        try { P = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* first start */ }
+        // a damaged file is moved aside, never written over, and Health goes on from the save before it (T231)
+        const kept = Keep.load(fs, FILE, Date.now());
+        let P = kept.data || {};
+        if (kept.damaged || kept.from === 'bak') log.warn('health.json ' + (kept.damaged ? 'could not be read, kept as ' + path.basename(kept.damaged) : 'missing') + (kept.from === 'bak' ? ', went on from the save before' : ', started empty'));
         P = Object.assign({ log: {}, nights: [], starts: [], socHist: [], cold: {}, km: 0, engKm: 0, done: {}, parts: [], partsOff: [], scores: [],
             changes: [], seen: {}, reminded: {}, dcLearned: {}, dcDrives: [], obd: null, readyLast: null, lastDriveEnd: null, warm: null, rest: null, restAt: null, startMin: null, caps: {}, carKey: 'car' }, P);
         /** What this car supports, remembered per car (by its VIN, read from the engine unit when the screen first shows). */
@@ -135,7 +138,7 @@ mgu.run({
             saveTimer = setTimeout(() => {
                 saveTimer = null;
                 P.charging = charging.toJSON(); P.headunit = headunit.toJSON(); P.seenAt = Date.now();
-                try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(P)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { log.warn('save: ' + e); }
+                try { Keep.write(fs, FILE, JSON.stringify(P)); } catch (e) { log.warn('save: ' + e); }
             }, 2000);
         };
         const change = (kind, text) => {
@@ -1231,9 +1234,13 @@ mgu.run({
                         onMinus: () => bump(def.facSetting, def.fac, -1, 0), onPlus: () => bump(def.facSetting, def.fac, 1, 0) });
                     cv.text(def.unit === 'km' ? 'Past your interval: a reminder every ' + M.distText(M.REMIND_KM, settings.get('units')) + ' until it is done.' : 'Past your interval: a reminder every month until it is done.',
                         x, y + 250, 15, UI.C.dim, { literal: true });
+                    // what the maintenance log holds for it (T231)
+                    const before = M.doneLine(P.doneLog, o.key, settings.get('units'));
+                    if (before) UI.fitText(cv, before, x, y + 280, 15, UI.C.dim, { literal: true }, w);
                 },
                 buttons: byEngine ? [{ label: 'Close', kind: 'primary', run: closeDialog }] : [{ label: 'Close', run: closeDialog }, { label: 'Done today', kind: 'primary', run: () => {
                     P.done[o.key] = { km: P.km, engKm: P.engKm, t: Date.now() };
+                    P.doneLog = M.logDone(P.doneLog, { key: o.key, km: P.km, t: Date.now() });
                     if (demo) demo.used[o.key] = 0;
                     change('ok', o.name + ' marked done');
                     closeDialog();

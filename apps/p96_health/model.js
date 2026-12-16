@@ -495,6 +495,25 @@ const OURS = [
     { key: 'gearbox', name: 'Gearbox oil', unit: 'km', every: 60000, setting: 'ivGearbox', fac: 0, facSetting: 'fvGearbox' },
     { key: 'coolant', name: 'Coolant', unit: 'years', every: 4, setting: 'ivCoolant', fac: 0, facSetting: 'fvCoolant' },
 ];
+/**
+ * The maintenance log (I171, T231): every "Done today" kept as { key, km, t }, the newest last, at most LOG_MAX; the
+ * oldest go first. log: the list so far (anything else counts as empty). Returns the new list.
+ */
+const LOG_MAX = 500;
+function logDone(log, entry) {
+    const out = (Array.isArray(log) ? log : []).filter((e) => e && typeof e.key === 'string' && typeof e.t === 'number').concat([entry]);
+    return out.length > LOG_MAX ? out.slice(out.length - LOG_MAX) : out;
+}
+/** "Done before: 3 Mar 2026 at 45 000 km, 2 times in all." for one item, or null when the log has none. */
+function doneLine(log, key, units) {
+    const mine = (Array.isArray(log) ? log : []).filter((e) => e && e.key === key && typeof e.t === 'number');
+    if (!mine.length) return null;
+    const last = mine[mine.length - 1];
+    return 'Done before: ' + dayMonthYear(last.t) + (typeof last.km === 'number' ? ' at ' + distText(last.km, units) : '')
+        + (mine.length > 1 ? ', ' + mine.length + ' times in all.' : '.');
+}
+/** "3 Mar 2026" in the car's own time, as dayMonth. */
+function dayMonthYear(t) { return dayMonth(t) + ' ' + CT.carTime(t).getFullYear(); }
 /** After your interval has passed, a reminder each REMIND_KM km until the work is marked done (owner 2026-12-04 03:18). */
 const REMIND_KM = 500;
 /**
@@ -1126,7 +1145,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, byUnit, listOf,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
     CBS, RESETTABLE, parseWay, parseDue, dueMonth, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,
