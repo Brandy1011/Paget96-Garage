@@ -21,6 +21,9 @@
  * to RETRY_MAX_MS, and its first answer lets everything through again. Before, a held unit was asked again only
  * once the car had been parked and woke, so a DME quiet for a few seconds while driving stayed dropped for the
  * rest of the drive (Datalog's air and pressure cards went to dashes after 1.5 h of driving).
+ * An identifier a unit refused as out of range (7F 22 31) on its own is not asked again for REFUSED_MS: read() gives
+ * the same refusal back without sending (I135; a page polling ten identifiers a unit lacks sent ten requests a
+ * second for nothing). A wake of the unit or of the car forgets the refusals.
  * stats: requests sent, replies and the time they took (ms / timed), ones without an answer (missed),
  * refused requests (blocked).
  *
@@ -39,6 +42,7 @@ const READ = Object.freeze({ 0x22: 'ReadDataByIdentifier', 0x01: 'OBD current da
 const MAX_DIDS = 8;                   // identifiers in one 22 request
 const RETRY_MIN_MS = 2000;            // a held unit: the first probe after this long
 const RETRY_MAX_MS = 16000;           // and the gap doubles up to this
+const REFUSED_MS = 30000;             // an identifier refused as out of range: not asked again for this long
 const DISCOVER = Object.freeze([0xF1, 0x50]);
 const LINKS = new WeakMap();          // ReadOnlyDiag -> its Diag, out of reach of the app
 
@@ -76,6 +80,7 @@ class ReadOnlyDiag {
         this.silentAfter = (opts && opts.silentAfter) || 5;
         this.misses = {};             // address -> requests in a row without an answer
         this.retry = {};              // address -> { at, gap }: when a held unit may be probed next (this.now())
+        this.refused = {};            // 'address:DID' -> { until, uds }: refused as out of range, given back until then
         this.stats = { sent: 0, replies: 0, missed: 0, silent: 0, blocked: 0, ms: 0, timed: 0 };
         this.chain = Promise.resolve();
         this.now = (opts && opts.now) || steady;   // the clock the pacing goes by, never the wall clock
@@ -94,7 +99,13 @@ class ReadOnlyDiag {
 
     /** Has this unit stopped answering? (held back: one probe now and then, see the top of this file) */
     silent(target) { return (this.misses[target] || 0) >= this.silentAfter; }
-    wake(target) { if (target === undefined) { this.misses = {}; this.retry = {}; } else { delete this.misses[target]; if (this.retry) delete this.retry[target]; } }
+    wake(target) {
+        if (target === undefined) { this.misses = {}; this.retry = {}; this.refused = {}; return; }
+        delete this.misses[target];
+        if (this.retry) delete this.retry[target];
+        const r = this.refused || {};
+        Object.keys(r).forEach((k) => { if (k.split(':')[0] === String(target)) delete r[k]; });
+    }
 
     /** A held unit: may a probe go now? Sets the next one (the gap doubles up to RETRY_MAX_MS). */
     probeDue(target) {
@@ -137,7 +148,13 @@ class ReadOnlyDiag {
 
     /** One identifier from one unit: its reply (positive 62 or refusal 7F 22), or null. */
     read(target, did, timeoutMs) {
-        return this.readMany(target, [did], timeoutMs);
+        const key = target + ':' + did, r = this.refused[key];
+        if (r && this.now() < r.until) return Promise.resolve(r.uds.slice());
+        delete this.refused[key];
+        return this.readMany(target, [did], timeoutMs).then((uds) => {
+            if (uds && uds[0] === 0x7F && uds[2] === 0x31) this.refused[key] = { until: this.now() + REFUSED_MS, uds: uds.slice() };
+            return uds;
+        });
     }
 
     /**
@@ -192,4 +209,4 @@ class ReadOnlyDiag {
     }
 }
 
-module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS };
+module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS };

@@ -7,7 +7,7 @@
 //   node tests/readonly_diag_hold.test.js
 const assert = require('assert');
 const path = require('path');
-const { ReadOnlyDiag, RETRY_MIN_MS, RETRY_MAX_MS } = require(path.join(__dirname, '..', 'kit', 'runtime', 'readonly-diag'));
+const { ReadOnlyDiag, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS } = require(path.join(__dirname, '..', 'kit', 'runtime', 'readonly-diag'));
 
 const quiet = { info() {}, warn() {}, error() {} };
 /** A pretend head unit: the engine unit answers every read while s.answer is set, else says nothing. */
@@ -18,7 +18,10 @@ function pretend() {
         on(p, name, fn) { s.listeners.push(fn); return Promise.resolve(); },
         call(p, name, q) {
             s.calls++;
-            if (s.answer) {
+            if (s.refuse) {
+                const f = [0, 0, 0, 0, 0, 0, q.targetAddress, 0, 0, 0x7F, q.serviceID, 0x31];
+                setTimeout(() => s.listeners.forEach((fn) => fn({ udsResponse: f, errorCode: 'NO_ERROR' })), 1);
+            } else if (s.answer) {
                 const f = [0, 0, 0, 0, 0, 0, q.targetAddress, 0, 0, q.serviceID + 0x40].concat(Array.from(q.udsData), [1, 2]);
                 setTimeout(() => s.listeners.forEach((fn) => fn({ udsResponse: f, errorCode: 'NO_ERROR' })), 1);
             }
@@ -78,6 +81,27 @@ test('another unit is not held back by a quiet one', async () => {
     for (let i = 0; i < 5; i++) await ro.read(0x12, 0x4A2D, 50);
     s.answer = true;
     assert.ok(await ro.read(0x18, 0x4A2D, 50));
+});
+test('an identifier refused as out of range is given the same refusal for 30 s without a request (I135)', async () => {
+    const s = pretend();
+    let t = 1e6;
+    const ro = new ReadOnlyDiag(s, quiet, { gapMs: 1, now: () => t });
+    await ro.init();
+    s.refuse = true;
+    assert.deepStrictEqual(Array.from(await ro.read(0x12, 0xF40F, 50)), [0x7F, 0x22, 0x31]);
+    const n = s.calls;
+    assert.deepStrictEqual(Array.from(await ro.read(0x12, 0xF40F, 50)), [0x7F, 0x22, 0x31], 'the same refusal back');
+    assert.strictEqual(s.calls, n, 'not sent again');
+    s.refuse = false;
+    assert.ok(await ro.read(0x12, 0xF40C, 50), 'another identifier still goes');
+    assert.strictEqual(ro.silent(0x12), false, 'a refusal is an answer, not a miss');
+    t += REFUSED_MS;
+    assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'asked again after 30 s');
+    s.refuse = true;
+    await ro.read(0x12, 0xF40F, 50);
+    ro.wake(0x12);
+    s.refuse = false;
+    assert.strictEqual((await ro.read(0x12, 0xF40F, 50))[0], 0x62, 'a wake of the unit forgets the refusal');
 });
 
 (async function () {
