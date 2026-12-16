@@ -604,3 +604,23 @@ console.log('ok   p96_hud glass');
     assert.strictEqual(ClusterGear.DISPLAY_IFACE, 'de.bmw.infotainment.displaydataserver.DisplayDataServer');
     console.log('ok   p96_hud hands the cluster display data to the kit for a manual\'s gear (T616)');
 }
+
+// the three TPMS handlers skip a null or missing struct and keep the last values (F439)
+{
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_hud', 'main.js'), 'utf8');
+    const m = /'de\.bmw\.infotainment\.vehicle\.TPMS', '1', \{([\s\S]*?)\}, log, \{ pollMs/.exec(src);
+    assert.ok(m, 'TPMS watch not found');
+    const outer = { tyres: {} };
+    const h = new Function('outer', 'Bus', 'return {' + m[1] + '};')(outer, require('../lib/bus'));
+    for (const k of ['statusTyrePressure', 'statusTyreTemperature', 'statusTargetTyrePressure']) {
+        assert.strictEqual(typeof h[k], 'function', k + ' missing');
+        for (const bad of [null, undefined, 'x', 0]) h[k](bad);
+    }
+    assert.deepStrictEqual(outer.tyres, {}, 'a null struct changed the tyres');
+    h.statusTyrePressure({ actualValuePressureTyreFLH: 250 });
+    assert.ok(outer.tyres.p.FL > 1.7 && outer.tyres.p.FL < 1.75 && outer.tyres.p.RR === null);
+    const kept = outer.tyres.p;
+    h.statusTyrePressure(null);
+    assert.strictEqual(outer.tyres.p, kept, 'a null struct dropped the last pressures');
+    console.log('ok   p96_hud TPMS handlers skip a null struct (F439)');
+}

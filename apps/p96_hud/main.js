@@ -231,10 +231,11 @@ mgu.run({
             ExteriorTemperature: (v) => { const raw = v && v.temperatureExterior; if (typeof raw === 'number' && raw !== 255) outer.outside = raw * 0.5 - 40; },
         }, log).catch((e) => log.warn('outside temperature: ' + (e && e.message || e)));
         Bus.units(ctx, log);   // the car's own pressure and temperature units for the tyres (F223)
+        // a null or missing struct from the car is skipped, the last tyre values stay (F439)
         ctx.signals.watch('de.bmw.infotainment.vehicle.TPMS', '1', {
-            statusTyrePressure: (v) => { outer.tyres.at = Date.now(); outer.tyres.p = { FL: Bus.tyreBar(v.actualValuePressureTyreFLH), FR: Bus.tyreBar(v.actualValuePressureTyreFRH), RL: Bus.tyreBar(v.actualValuePressureTyreRLH), RR: Bus.tyreBar(v.actualValuePressureTyreRRH) }; },
-            statusTyreTemperature: (v) => { outer.tyres.t = { FL: Bus.tyreTemp(v.actualValueTemperatureTyreFLH), FR: Bus.tyreTemp(v.actualValueTemperatureTyreFRH), RL: Bus.tyreTemp(v.actualValueTemperatureTyreRLH), RR: Bus.tyreTemp(v.actualValueTemperatureTyreRRH) }; },
-            statusTargetTyrePressure: (v) => { outer.tyres.target = { FL: Bus.tyreBar(v.targetPressureTyreFLH), FR: Bus.tyreBar(v.targetPressureTyreFRH), RL: Bus.tyreBar(v.targetPressureTyreRLH), RR: Bus.tyreBar(v.targetPressureTyreRRH) }; },
+            statusTyrePressure: (v) => { if (!v || typeof v !== 'object') return; outer.tyres.at = Date.now(); outer.tyres.p = { FL: Bus.tyreBar(v.actualValuePressureTyreFLH), FR: Bus.tyreBar(v.actualValuePressureTyreFRH), RL: Bus.tyreBar(v.actualValuePressureTyreRLH), RR: Bus.tyreBar(v.actualValuePressureTyreRRH) }; },
+            statusTyreTemperature: (v) => { if (!v || typeof v !== 'object') return; outer.tyres.t = { FL: Bus.tyreTemp(v.actualValueTemperatureTyreFLH), FR: Bus.tyreTemp(v.actualValueTemperatureTyreFRH), RL: Bus.tyreTemp(v.actualValueTemperatureTyreRLH), RR: Bus.tyreTemp(v.actualValueTemperatureTyreRRH) }; },
+            statusTargetTyrePressure: (v) => { if (!v || typeof v !== 'object') return; outer.tyres.target = { FL: Bus.tyreBar(v.targetPressureTyreFLH), FR: Bus.tyreBar(v.targetPressureTyreFRH), RL: Bus.tyreBar(v.targetPressureTyreRLH), RR: Bus.tyreBar(v.targetPressureTyreRRH) }; },
         }, log, { pollMs: 10000 }).catch((e) => log.warn('tyres: ' + (e && e.message || e)));
         const panel = new Panel(log);
         /** What the cluster shows now (panel-draw.js), from the car's values only: an unknown value is left out. */
