@@ -205,15 +205,21 @@ mgu.run({
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false, now: t0 };
         // the drive mode signals' raw values, each logged once when it changes (F417, T601)
         const dmRaw = { FES: null, 'M Drive': null, last: null };
+        // a raw value short enough for a report line: no quotes or braces, the fields the car left not filled dropped and
+        // the words every field shares ("controlDisplayEngineMode" is EngineMode)
+        const dmShort = (json) => {
+            if (json === undefined || json === null || json === '') return 'nothing';
+            return String(json).replace(/"[^"]*":"?SIGNAL_UNBEFUELLT"?,?/g, '').replace(/\b(controlDisplay|actualValue|status)(?=[A-Z])/g, '')
+                .replace(/["{}]/g, '').replace(/,+$/, '').replace(/,/g, ', ') || 'not filled';
+        };
         const dmRawSeen = (name, v) => {
             let s;
             try { s = (v && typeof v === 'object') ? JSON.stringify(v) : String(v); } catch (e) { s = String(v); }
-            if (s.length > 160) s = s.slice(0, 157) + '...';
             if (s === dmRaw[name]) return;
             const was = dmRaw[name];
             dmRaw[name] = s;
-            dmRaw.last = name + ' ' + (was == null ? 'first' : was) + ' to ' + s + ' at ' + new Date().toISOString().slice(11, 19);
-            log.info('lights: drive mode signal ' + name + ': ' + s);
+            dmRaw.last = name + ' at ' + new Date().toISOString().slice(11, 19) + (was == null ? ', first value' : ', before: ' + dmShort(was));
+            log.info('lights: drive mode signal ' + name + ': ' + (s.length > 250 ? dmShort(s).slice(0, 250) : s));
         };
         /*
          * Send a report carries how Lights reaches this car's lights (a 2023 XM on iDrive 8, 2026-12-11: one light, the
@@ -221,13 +227,13 @@ mgu.run({
          * (writes taken, nothing read back), the drive mode as the car sends it and BMW colours' place. Nothing else.
          */
         st.report = Report.forApp(ctx, { details: () => {
-            const L = [];
+            // (an XM on iDrive 8 stayed in Comfort put in Sport, F417: what each of the two signals sends comes first, short
+            // and a line each, so none is cut: its three reports of 2026-12-16 came without them)
+            const L = ['FES: ' + dmShort(dmRaw.FES), 'M Drive: ' + dmShort(dmRaw['M Drive']), 'Last change: ' + (dmRaw.last || 'none')];
             const hx = (n) => (typeof n === 'number' ? n.toString(16).toUpperCase() : '-');
             L.push('Lights: ' + (lights ? lights.state + ', ' + lights.lights.length + (lights.blind ? ' (blind: writes taken, nothing read back)' : '') + ', body module at ' + hx(lights.bdc) + (lights.kind ? ' ' + lights.kind : '') : 'not linked yet' + (linkWhy ? ' (' + linkWhy + ')' : '')));
             if (lights && lights.error) L.push('Last error: ' + lights.error);
             L.push('Drive mode: ' + (driveMode.now() == null ? 'not sent' : String(driveMode.now())) + ', BMW colours ' + (bmw ? 'on' : 'off') + ', the car on colour ' + (slots.slot || '-'));
-            // (an XM on iDrive 8 stayed in Comfort put in Sport, F417: what each of the two signals sends, ahead of the search's lines that may be cut)
-            L.push('Drive mode as sent: FES ' + (dmRaw.FES == null ? 'nothing' : dmRaw.FES) + '; M Drive ' + (dmRaw['M Drive'] == null ? 'nothing' : dmRaw['M Drive']) + (dmRaw.last ? '; last change ' + dmRaw.last : ''));
             if (lamps) L.push('Outside lamps: ' + (lamps.kind || '-') + (lamps.note ? ', ' + lamps.note : ''));
             if (lights) lights.trace.forEach((x) => L.push(x));
             return L;
