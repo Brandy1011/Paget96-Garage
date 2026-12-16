@@ -108,6 +108,15 @@ test('the link keyboard draws every key and piece as a target, inside the field\
     assert.strictEqual(dk.length, UI.KEYS.join('').length + 2);
 });
 
+test('typing is locked while the car moves: no key takes a press, the text stays, a line says why (T314)', () => {
+    const f = capture((rec) => UI.keyboard({ text: 'my note', max: 40, id: 'mk', moving: true, onKey: () => { throw new Error('typed while moving'); } })(rec, 100, 120, 1000));
+    assert.strictEqual(f.rec.targets.filter((q) => /^mk\|/.test(q.key)).length, 0, 'no key pressable');
+    assert.ok(f.texts.some((t) => t[0] === 'my note'), 'the text typed so far stays');
+    assert.ok(f.texts.some((t) => t[0] === 'Typing waits until the car stands'));
+    const still = capture((rec) => UI.keyboard({ text: 'my note', max: 40, id: 'mk', moving: false, onKey: () => {} })(rec, 100, 120, 1000));
+    assert.strictEqual(still.rec.targets.filter((q) => /^mk\|/.test(q.key)).length, UI.KEYS.join('').length + 2);
+});
+
 (async () => {
     let bad = 0;
     for (const t of tests) {
