@@ -8,7 +8,8 @@
  *   car.data()      -> { rpm, speed, gLong, gLat, coolant, oil, gear, torque, demo }
  *   car.onSample(fn)-> fn(data, tMs) on every new speed/rpm/accel sample (also in demo, 20 Hz)
  *
- * data().gear: the gearbox's own; without one, the cluster's (group 'clusterGear', a manual), the app's gearSource(), and
+ * data().gear: the gearbox's own; without one, the cluster's (group 'clusterGear', then group 'clusterDisplay' or
+ * car.displayGear(v): a manual), the app's gearSource(), and
  * last an estimate from rpm and speed. gearFrom: 'cluster' | 'engine' where not the gearbox's; gearGuessed: an estimate.
  * The samples carry the same gear.
  *
@@ -73,6 +74,7 @@ const SIGNALS = {
     torque: ['de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2'],
     condition: ['de.bmw.infrastructure.VehicleCondition', 'VehicleCondition'],
     clusterGear: [ClusterGear.IFACE, ClusterGear.FIELD],
+    clusterDisplay: [ClusterGear.DISPLAY_IFACE, ClusterGear.DISPLAY_FIELD],
 };
 
 /* No engine runs below this. A hybrid's engine stopping leaves its last value of the run-down as
@@ -169,6 +171,8 @@ class Car {
             this.cluster = ClusterGear.read(v);
             if (this.cluster && !was && !this.clusterSeen) { this.clusterSeen = true; this.log.info('the cluster shows the gear: ' + JSON.stringify(this.cluster)); }
         });
+        this.clusterDisplay = null;   // the gear in the cluster's display data (a manual G8x), or null
+        if (groups.includes('clusterDisplay')) add(ClusterGear.DISPLAY_IFACE, ClusterGear.DISPLAY_FIELD, (v) => this.displayGear(v));
         // (conditionKnown: false while the car's last state was one this table doesn't know, "no value" 15 among them;
         // condition then keeps the last known one. Each new raw state logged once, so a log shows what a car sends.)
         const condSeen = [];
@@ -236,6 +240,17 @@ class Car {
         return m === 'on' || (m !== 'off' && !this.carPresent() && Date.now() - this.t0 > 5000);
     }
 
+    /**
+     * One DisplayDataServer functionalLibraryData value: its currentGear (a manual G8x sends no other), used when the
+     * gearbox and the Powertrain cluster value show none. Group 'clusterDisplay' watches it; an app that watches that
+     * interface itself (HUD) passes its values here instead, so the interface keeps one proxy.
+     */
+    displayGear(v) {
+        const was = this.clusterDisplay;
+        this.clusterDisplay = ClusterGear.readDisplay(v);
+        if (this.clusterDisplay && !was && !this.clusterDisplaySeen) { this.clusterDisplaySeen = true; this.log.info('the cluster display shows the gear: ' + JSON.stringify(this.clusterDisplay)); }
+    }
+
     data() {
         const src = this.demoActive ? this.simData : this.live;
         const d = Object.assign({}, src, { demo: this.demoActive });
@@ -245,9 +260,10 @@ class Car {
     /** d with the gear of the best source there is, where the gearbox sends none (a manual). */
     _withGear(d) {
         if (d.gear !== undefined) return d;
-        if (this.cluster) {
-            d.gear = this.cluster.gear; d.gearFrom = 'cluster';
-            if (this.cluster.stage && d.stage === undefined) d.stage = this.cluster.stage;
+        const cl = this.cluster || this.clusterDisplay;
+        if (cl) {
+            d.gear = cl.gear; d.gearFrom = 'cluster';
+            if (cl.stage && d.stage === undefined) d.stage = cl.stage;
             return d;
         }
         // a gear from elsewhere (the app's gearSource(), e.g. the engine unit's own on a manual, #209), else the guess

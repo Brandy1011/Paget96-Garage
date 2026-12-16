@@ -11,7 +11,7 @@ const CG = require('../kit/runtime/cluster-gear');
 function make() {
     const h = {}, samples = [];
     const ctx = { log: { info() {}, warn() {} }, spec: {}, settings: { get: () => 'off' }, signals: { watch: (i, n, f) => { Object.assign(h, f); return Promise.resolve({ available: true }); } } };
-    const car = new Car(ctx, ['rpm', 'speed', 'gear', 'clusterGear']);
+    const car = new Car(ctx, ['rpm', 'speed', 'gear', 'clusterGear', 'clusterDisplay']);
     car.onSample((d) => samples.push(d));
     const drive = (rpm, kmh) => { h.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: rpm * 4 }); h.statusCarSpeed2({ speedVehicleCentreOfGravity: kmh * 64 }); };
     return { h, car, drive, last: () => samples[samples.length - 1] };
@@ -24,6 +24,30 @@ assert.deepStrictEqual(CG.read({ dummy1: 15, dummy4: 'R' }), { gear: -1, stage: 
 assert.deepStrictEqual(CG.read({ dummy1: 0, dummy4: 3 }), { gear: 0, stage: 'N' });
 [{ dummy1: 0, dummy4: 0 }, { dummy1: 15, dummy4: 7 }, { dummy1: 'SIGNAL_UNGUELTIG', dummy4: 'SIGNAL_UNGUELTIG' }, {}, null].forEach((x) => assert.strictEqual(CG.read(x), null));
 console.log('ok   the cluster\'s gear on the wire');
+assert.deepStrictEqual(CG.readDisplay({ currentGear: 3 }), { gear: 0, stage: 'N' });
+assert.deepStrictEqual(CG.readDisplay({ currentGear: 100 }), { gear: 1 });
+assert.deepStrictEqual(CG.readDisplay({ currentGear: 105, speed: { kmH: 80 } }), { gear: 6 });
+assert.deepStrictEqual(CG.readDisplay({ currentGear: 108 }), { gear: 9 });
+[{ currentGear: 0 }, { currentGear: 99 }, { currentGear: 109 }, { currentGear: 255 }, { currentGear: '100' }, {}, null].forEach((x) => assert.strictEqual(CG.readDisplay(x), null));
+console.log('ok   the cluster display\'s gear on the wire');
+{
+    const c = make();
+    for (let i = 0; i < 40; i++) c.drive(3000, 30);
+    c.h.functionalLibraryData({ currentGear: 102 });
+    c.drive(3000, 30);
+    assert.ok(c.car.data().gear === 3 && c.car.data().gearFrom === 'cluster' && !c.car.data().gearGuessed, 'the display data\'s gear');
+    c.h.dataDisplayGearboxSecure({ dummy1: '_2_P_GANG', dummy4: 0 });
+    assert.strictEqual(c.car.data().gear, 2, 'the Powertrain value wins over the display data');
+    c.h.dataDisplayGearboxSecure({ dummy1: 0, dummy4: 0 });
+    assert.strictEqual(c.car.data().gear, 3, 'Powertrain blank: the display data again');
+    c.h.functionalLibraryData({ currentGear: 3 });
+    assert.ok(c.car.data().gear === 0 && c.car.data().stage === 'N');
+    c.h.functionalLibraryData({ currentGear: 0 });
+    assert.ok(c.car.data().gearGuessed, 'both blank: back to the estimate');
+    c.car.displayGear({ currentGear: 101 });
+    assert.strictEqual(c.car.data().gear, 2, 'an app that watches the interface itself passes its values in');
+    console.log('ok   a manual G8x: the cluster display\'s gear, behind the Powertrain one');
+}
 {
     const c = make();
     for (let i = 0; i < 40; i++) c.drive(3000, 30);

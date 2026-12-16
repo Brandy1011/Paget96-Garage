@@ -10,8 +10,14 @@
  *   dummy4   the lever: P 1, R 2, N 3, D 4, as a name or a number; 0 blank, 7 no value
  *
  *   read(value) -> { gear: -1 (R), 0 (P or N), 1 to 9, stage: 'P' | 'R' | 'N' | 'D' | undefined }, or null: shows none
+ *
+ * A manual G8x sends no gear there at all; the cluster's display data has it (DisplayDataServer
+ * functionalLibraryData.currentGear: 3 neutral, 100 first, 101 second and so on up to 108). Used only when the
+ * gearbox value above shows none. Other numbers (reverse among them, not confirmed) show none.
+ *   readDisplay(value) -> { gear: 0, stage: 'N' } | { gear: 1 to 9 }, or null
  */
 const IFACE = 'de.bmw.powertrain.Powertrain', FIELD = 'dataDisplayGearboxSecure';
+const DISPLAY_IFACE = 'de.bmw.infotainment.displaydataserver.DisplayDataServer', DISPLAY_FIELD = 'functionalLibraryData';
 const LEVER = ['', 'P', 'R', 'N', 'D'];
 
 function read(value) {
@@ -24,4 +30,10 @@ function read(value) {
     return typeof gear === 'number' && gear >= 1 && gear <= 9 ? { gear: gear, stage: lever || undefined } : null;
 }
 
-module.exports = { read, IFACE, FIELD };
+function readDisplay(value) {
+    const n = value && typeof value === 'object' ? value.currentGear : undefined;
+    if (n === 3) return { gear: 0, stage: 'N' };
+    return typeof n === 'number' && n >= 100 && n <= 108 ? { gear: n - 99 } : null;
+}
+
+module.exports = { read, readDisplay, IFACE, FIELD, DISPLAY_IFACE, DISPLAY_FIELD };
