@@ -36,4 +36,17 @@ const SimClass = Sim.Sim || Sim;
 const s = new SimClass().sample(Date.now());
 assert.ok(typeof s.pedal === 'number' && s.pedal >= 0 && s.pedal <= 100, 'the demo gives the pedal: ' + s.pedal);
 console.log('ok   pedal group: 0.025 % a step, held to 0 to 100, no value out of range, in the demo');
+
+// T628: the cluster's other gear fields are logged once per new set, so a drive log shows which one says S or M
+const said = [];
+const car2 = new Car({ log: { info: (m) => said.push(String(m)), warn() {}, error() {} }, spec: { config: {} }, signals, settings: { get() {} } }, ['clusterGear']);
+const cg = handlers['de.bmw.powertrain.Powertrain'].dataDisplayGearboxSecure;
+cg({ dummy1: 3, dummy2: 0, dummy3: 1, dummy4: 4 });
+cg({ dummy1: 4, dummy2: 0, dummy3: 1, dummy4: 4 });
+cg({ dummy1: 4, dummy2: 2, dummy3: 1, dummy4: 4 });
+const lines = said.filter((m) => m.indexOf('cluster gear fields') === 0);
+assert.strictEqual(lines.length, 2, lines.join('\n'));
+assert.ok(lines[1].indexOf('"dummy2":2') > 0);
+assert.strictEqual(car2.cluster.gear, 4);
+console.log('ok   the cluster gear fields other than gear and lever are logged once per new set (T628)');
 process.exit(0);

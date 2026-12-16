@@ -175,7 +175,16 @@ class Car {
             });
         }
         this.cluster = null;          // the gear the cluster shows now, or null
+        // the cluster's fields other than the gear and the lever, each new set logged once (at most 12): which one says
+        // S or M against D is not known yet (T628), a drive log through D, S, M and the paddles will tell
+        const restSeen = [];
         if (groups.includes('clusterGear')) add(ClusterGear.IFACE, ClusterGear.FIELD, (v) => {
+            if (v && typeof v === 'object' && restSeen.length < 12) {
+                const rest = {};
+                Object.keys(v).forEach((k) => { if (k !== 'dummy1' && k !== 'dummy4') rest[k] = v[k]; });
+                const s = JSON.stringify(rest);
+                if (restSeen.indexOf(s) < 0) { restSeen.push(s); this.log.info('cluster gear fields: ' + s + ' (gear ' + JSON.stringify(v.dummy1) + ', lever ' + JSON.stringify(v.dummy4) + ')'); }
+            }
             const was = this.cluster;
             this.cluster = ClusterGear.read(v);
             if (this.cluster && !was && !this.clusterSeen) { this.clusterSeen = true; this.log.info('the cluster shows the gear: ' + JSON.stringify(this.cluster)); }
