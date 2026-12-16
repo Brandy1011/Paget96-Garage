@@ -297,6 +297,19 @@ function spreadLabels(ys, gap, top, bottom) {
     return out;
 }
 
+/*
+ * Temperatures where they live (I433, T499): each kind's bands in degrees C, [cold below, high from, too hot from].
+ * Engine oil and coolant as the engine's own warm-up and limits, the gearbox oil as an automatic's, a tyre as the
+ * sensors report the air inside it. Rough bands for a colour, not a diagnosis.
+ */
+const TEMP_BANDS = { oil: [60, 125, 140], coolant: [60, 112, 120], gearbox: [40, 105, 125], tyre: [5, 60, 80] };
+/** 'info' (cold, blue), 'ok', 'warm' (high) or 'bad' (too hot) for one temperature, 'dim' for none. */
+function tempState(kind, c) {
+    const b = TEMP_BANDS[kind];
+    if (!b || typeof c !== 'number' || !isFinite(c)) return 'dim';
+    return c >= b[2] ? 'bad' : c >= b[1] ? 'warm' : c < b[0] ? 'info' : 'ok';
+}
+
 /** Every fault of one memory ('fault', 'info', 'perm'), with its unit's address, active ones first. */
 function listOf(units, mem) {
     const out = [];
@@ -1258,7 +1271,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

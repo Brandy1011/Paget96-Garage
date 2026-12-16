@@ -4,7 +4,7 @@
 /**
  * Health's Faults page, the car from above (I413, T473): grey places before a scan, a dot per unit that answered in
  * its state's colour, labels only on units with faults (active first, at most nine), units without a place named
- * apart, and labels spread so none overlap. Plain node, Node 8 compatible:
+ * apart, and labels spread so none overlap; the temperatures' colours on the Tyres page's car (I433, T499). Plain node, Node 8 compatible:
  *
  *   node tests/p96_health_carmap.test.js
  */
@@ -64,6 +64,18 @@ t('labels spread at least the gap apart, inside the room, in order', () => {
     assert.ok(out[4] < out[0] && out[0] < out[1] && out[1] < out[2], 'order kept ' + out.join(','));
     const low = M.spreadLabels([395, 396, 397], 30, 50, 400);
     assert.ok(Math.max.apply(null, low) <= 400, low.join(','));
+});
+
+t('a temperature takes its state: cold, normal, high, too hot, none (T499)', () => {
+    assert.strictEqual(M.tempState('oil', 30), 'info');
+    assert.strictEqual(M.tempState('oil', 100), 'ok');
+    assert.strictEqual(M.tempState('oil', 130), 'warm');
+    assert.strictEqual(M.tempState('oil', 145), 'bad');
+    assert.strictEqual(M.tempState('gearbox', 39.9), 'info');
+    assert.strictEqual(M.tempState('tyre', 20), 'ok');
+    assert.strictEqual(M.tempState('coolant', null), 'dim');
+    assert.strictEqual(M.tempState('coolant', NaN), 'dim');
+    assert.strictEqual(M.tempState('nosuch', 50), 'dim');
 });
 
 console.log(n - failed + ' of ' + n + ' passed');

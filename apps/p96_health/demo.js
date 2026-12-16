@@ -168,7 +168,7 @@ function base(now) {
             RL: days(now, 28, (i, n) => 2.22 - 0.12 * i / (n - 1) + 0.004 * wob(i, 2.3, 2)),
             RR: days(now, 28, (i) => 2.19 + 0.005 * wob(i, 1.9, 3)),
         },
-        fluids: { oilCl: 55, oilTemp: 104, coolantTemp: 92, coolantLow: false, washerLow: true },
+        fluids: { oilCl: 55, oilTemp: 104, coolantTemp: 92, coolantLow: false, washerLow: true, gearboxTemp: 78 },
         warm: (function () {
             const oil = [], cool = [];
             for (let i = 0; i <= 20; i++) {

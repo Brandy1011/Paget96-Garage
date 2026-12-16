@@ -891,6 +891,10 @@ mgu.run({
             M.OURS.forEach((r) => { o[r.setting] = settings.get(r.setting); });
             return o;
         };
+        // the gearbox oil for the car from above (T499): a value only while it is real, -- once it went quiet, nothing
+        // on a car that never sent it
+        let gearboxSeen = false;
+        const gearboxNow = (now) => { const v = gearOil.sure(now); if (typeof v === 'number') gearboxSeen = true; return typeof v === 'number' ? v : gearboxSeen ? undefined : null; };
         function build() {
             const now = Date.now(), vals = values(), d = useDemo();
             let S;
@@ -918,7 +922,7 @@ mgu.run({
                     parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now),
                     pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
                     targets: live.targets && Date.now() - live.tgAt < 5 * 60000 ? live.targets : null,
-                    fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow,
+                    fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow, gearboxTemp: gearboxNow(now),
                         noValue: live.noValue && (live.noValue.oil || live.noValue.coolant) ? { oil: live.noValue.oil, coolant: live.noValue.coolant } : null },
                     warm: P.warm ? { oil: P.warm.oil, coolant: P.warm.coolant, minutes: Math.max(1, P.warm.oil.length / 2), when: M.ago(P.warm.at, now) } : null,
                     scores: P.scores, changes: P.changes, obd: P.obd, eng: eng, misfires: misfires.list, events: evlog.list,

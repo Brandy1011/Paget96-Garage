@@ -825,7 +825,7 @@ function addPartBody(S, V, A) {
 
 function tyres(cv, S, V, A, t) {
     const lw = UI.pw(700), pr = S.pressures || {}, ty = S.tyres || {}, u = UNITS.of((S.values || {}).units);
-    UI.card(cv, X0, TOP, lw, UI.hh(), 'Pressure now' + (S.coldNow ? ' (cold)' : ''), { info: info('pressure') });
+    UI.card(cv, X0, TOP, lw, UI.hh(), 'Pressure and temperatures' + (S.coldNow ? ' (cold)' : ''), { info: info('pressure') });
     const cx = X0 + lw / 2, cy = TOP + Math.round(UI.hh() / 2) + 8, ck = Math.min(1.5, (UI.hh() - 60) / 310), cols = {};
     const dev = ty.dev || {}, warn = ((S.values || {}).tyreWarn) || 0.1;
     const under = (w) => dev[w] != null && dev[w] <= -warn + 1e-9;
@@ -838,11 +838,24 @@ function tyres(cv, S, V, A, t) {
         const ax = cx + q[1] * 112 * ck, al = q[1] < 0 ? 'right' : 'left';
         cv.text(v2 == null ? '--' : u.press(v2).toFixed(u.pressD) + ' ' + u.pressU, ax, ty0 - 2, 26, C.text, { font: 'bold', align: al, literal: true });
         // under it the tyre's temperature from the same sensor, where the car sends it
-        const tt = (S.tyreTemps || {})[w];
-        cv.text((tt == null ? '' : Math.round(u.temp(tt)) + ' ' + u.tempU + '  ') + w, ax, ty0 + 28, 16, C.dim, { align: al, literal: true });
+        // in its state's colour (T499): blue cold, green normal, amber high, red too hot
+        const tt = (S.tyreTemps || {})[w], tts = M.tempState('tyre', tt);
+        if (tt == null) cv.text(w, ax, ty0 + 28, 16, C.dim, { align: al, literal: true });
+        else {
+            // "19 °C  FL" on both sides, the temperature in its colour, the wheel dim
+            const tl = Math.round(u.temp(tt)) + ' ' + u.tempU;
+            if (al === 'right') {
+                cv.text('  ' + w, ax, ty0 + 28, 16, C.dim, { align: 'right', literal: true });
+                cv.text(tl, ax - cv.textWidth('  ' + w, 16, { literal: true }), ty0 + 28, 16, col(tts), { font: 'bold', align: 'right', literal: true });
+            } else {
+                cv.text(tl, ax, ty0 + 28, 16, col(tts), { font: 'bold', literal: true });
+                cv.text('  ' + w, ax + cv.textWidth(tl, 16, { font: 'bold', literal: true }), ty0 + 28, 16, C.dim, { literal: true });
+            }
+        }
         // under the car's target: by how much, only where it matters (I206)
         if (under(w)) cv.text(u.press(-dev[w]).toFixed(u.pressD) + ' ' + u.pressU + ' under target', ax, ty0 + 50, 16, C.amber, { align: al, literal: true });
     });
+    carTemps(cv, S, cx, cy, ck, u);
     // the trend of the wheel that matters (the leaking or low one, else rear left), with the others' mean
     const rx = X0 + lw + 14, rw = X1 - rx, w = ty.leak || ty.low || 'RL';
     const cold = S.cold || {}, mine = (cold[w] || []).map((p) => u.press(p[1]));
@@ -862,6 +875,27 @@ function tyres(cv, S, V, A, t) {
     UI.card(cv, rx, TOP + 282, rw, 110, 'What it means', { info: info('tyres') });
     cv.text(ty.text || 'Waiting for the tyre pressure sensors', rx + 20, TOP + 348, 19, col(ty.color === 'ok' ? 'ok' : ty.color || 'dim'), { font: 'bold', literal: true });
     cv.text(ty.hint || '', rx + 20, TOP + 376, 16, C.dim, { literal: true });
+}
+
+/**
+ * The temperatures where they live (I433, T499), on the car from above: engine oil and coolant over the engine, the
+ * gearbox oil behind it, each a small tag in its state's colour (blue cold, green normal, amber high, red too hot).
+ * A value the car never sent is not drawn; one that went quiet shows --. Nothing more is read for it.
+ */
+function carTemps(cv, S, cx, cy, k, u) {
+    const fl = S.fluids || {}, cp = S.caps;
+    const tags = [];
+    if (M.has(cp, 'oilTemp') || fl.oilTemp != null) tags.push(['oil', 'Oil', fl.oilTemp, 0.13]);
+    if (M.has(cp, 'coolantTemp') || fl.coolantTemp != null) tags.push(['coolant', 'Coolant', fl.coolantTemp, 0.24]);
+    if ('gearboxTemp' in fl && fl.gearboxTemp !== null) tags.push(['gearbox', 'Gearbox', fl.gearboxTemp, 0.37]);
+    tags.forEach((g) => {
+        const y = cy - 152.5 * k + g[3] * 305 * k, v = typeof g[2] === 'number' ? g[2] : null, st = M.tempState(g[0], v);
+        const tx = g[1] + ' ' + (v == null ? '--' : Math.round(u.temp(v)) + ' ' + u.tempU);
+        const w = cv.textWidth(tx, 15, { font: 'bold', literal: true }) + 20;
+        cv.roundRect(cx - w / 2, y - 13, w, 26, 13, [11, 15, 22, 215]);
+        cv.strokeRoundRect(cx - w / 2, y - 13, w, 26, 13, 1.5, UI.withAlpha(col(st), 0.8));
+        cv.text(tx, cx, y + 6, 15, col(st), { font: 'bold', align: 'center', literal: true });
+    });
 }
 
 /**
