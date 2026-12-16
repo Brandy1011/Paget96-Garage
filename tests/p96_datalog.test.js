@@ -1217,6 +1217,30 @@ test('fuel rail: OBD 01 23 when the engine unit has no 58EF (T119), 10 kPa a ste
     assert(link.sent.every((q) => q[1] === 0x22 || q[1] === 0x01), 'only reads');
 });
 
+test('boost target: OBD 01 70 when the engine unit has no 4AB0 (T119), commanded boost A only when its bit says so', async () => {
+    const { obdValue, OBD } = require(path.join(APP, 'dme'));
+    const o = OBD.boostTargetAbs;
+    // 0x1F40 / 32 = 250 kPa abs = 2.5 bar abs
+    near(obdValue(o, [0x41, 0x70, 0x01, 0x1F, 0x40, 0, 0, 0, 0, 0, 0]), 2.5, 1e-9, 'commanded boost A');
+    assert.strictEqual(obdValue(o, [0x41, 0x70, 0x02, 0x1F, 0x40, 0, 0, 0, 0, 0, 0]), null, 'bit 0 clear: the unit does not fill it');
+    assert.strictEqual(obdValue(o, [0x41, 0x70, 0x01, 0xFF, 0xFF]), null, 'FFFF is far out of range');
+    assert.strictEqual(obdValue(o, [0x41, 0x70, 0x01, 0x1F]), null, 'too short');
+    assert.strictEqual(obdValue(o, [0x41, 0x23, 0x01, 0x1F, 0x40]), null, 'another PID');
+    assert.strictEqual(obdValue(o, [0x7F, 0x01, 0x12]), null, 'refused');
+    near(obdValue(OBD.rail, [0x41, 0x23, 0x07, 0xD0]), 200, 1e-9, 'the plain fallbacks read as before');
+    const link = fakeLink(true);
+    link.raw = { '4AB0': null };
+    link.physical = (target, sid, data) => {
+        check(target, sid, data, false);
+        link.sent.push([target, sid].concat(data));
+        return Promise.resolve(sid === 0x01 && data[0] === 0x70 ? [0x41, 0x70, 0x01, 0x1F, 0x40, 0, 0, 0, 0, 0, 0x00] : null);
+    };
+    const got = await dmeFast(link, {}, (l, g) => g.some((x) => 'boostTargetAbs' in x));
+    const v = Object.assign.apply(null, [{}].concat(got));
+    near(v.boostTargetAbs, 2.5, 1e-9, 'boost target bar abs from OBD 70');
+    assert(link.sent.every((q) => q[1] === 0x22 || q[1] === 0x01), 'only reads');
+});
+
 test('petrol cooling (T102): the words beside the coolant, only what the car gave', () => {
     const P = require(path.join(APP, 'pages'));
     const U = { temp: (c) => c, tempU: '°C' };

@@ -74,6 +74,9 @@ const OBD = {
     kPa: { obd: '33', bytes: 1, factor: 1, min: 50, max: 115 },
     // fuel rail pressure, gauge: 10 kPa a step (SAE J1979 PID 23), for a unit without 58EF (T119, I106)
     rail: { obd: '23', bytes: 2, factor: 0.1, min: 1, max: 3000 },
+    // boost target, absolute: SAE J1979 PID 70, byte A says what the unit fills (bit 0: commanded boost A), B and C the
+    // commanded boost A, 1/32 kPa a step; kPa -> bar abs. Nothing when bit 0 is clear (T119, I106)
+    boostTargetAbs: { obd: '70', bytes: 3, parse: (r) => (r[2] & 1 ? (r[3] * 256 + r[4]) / 32 / 100 : null), min: 0.3, max: 4.5 },
 };
 /**
  * A petrol engine's cooling (T102): the coolant temperature the engine unit aims for, the map thermostat's heating and
@@ -111,6 +114,14 @@ const EXTRA = {
     timing: { pid: 0x0E, parse: (a) => a / 2 - 64, min: -64, max: 63.5 },
 };
 const EXTRA_MS = 1000;
+/** 41 <pid> ...: the OBD fallback o's value (its own parse, else bytes x factor + offset), or null when short or out of range. */
+function obdValue(o, r) {
+    if (!o || !r || r[0] !== 0x41 || r[1] !== parseInt(o.obd, 16) || r.length < 2 + o.bytes) return null;
+    let val;
+    if (o.parse) val = o.parse(r);
+    else { let raw = 0; for (let i = 0; i < o.bytes; i++) raw = raw * 256 + r[2 + i]; val = raw * o.factor + (o.offset || 0); }
+    return typeof val === 'number' && isFinite(val) && val >= o.min && val <= o.max ? val : null;
+}
 /** 41 <pid> A: the EXTRA value name, or null for anything else or out of its range. */
 function parseExtra(name, r) {
     const e = EXTRA[name];
@@ -418,11 +429,7 @@ class DmeReader {
             const o = OBD[name];
             if (!o || !this.link.physical) return null;
             const r = await this.ask(() => this.link.physical(ECU, 0x01, [parseInt(o.obd, 16)], 1500, (u) => (u[0] === 0x41 && u[1] === parseInt(o.obd, 16)) || (u[0] === 0x7F && u[1] === 0x01)));
-            if (!r || r[0] !== 0x41 || r.length < 2 + o.bytes) return null;
-            let raw = 0;
-            for (let i = 0; i < o.bytes; i++) raw = raw * 256 + r[2 + i];
-            const val = raw * o.factor + (o.offset || 0);
-            return val >= o.min && val <= o.max ? val : null;
+            return obdValue(o, r);
         } catch (e) { return null; }
     }
 }
@@ -490,4 +497,4 @@ function ended(r, gen, e) {
     else if (r.o.log) r.o.log.warn('engine unit loop: ' + (e && e.message ? e.message : e));
 }
 
-module.exports = { DmeReader, Bank2Reader, BANK2, DIDS, OBD, EXTRA, parseExtra, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, BANK2, DIDS, OBD, EXTRA, parseExtra, obdValue, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
