@@ -139,6 +139,10 @@ mgu.run({
             statusTargetTyrePressure: (v) => { if (!obj(v)) return; ty.target = { FL: tyreP(v.targetPressureTyreFLH), FR: tyreP(v.targetPressureTyreFRH), RL: tyreP(v.targetPressureTyreRLH), RR: tyreP(v.targetPressureTyreRRH) }; },
         }, log, { pollMs: 10000 }).then((s) => { tpms = s.error ? null : s; tyresSub = !s.error; log.info('signal TPMS ' + (s.error ? 'error: ' + s.error : 'subscribed')); });
 
+        // the car's own shift recommendation (T398, shiftarrow.js): read only, asked every 500 ms so a steady value stays fresh
+        ctx.signals.watch('de.bmw.infotainment.vehicle.CDS', '1', { statusGearIndicator: (v) => m.shiftArrow.put(Date.now(), v) }, log, { pollMs: 500 })
+            .then((s) => log.info('signal shift indicator ' + (s.error ? 'error: ' + s.error : 'subscribed')));
+
         /* ---------- DSC and DTC from the Drift page (T138, stability.js): only its buttons send, nothing by itself ---------- */
         const DS = require('./stability');
         const ds = m.ds = new DS.Stability({ log, demo: () => m.isDemo(), on: () => m.setting(DS.SETTING) === true,

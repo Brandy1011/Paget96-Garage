@@ -305,7 +305,8 @@ function tileSpec(m, key) {
         boost: () => ({ value: U.press(v.boost), decimals: U.pressD, unit: ' ' + U.pressU, caption: 'boost', go: 'Boost' }),
         speed: () => ({ value: U.speed(v.speed), unit: ' ' + U.speedU, caption: 'speed' }),
         rpm: () => ({ value: v.rpm, unit: ' rpm', caption: 'engine speed' }),
-        gear: () => ({ value: v.gear, caption: v.gearGuessed ? 'gear, estimated' : 'gear' }),
+        // the car's own shift arrow (T398) in the caption while it sends one
+        gear: () => { const sh = m.shift ? m.shift() : null; return { value: v.gear, caption: sh ? 'shift ' + sh : v.gearGuessed ? 'gear, estimated' : 'gear', color: sh === 'up' ? 'green' : sh === 'down' ? 'amber' : undefined }; },
         torque: () => ({ value: v.torque, unit: ' Nm', caption: 'torque' }),
         coolant: () => temp(v.coolant, 'coolant'), oil: () => temp(v.oil, 'engine oil'), gearbox: () => temp(v.gearbox, 'gearbox oil'),
         intake: () => temp(v.intake, 'intake air'), charge: () => temp(v.charge, 'charge air'), outside: () => temp(v.outside, 'outside air'),
@@ -466,11 +467,15 @@ function tileBar(cv, m, key, x, y, w, h, caption) {
     // over the PEAK number when a narrow tile has no room for both
     const up = key === 'rpm' && m.upshift ? m.upshift() : null, F16 = { font: 'bold', literal: true };
     const upW = up ? cv.textWidth(up.word, 16, F16) : 0;
+    // the car's own shift arrow (T398) where the upshift word sits, while there is no word
+    const sh = key === 'rpm' && !up && m.shift ? m.shift() : null;
+    if (sh) cv.text(sh === 'up' ? 'SHIFT UP' : 'SHIFT DOWN', x + 16, y + 30, 16, sh === 'up' ? C.green : C.amber, F16);
     if (up) cv.text(up.word, x + 16, y + 30, 16, UPSHIFT_COL[up.word] || C.strong, F16);
     if (isNum(pk)) {
         cv.roundRect(fx(pk) - 1.5, by - 6, 3, bh + 12, 1.5, C.strong);
         const s = 'PEAK ' + (key === 'rpm' ? rpmText(pk) : U.press(pk).toFixed(U.pressD) + ' ' + U.pressU);
-        if (!up || upW + cv.textWidth(s, 16, F16) + 48 <= w) cv.text(s, x + w - 16, y + 30, 16, C.strong, { font: 'bold', align: 'right', literal: true });
+        const leftW = up ? upW : sh ? cv.textWidth(sh === 'up' ? 'SHIFT UP' : 'SHIFT DOWN', 16, F16) : 0;
+        if (!leftW || leftW + cv.textWidth(s, 16, F16) + 48 <= w) cv.text(s, x + w - 16, y + 30, 16, C.strong, { font: 'bold', align: 'right', literal: true });
     }
     if (en.a < 1) cv.alpha(1);
 }

@@ -88,6 +88,10 @@ or the lowest tyre (under); each is Off until set. A value past its limit for a 
 and WARNING in the header on every page. A tap on the card mutes it until the value is back inside the limit; it ends
 once the value is back by 3 degrees or 0.05 bar. Never on a value the car stopped sending.
 
+**Shift arrow.** Where the car sends its own shift recommendation (CDS statusGearIndicator), the Cockpit's Gear tile
+says shift up or shift down and the Engine speed tile SHIFT UP or SHIFT DOWN, only while the value is fresh and in a
+forward gear, never in P, N or R. Not yet seen working in a car.
+
 **Turbo cool-down.** After hard driving (boost over 1 bar or the engine over 5000 rpm for a few seconds), the Now page
 puts a Turbo cool-down card first while the car stands with the engine running: the seconds left of a 90 s count from
 the last hard moment, then "fine to switch off" for 10 s. A gentle drive home counts too. It is only a hint: Datalog

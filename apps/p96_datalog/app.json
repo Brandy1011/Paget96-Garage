@@ -41,9 +41,10 @@
       "statusShowTimeDate": "rs"
     },
     "de.bmw.infotainment.vehicle.CDS": {
-      "_optional": "the engine speed and the temperatures the car sends",
+      "_optional": "the engine speed and the temperatures the car sends, its shift recommendation",
       "statusEngineSpeed2": "rs",
-      "statusEngineTemperature": "rs"
+      "statusEngineTemperature": "rs",
+      "statusGearIndicator": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "engine torque for the dyno while the engine unit is not read, boost as the car's sport display shows it, how DSC stands (Drift)",

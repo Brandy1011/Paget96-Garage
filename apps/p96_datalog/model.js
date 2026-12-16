@@ -34,6 +34,7 @@ const { Laps } = require('./laps');
 const { LapDemo } = require('./lapdemo');
 const { CoolDown } = require('./cooldown');
 const WR = require('./warnings');
+const { ShiftArrow } = require('./shiftarrow');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -136,6 +137,8 @@ class Model {
         this.lapMap = new LM.LapMap({ log: this.o.log, dirs: [path.join(__dirname, 'maps'), dd ? path.join(dd, 'maps') : null,
             path.join(__dirname, '..', 'p96_hud', 'maps'), path.join(__dirname, '..', 'p96_hud', 'data', 'maps')].filter(Boolean) });
         this.gTrail = [];
+        // the car's own shift recommendation (T398): main.js puts what the car sends
+        this.shiftArrow = new ShiftArrow();
         this.ui = { page: 'Now', view: 'main', topic: 0, logSession: 0, logOff: 0, logRun: null, cmpA: null, cmpB: null };
     }
 
@@ -449,6 +452,9 @@ class Model {
         const c = this[this.isDemo() ? 'coolDemo' : 'coolReal'];
         return c && (this.has('boost') || this.has('rpm')) && this.car().engine !== false ? c.state(this.lastT || Date.now()) : null;
     }
+
+    /** The car's own shift arrow now (T398): 'up', 'down' or null; never with the demo. */
+    shift() { return this.isDemo() ? null : this.shiftArrow.state(Date.now(), num(this.v.gear)); }
 
     /** The driver's own warnings on now (T590): [{ key, label, v, limit, below, muted, temp, press }]. */
     warnings() { const w = this[this.isDemo() ? 'warnDemo' : 'warnReal']; return w ? w.active() : []; }
