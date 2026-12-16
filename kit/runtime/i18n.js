@@ -106,11 +106,13 @@ function onChange(fn) { if (typeof fn === 'function') changed.push(fn); }
 // "HARDEST STOP" by "Hardest stop" stays uppercase, "Dial" by "dial" starts with a capital, "shifts" in
 // a sentence by "Shifts" starts small (unless the translation starts with an acronym such as HUD).
 // Other catalogs keep their own case.
+// a small letter of any script (Node 8 has no \p{Ll}: a regex with it does not even load there)
+const isLower = (c) => c !== '' && c !== c.toUpperCase() && c === c.toLowerCase();
 function caseLike(word, text) {
     if (language !== 'es' || !text) return text;
     if (/[A-Z]/.test(word) && word === word.toUpperCase()) return text.toUpperCase();
     if (/^[A-Z]/.test(word)) return text.charAt(0).toUpperCase() + text.slice(1);
-    if (/^[a-z]/.test(word) && /^.\p{Ll}/u.test(text)) return text.charAt(0).toLowerCase() + text.slice(1);
+    if (/^[a-z]/.test(word) && isLower(text.charAt(1))) return text.charAt(0).toLowerCase() + text.slice(1);
     return text;
 }
 // GARAGE_I18N_LOG=<file>: every text asked for is written there once (tools/i18n_strings.js gathers what the pages
