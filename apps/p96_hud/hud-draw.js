@@ -131,7 +131,8 @@ function rpmText(cv, x, y, f, align) {
 /** The shift lights as OS X's segment bar: they count in from f.cue.from to f.cue.at, all flash at the shift. */
 function lights(cv, x, y, w, h, f) {
     const n = 12, gap = 6, sw = (w - gap * (n - 1)) / n, cue = f.cue || {};
-    const flash = cue.shift || cue.limiter, rpm = isNum(f.rpm) ? f.rpm : 0;
+    // cue.rpm: the revs a little ahead on a fast pull (shiftcue.js, T227), else the revs as they are
+    const flash = cue.shift || cue.limiter, rpm = isNum(cue.rpm) ? cue.rpm : isNum(f.rpm) ? f.rpm : 0;
     const k = cue.at > cue.from ? Math.max(0, Math.min(1, (rpm - cue.from) / (cue.at - cue.from))) : 0;
     const on = Math.ceil(k * (n - 1));
     for (let i = 0; i < n; i++) {

@@ -32,6 +32,7 @@ const { Limit } = require('./limit');
 const { MapGet } = require('./mapget');
 const { Panel } = require('./panel');
 const { Guard } = require('./guard');
+const { ShiftCue } = require('./shiftcue');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -99,8 +100,11 @@ mgu.run({
             return l ? { redline: l, max: Math.ceil((l + 1000) / 1000) * 1000, shift: l - 300 } : r;
         };
         // as Redline feeds it: plateaus from 1000 under the engine's red line to 1500 over it, only with the oil warm
+        // the shift lights a little early on a fast pull (T227): the revs' slope from the car's own samples
+        const shiftCue = new ShiftCue();
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
+            shiftCue.feed(tMs, d.rpm);
             const pr = E.revScale(detector ? detector.profile() : E.profile(engineStore.get())).redline;
             try { lim.feed(tMs, { rpm: d.rpm, gear: d.gear, speed: d.speed, warm: typeof d.oil === 'number' && d.oil >= 70 }, pr - 1000, pr + 1500); } catch (e) { /* learning only */ }
         });
@@ -154,7 +158,7 @@ mgu.run({
                 gear: d.stage && d.stage !== 'D' ? d.stage : d.gear > 0 ? d.gear : d.gear === -1 ? 'R' : d.gear === 0 ? 'N' : null,
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
-                cue: { from: shift - 1500, at: shift, shift: n(d.rpm) != null && d.rpm >= shift, limiter: n(d.rpm) != null && d.rpm >= redline },
+                cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline),
                 readouts: [temp('Oil', d.oil), temp('Water', d.coolant), { label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }],
                 lap: { name: 'Lap', time: null, delta: null }, turn: nav.view() || { dir: null, dist: null, road: null },
                 // the sign against the true speed: the margin is the driver's, the dashboard's lead is not added to it
