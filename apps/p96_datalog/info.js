@@ -266,7 +266,9 @@ const INFO = {
         label: 'xDrive', title: 'xDrive normal or off', draw: A.xdriveArt,
         text: 'Read from the DSC every 2 seconds while this page is open (its xDrive function, LMV): Normal, all four wheels can ' +
             'be driven, or Off, rear-wheel drive until it is back. Nothing is written from this page.\n\nSwitching xDrive off is a ' +
-            'separate switch in Settings (xDrive off by Cancel hold), only on the DSCs where other drivers confirmed it.',
+            'separate switch in Settings (xDrive off by Cancel hold), only on the DSCs where other drivers confirmed it.\n\n' +
+            'On the right, the mode as the car itself sends it, when it does: 4WD, 4WD Sport, 2WD (all to the rear) or Sand, ' +
+            'in red with "derated" when the car says xDrive is not available.',
         note: 'Off by itself, without the switch: the car has a fault or is in a workshop mode; Health reads its faults.',
     },
     xdriveAxles: {

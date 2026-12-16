@@ -1392,6 +1392,9 @@ function pageXdrive(cv, m, t) {
     const x = L + lw + 14, w = R - x, h1 = Math.round(UI.hh() * 0.33);
     UI.card(cv, x, T, w, h1, 'State of xDrive', { info: INFO.xdriveState });
     cv.text(on ? 'Normal' : off ? 'Off' : '--', x + 20, T + 86, 44, on ? C.green : off ? C.red : C.dim, { font: 'bold', literal: true });
+    // the mode as the car sends it (T121), red when the car says xDrive is derated or off
+    const awd = m.isDemo() ? { mode: '4WD', derated: false } : v.awd || null;
+    if (awd) cv.text((awd.mode || 'xDrive') + (awd.derated ? ' derated' : ''), x + w - 20, T + 86, 22, awd.derated ? C.red : C.strong, { font: 'bold', align: 'right', literal: true });
     ltext(cv, on ? 'all four wheels can be driven' : off ? 'rear-wheel drive until it is back' : 'asking the DSC', x + 20, T + 116, 17, C.dim, 'label', w - 40);
     // right middle: the axles
     const y2 = T + h1 + 14, h2 = Math.round(UI.hh() * 0.26);

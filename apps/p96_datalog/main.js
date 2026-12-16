@@ -161,6 +161,10 @@ mgu.run({
             statusFESVehicleDynamicSwitchHMI: (v) => { const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v; if (raw !== undefined && raw !== null && raw !== '' && raw !== 'SIGNAL_UNBEFUELLT') L.mode = raw; } }, log)
             .then((s) => log.info('signal DSC state ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         setInterval(safe('stability', () => ds.tick(Date.now())), 500);
+        // xDrive's mode and a derated xDrive as the car sends them (T121, xdview.js mSystem): only listened to
+        const XVM = require('./xdview');
+        ctx.signals.watch('de.bmw.infotainment.misc.MDrive', '1', { statusMSystem: (v) => { const s = XVM.mSystem(v); if (s) { L.awd = s; L.awdT = Date.now(); } } }, log, { pollMs: XVM.MODE_POLL_MS })
+            .then((s) => log.info('signal xDrive mode ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         // extra drift signals (T417, driftsignals.js): only written to the log as they come, to see if a car sends them
         const driftRaw = require('./driftsignals').watch(ctx.signals, log);
         setInterval(safe('drift signals', () => driftRaw.tick()), 1000);

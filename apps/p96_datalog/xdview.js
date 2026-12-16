@@ -271,6 +271,24 @@ function axles(wheels, speed) {
  * Neither reading is proven on a car (from two upstream apps, both marked not seen on a car).
  */
 const SPLIT_FRESH_MS = 10000;
+/**
+ * xDrive's mode as the car sends it (T121, I108): MDrive statusMSystem, a struct whose statusAllWheelSetup names the
+ * setup (_4WD_STANDARD 4WD, _4WD_ALTERNATIV 4WD Sport, _2WD 2WD with all to the rear, AWDSAND Sand) and whose
+ * qualifierFunctionAllWheel says FUNKTION_NICHT_VERFUEGBAR_FEHLER when xDrive is derated or off. Only these names
+ * are taken (with or without the leading underscore); a number or any other name is no mode, never a guess.
+ * -> { mode: the shown name or null, derated: true or false } or null when neither is known. Not seen on a car yet.
+ * Asked every MODE_POLL_MS and shown while MODE_FRESH_MS old at most: the car may notify it only when it changes.
+ */
+const MODE_NAMES = { '4WD_STANDARD': '4WD', '4WD_ALTERNATIV': '4WD Sport', '2WD': '2WD', AWDSAND: 'Sand' };
+const MODE_POLL_MS = 5000, MODE_FRESH_MS = 15000;
+function mSystem(v) {
+    if (!v || typeof v !== 'object') return null;
+    const raw = typeof v.statusAllWheelSetup === 'string' ? v.statusAllWheelSetup.replace(/^_/, '') : null;
+    const mode = raw && Object.prototype.hasOwnProperty.call(MODE_NAMES, raw) ? MODE_NAMES[raw] : null;
+    const q = v.qualifierFunctionAllWheel, derated = typeof q === 'string' && /^FUNKTION_NICHT_VERFUEGBAR/.test(q);
+    return mode === null && !derated ? null : { mode, derated };
+}
+
 function rearShare(raw, qual) {
     const valid = qual === 2 || qual === 10 || (typeof qual === 'string' && /^SIGNALWERT_IST_GUELTIG/.test(qual));
     if (!valid || typeof raw !== 'number' || !isFinite(raw) || raw !== Math.round(raw)) return null;
@@ -279,6 +297,6 @@ function rearShare(raw, qual) {
     return null;
 }
 
-module.exports = { XDriveView, axles, sgbdIndex, lmvState, rearShare, frontTorque, SPLIT_FRESH_MS, VTG, DSC, POLL_MS, FIRST_MS, AGAIN_MS, NO_ANSWERS,
+module.exports = { XDriveView, axles, sgbdIndex, lmvState, rearShare, mSystem, MODE_NAMES, MODE_POLL_MS, MODE_FRESH_MS, frontTorque, SPLIT_FRESH_MS, VTG, DSC, POLL_MS, FIRST_MS, AGAIN_MS, NO_ANSWERS,
     FRONT_MISSES, FRONT_HOLD_MS, CLUTCH_OPEN_NM, brakeWheels, brakePress, selfBraking, spinning, BRAKE_VARIANTS, DID_WHEELS, DID_PRESS,
     WHEEL_MISSES, WHEEL_HOLD_MS };

@@ -100,6 +100,23 @@ test('axles: front minus rear only while driving with all four wheels', () => {
     assert.strictEqual(a.diff, 3);
 });
 
+test('mSystem: xDrive\'s mode from the car\'s known names only, derated from its qualifier (T121)', () => {
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: '_4WD_STANDARD' }), { mode: '4WD', derated: false });
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: '_4WD_ALTERNATIV' }), { mode: '4WD Sport', derated: false });
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: '2WD' }), { mode: '2WD', derated: false });
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: 'AWDSAND' }), { mode: 'Sand', derated: false });
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: '_4WD_STANDARD', qualifierFunctionAllWheel: 'FUNKTION_NICHT_VERFUEGBAR_FEHLER' }), { mode: '4WD', derated: true });
+    assert.deepStrictEqual(XV.mSystem({ statusAllWheelSetup: 3, qualifierFunctionAllWheel: 'FUNKTION_NICHT_VERFUEGBAR_FEHLER' }), { mode: null, derated: true });
+    // a number, an unknown name, a name off the object or nothing: no mode, never a guess
+    assert.strictEqual(XV.mSystem({ statusAllWheelSetup: 2 }), null);
+    assert.strictEqual(XV.mSystem({ statusAllWheelSetup: 'SIGNAL_UNBEFUELLT' }), null);
+    assert.strictEqual(XV.mSystem({ statusAllWheelSetup: 'constructor' }), null);
+    assert.strictEqual(XV.mSystem(null), null);
+    assert.strictEqual(XV.mSystem('_4WD_STANDARD'), null);
+    const sig = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'apps', 'p96_datalog', 'app.json'), 'utf8')).signals;
+    assert.strictEqual(sig['de.bmw.infotainment.misc.MDrive'].statusMSystem, 'rs', 'declared, read only');
+});
+
 test('rearShare: the car\'s own split only when its qualifier says valid, in % or 0.01 % steps', () => {
     assert.strictEqual(XV.rearShare(60, 2), 60);
     assert.strictEqual(XV.rearShare(100, 10), 100);
