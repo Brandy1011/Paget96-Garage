@@ -679,6 +679,38 @@ def dir_bytes(path):
     return total
 
 
+def stamp_font_keys(fonts):
+    """Give every glyph atlas without a cacheKey one made from its own bytes (I368, T422).
+
+    The renderer keeps all apps' atlases in one shared texture by id, and the id is family + size (+ cacheKey,
+    kit/runtime/record.js atlasId). Two installed apps built from different atlas files of one name then shared one
+    id, and one app drew with the other's glyph places. With the key from the content, the same file keeps one id in
+    every app and a changed file gets its own. Files that carry a key (the Spanish, Cyrillic and CJK sets) keep it.
+    The key goes in as text right after the opening brace, so the rest of the file stays byte for byte.
+    """
+    import hashlib
+    if not os.path.isdir(fonts):
+        return
+    for name in sorted(os.listdir(fonts)):
+        if not name.endswith('.json'):
+            continue
+        path = os.path.join(fonts, name)
+        with open(path, 'rb') as file:
+            body = file.read()
+        try:
+            atlas = json.loads(body.decode('utf-8'))
+        except ValueError:
+            continue
+        if not isinstance(atlas, dict) or 'sizes' not in atlas or 'cacheKey' in atlas:
+            continue
+        start = body.index(b'{') + 1
+        key = hashlib.sha256(body).hexdigest()[:16]
+        rest = body[start:].lstrip()
+        sep = b',' if not rest.startswith(b'}') else b''
+        with open(path, 'wb') as file:
+            file.write(body[:start] + b'"cacheKey":"' + key.encode('ascii') + b'"' + sep + body[start:])
+
+
 def build(app_id, language='en', preview_only=False):
     language = normalize_language(language)
     if not preview_only and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
@@ -808,6 +840,7 @@ def build(app_id, language='en', preview_only=False):
         if app_id == 'dtc_scanner':
             shutil.copy(os.path.join(KIT, 'localization', 'fonts', 'diagnostic-zh-CN.json'),
                         os.path.join(src, 'javascript', 'kit', 'fonts', 'cjk.json'))
+    stamp_font_keys(os.path.join(src, 'javascript', 'kit', 'fonts'))
     if credit(language):
         # The translation credit in the installed entry code, as plain comments.
         entry = os.path.join(src, 'javascript', 'app.js')
