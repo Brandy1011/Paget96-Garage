@@ -193,7 +193,8 @@ function overviewCards(S) {
             frac: b.rest != null ? M.restCharge(b.rest) / 100 : null, sub: b.rest != null ? 'about ' + M.restCharge(b.rest) + ' % charged' : bv.word.toLowerCase() },
         { cap: 'oilLevel', label: 'Engine oil', info: 'oil', color: oil.oilCl == null ? 'dim' : oil.oilCl < 20 ? 'bad' : 'ok', value: oil.oilCl == null ? '--' : oil.oilCl < 20 ? 'LOW' : 'OK',
             unit: 'level', frac: oil.oilCl == null ? null : Math.min(1, oil.oilCl / 100),
-            sub: has('oilTemp') && oil.oilTemp != null ? Math.round(UNITS.of((S.values || {}).units).temp(oil.oilTemp)) + ' ' + UNITS.of((S.values || {}).units).tempU + ', ' + (oil.oilTemp >= 80 ? 'warm' : 'warming up') : 'level from the engine unit' },
+            sub: has('oilTemp') && oil.oilTemp == null && oil.noValue && oil.noValue.oil ? 'oil temperature: ' + noValueText(oil.noValue.oil, S).toLowerCase()
+                : has('oilTemp') && oil.oilTemp != null ? Math.round(UNITS.of((S.values || {}).units).temp(oil.oilTemp)) + ' ' + UNITS.of((S.values || {}).units).tempU + ', ' + (oil.oilTemp >= 80 ? 'warm' : 'warming up') : 'level from the engine unit' },
         { cap: 'cbs', label: 'Service', info: 'service', color: svc ? svc.color : 'dim', value: svc ? (svc.kmLeft != null ? M.fmtThousands(UNITS.of((S.values || {}).units).dist(svc.kmLeft)) : String(svc.monthsLeft)) : '--',
             unit: svc ? (svc.kmLeft != null ? UNITS.of((S.values || {}).units).distU : 'months') : '', frac: svc ? svc.frac : null, sub: svc ? svc.name.toLowerCase() + ' is next' : 'no service list yet' },
         { cap: 'tpms', label: 'Tyres', info: 'tyres', color: ty.color || 'dim', value: low || (ty.color === 'ok' ? 'OK' : '--'),
@@ -825,10 +826,19 @@ function fluids(cv, S, V, A, t) {
     const wu = S.warm || {}, n = Math.max(2, (wu.oil || []).length), mins = wu.minutes || 10, u = UNITS.of((S.values || {}).units);
     const xl = []; for (let k = 0; k <= 5; k++) xl.push(k === 5 ? Math.round(mins) + ' min' : String(Math.round(mins * k / 5)));
     const temps = (a) => (a && a.length > 1 ? a.map(u.temp) : new Array(n).fill(null));
+    // a temperature the car stopped giving says why it is not drawn on (T420), beside the legend
+    const nv = fl.noValue || {}, why = [['Oil', 'oilTemp', 'oil'], ['Coolant', 'coolantTemp', 'coolant']]
+        .filter((r) => M.has(cp, r[1]) && fl[r[1]] == null && nv[r[2]]).map((r) => r[0] + ' --: ' + noValueText(nv[r[2]], S));
     UI.chart(cv, wx, TOP, X1 - wx, UI.hh(), [
         M.has(cp, 'oilTemp') && { name: 'oil', color: 'ok', values: temps(wu.oil) },
         M.has(cp, 'coolantTemp') && { name: 'coolant', color: 'info', values: temps(wu.coolant) },
-    ].filter(Boolean), { label: 'Warm-up, ' + (wu.when || 'today'), info: info('warmup'), min: u.imperial ? 32 : 0, max: u.imperial ? 248 : 120, yTicks: 6, yUnit: u.tempU, xLabels: xl, fill: false });
+    ].filter(Boolean), Object.assign({ label: 'Warm-up, ' + (wu.when || 'today'), info: info('warmup'), min: u.imperial ? 32 : 0, max: u.imperial ? 248 : 120, yTicks: 6, yUnit: u.tempU, xLabels: xl, fill: false },
+        why.length ? { legend: 'right', note: why.join('. ') } : {}));
+}
+/** Why a temperature shows "--" (T420), in the user's units. */
+function noValueText(why, S) {
+    const u = UNITS.of((S.values || {}).units);
+    return M.noValueWords(why, u.temp, u.tempU);
 }
 
 /* ---------- Engine (per cylinder) ---------- */

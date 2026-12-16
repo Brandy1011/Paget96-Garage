@@ -1046,22 +1046,39 @@ function derive(S, values, textOf) {
 /**
  * I366: the car says "no value" (or one out of range) for a reading: the last good one stays NO_VALUE_MS, then it is
  * dropped (null, shown as not known) and changed() is called. Silence drops nothing: the car sends only on a change.
- *   const drop = noValueDrop(live, changed);   drop('oil', bad)   bad: this push held no usable value
- * timers: { set, clear } for the tests, else setTimeout and clearTimeout.
+ *   const drop = noValueDrop(live, changed);   drop('oil', bad, why)   bad: this push held no usable value
+ * why: what the car sent, kept in live.noValue[key] once the reading is dropped, so the page says why it shows "--"
+ * (T420): { none: true } the car's own "no value", { c: 212 } a temperature out of range. drop.ok(key) forgets it
+ * when a good value comes. timers: { set, clear } for the tests, else setTimeout and clearTimeout.
  */
 const NO_VALUE_MS = 10000;
 function noValueDrop(live, changed, timers) {
     const T = timers || { set: (f, ms) => { const h = setTimeout(f, ms); if (h.unref) h.unref(); return h; }, clear: (h) => clearTimeout(h) };
     const wait = {};
-    return (key, bad) => {
+    const drop = (key, bad, why) => {
         if (!bad) { if (wait[key]) { T.clear(wait[key]); wait[key] = null; } return; }
         if (wait[key] || live[key] === null || live[key] === undefined) return;
-        wait[key] = T.set(() => { wait[key] = null; live[key] = null; changed(); }, NO_VALUE_MS);
+        wait[key] = T.set(() => {
+            wait[key] = null; live[key] = null;
+            (live.noValue = live.noValue || {})[key] = why || { none: true };
+            changed();
+        }, NO_VALUE_MS);
     };
+    drop.ok = (key) => { if (live.noValue) delete live.noValue[key]; };
+    return drop;
+}
+/**
+ * The words for a dropped reading (T420), from noValueDrop's why: "The car sent no value" or "Out of range (212 °C),
+ * not shown"; temp(c) and unit give the user's units. null when there is no reason.
+ */
+function noValueWords(why, temp, unit) {
+    if (!why) return null;
+    if (typeof why.c === 'number') return 'Out of range (' + Math.round(temp ? temp(why.c) : why.c) + ' ' + (unit || '°C') + '), not shown';
+    return 'The car sent no value';
 }
 
 module.exports = {
-    noValueDrop, NO_VALUE_MS,
+    noValueDrop, noValueWords, NO_VALUE_MS,
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,

@@ -1063,6 +1063,15 @@ test('no value: the last good reading stays 10 s, then shows as not known; a goo
     assert.strictEqual(live.coolant, 88);
     drop('oil', true);
     assert.strictEqual(due.length, 2, 'nothing to drop once it is not known');
+    // T420: why it went to "--", kept once dropped and forgotten with the next good value
+    assert.deepStrictEqual(live.noValue.oil, { none: true });
+    assert.strictEqual(M.noValueWords(live.noValue.oil), 'The car sent no value');
+    live.coolant = 88; drop('coolant', true, { c: 212 }); due[2].f();
+    assert.strictEqual(M.noValueWords(live.noValue.coolant), 'Out of range (212 °C), not shown');
+    assert.strictEqual(M.noValueWords({ c: 100 }, (c) => c * 9 / 5 + 32, '°F'), 'Out of range (212 °F), not shown');
+    drop.ok('coolant');
+    assert.strictEqual(live.noValue.coolant, undefined);
+    assert.strictEqual(M.noValueWords(null), null);
 });
 
 (async () => {

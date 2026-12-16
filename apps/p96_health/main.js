@@ -211,8 +211,12 @@ mgu.run({
                 statusEngineTemperature: (v) => {
                     const o = v && v.temperatureEngineOilDrive, c = v && v.temperatureEngineDrive;
                     const oc = E.engineTemp(o, 'oil'), cc = E.engineTemp(c, 'coolant');   // F307: out of range is no value
-                    noValueFor('oil', o !== undefined && o !== null && oc === null);
-                    noValueFor('coolant', c !== undefined && c !== null && cc === null);
+                    // why it went to "--" (T420): raw 255 is the car's own no value, any other a reading out of range
+                    const why = (raw) => (typeof raw === 'number' && raw !== 255 ? { c: raw - 48 } : { none: true });
+                    noValueFor('oil', o !== undefined && o !== null && oc === null, why(o));
+                    noValueFor('coolant', c !== undefined && c !== null && cc === null, why(c));
+                    if (oc !== null) noValueFor.ok('oil');
+                    if (cc !== null) noValueFor.ok('coolant');
                     if (oc !== null) { live.oil = oc; busc.feed('oil', oc, Date.now()); if (!caps().oilTemp) found('oilTemp', true); }
                     if (cc !== null) { live.coolant = cc; busc.feed('coolant', cc, Date.now()); if (!caps().coolantTemp) found('coolantTemp', true); }
                 },
@@ -879,7 +883,8 @@ mgu.run({
                     parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now),
                     pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
                     targets: live.targets && Date.now() - live.tgAt < 5 * 60000 ? live.targets : null,
-                    fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow },
+                    fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow,
+                        noValue: live.noValue && (live.noValue.oil || live.noValue.coolant) ? { oil: live.noValue.oil, coolant: live.noValue.coolant } : null },
                     warm: P.warm ? { oil: P.warm.oil, coolant: P.warm.coolant, minutes: Math.max(1, P.warm.oil.length / 2), when: M.ago(P.warm.at, now) } : null,
                     scores: P.scores, changes: P.changes, obd: P.obd, eng: eng, misfires: misfires.list, events: evlog.list,
                     // the engine unit stopped answering (lib/live.js): the Engine page names it and says it is asked again
