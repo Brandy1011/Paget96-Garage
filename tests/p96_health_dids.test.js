@@ -35,7 +35,7 @@ function asked() {
         const s = fs.readFileSync(path.join(APP, f), 'utf8');
         let m;
         pats.forEach((re) => { while ((m = re.exec(s))) add(m[1], f); });
-        const lists = /dids:\s*\[([^\]]*)\]/g;
+        const lists = /(?:dids:|LIVE =|SLOW =|concat\()\s*\[([^\]]*)\]/g;   // the gearbox's lists too (zf8hp.js)
         while ((m = lists.exec(s))) m[1].replace(/0x([0-9A-Fa-f]{4})/g, (a, d) => add(d, f));
     });
     Object.keys(M.CYL_DIDS).forEach((k) => M.CYL_DIDS[k].forEach((d) => add(d, 'model.js')));
@@ -72,6 +72,13 @@ t('the cylinder reads decode as the contract says', () => {
         assert.strictEqual(f.t, e.type, e.did + ' type');
         assert.ok(near(f.k, e.k), e.did + ' scale');
     });
+});
+t('the gearbox is asked only at its own unit (T202)', () => {
+    const ZF = require(path.join(APP, 'zf8hp'));
+    assert.strictEqual(ZF.UNIT, 0x18);
+    const zf = C.dids.filter((e) => e.file === 'zf8hp.js');
+    assert.ok(zf.length >= 14);   // F150, asked at 0x0F and 0x18, is pinned once (the rear differential's)
+    zf.forEach((e) => assert.strictEqual(e.unit, '0x18', e.did));
 });
 t('the rear differential is asked only at its own unit', () => {
     assert.strictEqual(MD.UNIT, 0x0F);

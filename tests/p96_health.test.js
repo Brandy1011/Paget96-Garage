@@ -1137,6 +1137,21 @@ test('rear M differential (T448): only the known variants, no value is never a n
     VIEW.draw(tc2.cv, S, { page: 5, mode: 'main', values: {} }, A, 0);
     assert.ok(tc2.texts.indexOf('Reading from the rear differential...') >= 0);
 });
+test('Gearbox page (T202): the demo automatic draws its oil, gear, shafts, clutch packs and bands; no reading yet says so', () => {
+    const VIEW = require(path.join(APP, 'view'));
+    const S = DEMO.state(Date.now(), E.demoCar('b58'));
+    assert.ok(S.caps.zf && S.zf, 'the demo car has the gearbox page');
+    assert.ok(M.pagesFor(S.caps, S).indexOf(M.ZF_PAGE) >= 0);
+    M.derive(S, {}, () => '');
+    const A = new Proxy({}, { get: () => () => {} });
+    const tc = textCanvas();
+    VIEW.draw(tc.cv, S, { page: M.ZF_PAGE, mode: 'main', values: {} }, A, 0);
+    ['Normal', '6', 'lever in D', '1630', '-8', '412', 'locked', 'low', 'The gearbox oil temperature is normal.'].forEach((s) => assert.ok(tc.texts.indexOf(s) >= 0, s + ' in ' + tc.texts.join(' | ')));
+    S.zf = null;
+    const tc2 = textCanvas();
+    VIEW.draw(tc2.cv, S, { page: M.ZF_PAGE, mode: 'main', values: {} }, A, 0);
+    assert.ok(tc2.texts.indexOf('Reading from the gearbox...') >= 0);
+});
 test('Self check page (T497): a Check button before the first run, then twelve rows with their state words', () => {
     const VIEW = require(path.join(APP, 'view')), SC = require(path.join(APP, 'selfcheck'));
     const S = DEMO.state(Date.now());

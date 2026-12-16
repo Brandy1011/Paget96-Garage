@@ -57,6 +57,12 @@ oil and spark plugs. While the Faults page is shown, the engine unit's OBD readi
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
+On a car with a ZF 8HP automatic whose gearbox unit names a variant Health knows (GSZFBCE, or the 330e's hybrid
+one, asked once per start after the scan), a Gearbox page follows Fluids: the oil temperature on a ring, its two
+electronics temperatures, the gear and the lever, the shaft speeds, the converter clutch, what each clutch pack A to
+E has learned to fill, and the oil's whole life in the unit's 23 temperature bands, every 2 s while shown (the slow
+ones every 30 s). Read only, 22 reads and nothing else; the identifiers are those of the zf8hp page of
+cauliflowermossgrape/idrive7-apps (MIT), not yet checked on one of our cars.
 The Self check page, last, runs twelve checks when you tap Check, all done within 8 s: the internet uplink, the name
 lookup and a secure connection to our own pages, the clock, the diagnostic link, the control units of the last scan,
 the car's signals, Health's saved data and its folder, the storage wear, the free memory and the screen. Each row says

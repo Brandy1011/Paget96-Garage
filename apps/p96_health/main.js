@@ -63,6 +63,7 @@ const { HealthLink, ENGINE } = require('./diaglink');
 const BODY = 0x40;                     // the body unit (BDC), the second VIN (I271)
 const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
 const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
+const ZF = require('./zf8hp');            // the ZF 8HP gearbox (T202), read only
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -781,6 +782,47 @@ mgu.run({
             } catch (e) { log.warn('rear differential: ' + e); } finally { mdBusy = false; }
         }
 
+        /*
+         * ---------- ZF 8HP gearbox (T202): its variant once per start after the scan, its values every 2 s (the slow ones
+         * every 30 s) while its page is shown. Only the variants zf8hp.js knows are read; a unit that names another one, or
+         * refuses 22 F150, is not asked again for this car. Read only: 22 and nothing else. ----------
+         */
+        let zfTimer = null, zfAsked = false, zfBusy = false, zfSlowAt = 0;
+        async function probeZf() {
+            if (useDemo() || !shown || zfAsked || caps().zfVariant || caps().zf === false) return;
+            if (!live.units || !live.units.some((u) => u.addr === ZF.UNIT)) return;     // no gearbox unit answered the scan
+            zfAsked = true;
+            try {
+                const got = await reader.read(ZF.UNIT, [ZF.VARIANT_DID]);
+                const v = ZF.variantOf(got[ZF.VARIANT_DID]);
+                if (v && ZF.plan(v)) { caps().zfVariant = v; found('zf', true); save(); }
+                else if (v || reader.none(ZF.UNIT, ZF.VARIANT_DID)) found('zf', false);
+            } catch (e) { log.warn('gearbox: ' + e); }
+        }
+        function watchZf() {
+            const on = shown && V.page === M.ZF_PAGE && !!caps().zfVariant;
+            if (on && !zfTimer) { zfSlowAt = 0; readZf(); zfTimer = setInterval(safe('gearbox', readZf), 2000); }
+            if (!on && zfTimer) { clearInterval(zfTimer); zfTimer = null; }
+        }
+        async function readZf() {
+            if (useDemo() || !shown || zfBusy || reading) return;
+            const v = caps().zfVariant, p = v && ZF.plan(v);
+            if (!p) return;
+            zfBusy = true;
+            try {
+                await getLink();
+                const now = Date.now(), slow = now - zfSlowAt >= 30000;
+                const d = ZF.decode(v, await reader.read(ZF.UNIT, slow ? p.live.concat(p.slow) : p.live));
+                if (slow) zfSlowAt = now;
+                if (d) {
+                    // the slow values stay between their reads; a live one not sent this time is no value
+                    const keep = live.zf || {}, z = Object.assign({}, d, { name: p.name });
+                    ['oilWindow', 'rpmWindow', 'hours', 'fill', 'bands'].forEach((k) => { if (z[k] == null && keep[k] != null) z[k] = keep[k]; });
+                    live.zf = z; live.zfAt = now; changed();
+                }
+            } catch (e) { log.warn('gearbox: ' + e); } finally { zfBusy = false; }
+        }
+
         /* ---------- Head unit: every 10 s while its page is shown, the second reading a second after the first ---------- */
         let huTimer = null, huFirst = null, huNone = false, freeMb = null, freeAt = 0;
         function watchHeadUnit() {
@@ -947,7 +989,7 @@ mgu.run({
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
-                    mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, freeMb: freeNow(now),
+                    mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, zf: live.zf && now - live.zfAt < 10000 ? live.zf : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
                     used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
@@ -1016,7 +1058,7 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
             misfires: (off) => { V.mfOff = off; changed(); },
@@ -1416,11 +1458,12 @@ mgu.run({
             watchCharging();
             watchHeadUnit();
             watchMdiff();
+            watchZf();
             clearInterval(engineTimer); engineTimer = null;
             if (on) {
                 getLink().then(() => {
                     if (!shown) return;
-                    (parkedNow() && engineStopped() ? readEngine() : Promise.resolve()).then(() => scan()).then(() => { lastScanAt = live.units ? Date.now() : lastScanAt; changed(); return readEngine(); }).then(() => probeEngine()).then(() => { if (shown) remindOnOpen(); });
+                    (parkedNow() && engineStopped() ? readEngine() : Promise.resolve()).then(() => scan()).then(() => { lastScanAt = live.units ? Date.now() : lastScanAt; changed(); return readEngine(); }).then(() => probeEngine()).then(() => probeZf()).then(() => { if (shown) remindOnOpen(); });
                     engineTimer = setInterval(safe('engine read', () => { if (shown && !reading) return readEngine(); }), 60000);
                 });
             } else { V.dialog = null; save(); }

@@ -7,6 +7,7 @@
  * Built for a given "now", so the dates on every page line up.
  */
 const M = require('./model');
+const ZF = require('./zf8hp');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -91,6 +92,14 @@ function state(now, car) {
     if (!car) return s;
     // the demo car of Settings (lib/engine.js): what such a car reports, its own service parts
     s.caps = M.capsForCar(car);
+    // an automatic: the ZF 8HP page with made-up values (T202), one clutch pack learning a little more than the others
+    if (car.engine !== false) {
+        s.caps.zf = true;
+        s.zf = { name: 'ZF 8HP (GSZFBCE)', oil: 84, chip1: 71, chip2: 69, input: 1630, output: 1180, engine: 1650, tcc: 'locked, low', gear: '6', selector: 'D',
+            oilWindow: [30, 50], rpmWindow: [600, 900], hours: 2184.5,
+            fill: { pressure: [12, -8, 30, 4, -16], fast: [2, 0, 6, -1, 3], evals: [412, 388, 455, 401, 397] },
+            bands: [0, 0.4, 3.1, 6.2, 9.8, 7.5, 12.9, 23.4, 14.2, 10.1, 6.8, 3.2, 1.4, 0.6, 0.3, 0.1, 0, 0, 0, 0, 0, 0, 0].map((share, i) => ({ band: ZF.BANDS[i], hours: Math.round(share * 21.8) / 10, share: share })) };
+    }
     if (car.diesel) { s.parts = ['Oil filter', 'Engine oil', 'Glow plugs', 'Front pads']; s.used.plugs = null; }
     if (car.engine === false) {
         s.parts = ['Front pads', 'Cabin filter']; s.partsOff = []; s.used = { air: null, gearbox: null, coolant: 2 };

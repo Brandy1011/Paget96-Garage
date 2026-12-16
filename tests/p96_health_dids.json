@@ -59,6 +59,20 @@
     {"did": "4007", "unit": "0x0F", "name": "position", "file": "mdiff.js"},
     {"did": "401B", "unit": "0x0F", "name": "wheel speed difference", "file": "mdiff.js"},
     {"did": "DC47", "unit": "0x0F", "name": "GSD_F90 oil", "file": "mdiff.js"},
-    {"did": "DC4C", "unit": "0x0F", "name": "GHAS10 lock", "file": "mdiff.js"}
+    {"did": "DC4C", "unit": "0x0F", "name": "GHAS10 lock", "file": "mdiff.js"},
+    {"did": "6000", "unit": "0x18", "name": "gearbox oil temperature", "file": "zf8hp.js"},
+    {"did": "6005", "unit": "0x18", "name": "gearbox electronics temperature 1", "file": "zf8hp.js"},
+    {"did": "601D", "unit": "0x18", "name": "gearbox electronics temperature 2", "file": "zf8hp.js"},
+    {"did": "DA2A", "unit": "0x18", "name": "gearbox input and output shaft speed", "file": "zf8hp.js"},
+    {"did": "DA2E", "unit": "0x18", "name": "gear and selector", "file": "zf8hp.js"},
+    {"did": "DA34", "unit": "0x18", "name": "engine speed at the gearbox", "file": "zf8hp.js"},
+    {"did": "DA22", "unit": "0x18", "name": "converter clutch state", "file": "zf8hp.js"},
+    {"did": "DB03", "unit": "0x18", "name": "oil level check temperature window", "file": "zf8hp.js"},
+    {"did": "DB04", "unit": "0x18", "name": "oil level check engine speed window", "file": "zf8hp.js"},
+    {"did": "6081", "unit": "0x18", "name": "gearbox unit hours worked", "file": "zf8hp.js"},
+    {"did": "413A", "unit": "0x18", "name": "clutch fill pressure, packs A to E", "file": "zf8hp.js"},
+    {"did": "4140", "unit": "0x18", "name": "clutch fast fill, packs A to E", "file": "zf8hp.js"},
+    {"did": "4131", "unit": "0x18", "name": "clutch fill times learned, packs A to E", "file": "zf8hp.js"},
+    {"did": "4441", "unit": "0x18", "name": "gearbox oil temperature bands", "file": "zf8hp.js"}
   ]
 }

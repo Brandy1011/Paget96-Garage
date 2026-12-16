@@ -22,6 +22,7 @@ const T = require('./texts');
 const MF = require('./misfires');
 const CHGV = require('./charging');
 const HU = require('./headunit');
+const ZF = require('./zf8hp');
 const NetIp = require('./netip');
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
@@ -29,7 +30,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -774,6 +775,66 @@ function selfCheckPage(cv, S, V, A) {
     });
 }
 
+/* ---------- Gearbox: the ZF 8HP, read only (T202, zf8hp.js) ---------- */
+
+function gearboxPage(cv, S) {
+    const z = S.zf, gap = 14, hh = UI.hh(), w1 = 330, U = UNITS.of((S.values || {}).units);
+    const tv = (c) => (c == null ? '--' : String(Math.round(U.temp(c))));
+    const oilState = !z || z.oil == null ? 'dim' : z.oil > 130 ? 'bad' : z.oil > 120 ? 'warm' : 'ok';
+    // the oil now, on a ring, and the unit's two chips under it
+    UI.card(cv, X0, TOP, w1, hh, 'Gearbox oil now', { info: info('zf') });
+    UI.ring(cv, X0 + w1 / 2, TOP + 168, 100, { value: z && z.oil != null ? U.temp(z.oil) : null, min: U.temp(-20), max: U.temp(150), decimals: 0, unit: U.tempU, color: oilState,
+        scale: [0, 40, 80, 120].map((c) => Math.round(U.temp(c))) });
+    cv.text(!z ? 'Reading...' : z.oil == null ? 'No value' : oilState === 'bad' ? 'Too hot' : oilState === 'warm' ? 'Hot' : z.oil < 20 ? 'Cold' : 'Normal',
+        X0 + w1 / 2, TOP + 310, 24, col(oilState), { font: 'bold', align: 'center', literal: true });
+    if (z) UI.fitText(cv, 'Electronics ' + tv(z.chip1) + ' and ' + tv(z.chip2) + ' ' + U.tempU, X0 + w1 / 2, TOP + 338, 15, C.dim, { align: 'center', literal: true }, w1 - 40);
+    if (z && z.name) UI.fitText(cv, z.name + (z.hours != null ? ', ' + Math.round(z.hours) + ' h worked' : ''), X0 + w1 / 2, TOP + 362, 14, C.dim, { align: 'center', literal: true }, w1 - 40);
+    // gear, shafts, converter
+    const tiles = [
+        ['Gear', z && z.gear ? z.gear : '--', z && z.selector ? 'lever in ' + z.selector : '', 'zf'],
+        ['Shafts', z && z.input != null ? String(z.input) : '--', 'rpm in' + (z && z.output != null ? ', ' + z.output + ' out' : '') + (z && z.engine != null ? ', engine ' + z.engine : ''), 'zf'],
+        ['Converter clutch', z && z.tcc ? z.tcc.split(',')[0] : '--', z && z.tcc && z.tcc.indexOf(',') > 0 ? z.tcc.split(', ')[1] : '', 'zf']];
+    const x2 = X0 + w1 + gap, w2 = 290, th = Math.floor((hh - gap * 2) / 3);
+    tiles.forEach((tl, i) => {
+        const y = TOP + i * (th + gap);
+        UI.card(cv, x2, y, w2, th, tl[0], { info: info(tl[3]) });
+        const vw = cv.text(tl[1], x2 + 20, y + th - 22, Math.min(40, th - 44), C.text, { font: tl[1].length > 3 ? 'bold' : 'num', literal: true });
+        if (tl[2]) UI.wrap(cv, tl[2], 14, w2 - 60 - vw).slice(0, 2).forEach((ln, k, a) => cv.text(ln, x2 + w2 - 20, y + th - 24 - (a.length - 1 - k) * 18, 14, C.dim, { align: 'right', literal: true }));
+    });
+    // the clutch packs: what each has learned to fill
+    const x3 = x2 + w2 + gap, w3 = X1 - x3, h3 = 186;
+    UI.card(cv, x3, TOP, w3, h3, 'Clutch fill, packs A to E', { info: info('zfFill') });
+    const f = z && z.fill, cw = Math.floor((w3 - 170) / 5);
+    ['A', 'B', 'C', 'D', 'E'].forEach((k, i) => cv.text(k, x3 + 170 + i * cw, TOP + 64, 14, C.dim, { font: 'bold', literal: true }));
+    [['pressure', 'Pressure, mbar'], ['fast', 'Fast fill, ms'], ['evals', 'Times learned']].forEach((r, j) => {
+        const y = TOP + 96 + j * 32, vals = f && f[r[0]];
+        cv.text(r[1], x3 + 20, y, 15, C.text, { literal: true });
+        for (let i = 0; i < 5; i++) cv.text(vals ? (r[0] !== 'evals' && vals[i] > 0 ? '+' : '') + vals[i] : '--', x3 + 170 + i * cw, y, 16, vals ? C.text : C.dim, { font: 'bold', literal: true });
+    });
+    // the oil's whole life in temperature bands, then what it says
+    const y4 = TOP + h3 + gap, h4 = hh - h3 - gap;
+    UI.card(cv, x3, y4, w3, h4, 'What it says', { info: info('zfSays') });
+    let yy = y4 + 60;
+    if (z && z.bands) {
+        const bx = x3 + 20, bw = w3 - 40, n = z.bands.length, g = 3, w = (bw - g * (n - 1)) / n, top = Math.max(1, Math.max.apply(null, z.bands.map((b) => b.share)));
+        z.bands.forEach((b, i) => {
+            const h = Math.max(1, 40 * b.share / top);
+            cv.roundRect(bx + i * (w + g), yy + 40 - h, w, h, 1.5, i >= 15 ? C.amber : i >= 12 ? C.orange : C.blue);
+        });
+        // the unit's own bands, in C whatever the Units say
+        UI.fitText(cv, 'Its oil over its life, by temperature: -40 C on the left, over 160 C on the right', bx, yy + 58, 13, C.dim, { literal: true }, bw);
+        yy += 86;
+    }
+    ZF.says(z).forEach((tp) => {
+        const lines = UI.wrap(cv, tp.text, 14, w3 - 70);
+        if (yy + (lines.length - 1) * 18 > y4 + h4 - 10) return;
+        cv.circle(x3 + 28, yy - 5, 5, tp.state === 'bad' ? C.red : tp.state === 'watch' ? C.amber : tp.state === 'ok' ? C.green : C.blue);
+        lines.forEach((ln, i) => cv.text(ln, x3 + 44, yy + i * 18, 14, tp.state === 'tip' ? C.soft : C.text, { literal: true }));
+        yy += lines.length * 18 + 8;
+    });
+    if (!z) cv.text('Reading from the gearbox...', x3 + 20, yy, 16, C.dim, { literal: true });
+}
+
 /* ---------- Service ---------- */
 
 function service(cv, S, V, A, t) {
@@ -1406,7 +1467,7 @@ function appRowsFor(S) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {
