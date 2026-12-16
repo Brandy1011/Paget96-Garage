@@ -1,0 +1,262 @@
+{
+  "about": "Every data identifier Datalog asks (F232, T297, T662): unit, name and decoding. tests/p96_datalog_dids.test.js fails when the app asks one not here, this file names one no longer asked, or a decoding differs. Units: 0x12 engine, 0x13 engine bank 2, 0x29 DSC, 0x19 transfer case, 0x01 airbag unit (ACSM), 0x40 BDC. The gearbox oil reads are lib/gearoil.js, not here.",
+  "tables": {
+    "DIDS": {
+      "4201": {
+        "unit": "0x12",
+        "name": "kPa",
+        "bytes": 2,
+        "factor": 0.00390625
+      },
+      "5814": {
+        "unit": "0x12",
+        "name": "pedal",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.01220703
+      },
+      "5889": {
+        "unit": "0x12",
+        "name": "lambda",
+        "bytes": 2,
+        "factor": 0.000244140625
+      },
+      "5891": {
+        "unit": "0x12",
+        "name": "torque",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.5
+      },
+      "5896": {
+        "unit": "0x12",
+        "name": "egt",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.1,
+        "offset": -273.14
+      },
+      "5927": {
+        "unit": "0x12",
+        "name": "wastegate",
+        "bytes": 1,
+        "factor": 0.390625,
+        "invalid": 255
+      },
+      "4A2D": {
+        "unit": "0x12",
+        "name": "manifold",
+        "bytes": 2,
+        "factor": 0.000078125
+      },
+      "4AAB": {
+        "unit": "0x12",
+        "name": "wgDuty",
+        "bytes": 2,
+        "factor": 0.001525878906,
+        "invalid": 65535
+      },
+      "4AB0": {
+        "unit": "0x12",
+        "name": "boostTargetAbs",
+        "bytes": 2,
+        "factor": 0.0000390625,
+        "invalid": 65535
+      },
+      "554C": {
+        "unit": "0x12",
+        "name": "knock",
+        "bytes": 1,
+        "signed": true,
+        "factor": 0.375
+      },
+      "580F": {
+        "unit": "0x12",
+        "name": "intake",
+        "bytes": 1,
+        "factor": 0.75,
+        "offset": -48
+      },
+      "58EF": {
+        "unit": "0x12",
+        "name": "rail",
+        "bytes": 2,
+        "factor": 0.005,
+        "invalid": 65535
+      },
+      "59D4": {
+        "unit": "0x12",
+        "name": "charge",
+        "bytes": 2,
+        "factor": 0.0234375,
+        "offset": -273.15
+      }
+    },
+    "COOL": {
+      "4310": {
+        "unit": "0x12",
+        "name": "coolantTarget",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.01
+      },
+      "4A74": {
+        "unit": "0x12",
+        "name": "thermostat",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.1
+      },
+      "587F": {
+        "unit": "0x12",
+        "name": "fan",
+        "bytes": 2,
+        "signed": true,
+        "factor": 0.0122
+      },
+      "594F": {
+        "unit": "0x12",
+        "name": "fanRpm",
+        "bytes": 1,
+        "factor": 20
+      }
+    },
+    "QUALITY": {
+      "4035": {
+        "unit": "0x12",
+        "name": "fuelQ",
+        "decode": "own parser (fuelmix.js)"
+      },
+      "5776": {
+        "unit": "0x12",
+        "name": "fuelAdapt",
+        "decode": "own parser (fuelmix.js)"
+      }
+    },
+    "BANK2": {
+      "5927": {
+        "unit": "0x13",
+        "name": "wastegate2",
+        "bytes": 1,
+        "factor": 0.390625,
+        "invalid": 255
+      },
+      "4A2D": {
+        "unit": "0x13",
+        "name": "charge2",
+        "bytes": 2,
+        "factor": 0.000078125
+      }
+    }
+  },
+  "reads": [
+    {
+      "file": "brakepress.js",
+      "unit": "0x29",
+      "did": "DBE5",
+      "what": "brake pressure, DSC"
+    },
+    {
+      "file": "brakepress.js",
+      "unit": "0x29",
+      "did": "DB29",
+      "what": "brake pressure, IB"
+    },
+    {
+      "file": "dme.js",
+      "unit": "0x12",
+      "did": "550D",
+      "what": "ethanol share, the unit's own value"
+    },
+    {
+      "file": "incline.js",
+      "unit": "0x01",
+      "did": "F150",
+      "what": "airbag unit variant"
+    },
+    {
+      "file": "incline.js",
+      "unit": "0x01",
+      "did": "4101",
+      "what": "airbag unit acceleration sensor"
+    },
+    {
+      "file": "mhd.js",
+      "unit": "0x12",
+      "did": "F101",
+      "what": "SVK, the software family"
+    },
+    {
+      "file": "mhd.js",
+      "unit": "0x12",
+      "did": "F301",
+      "what": "MHD slot"
+    },
+    {
+      "file": "mhd.js",
+      "unit": "0x12",
+      "did": "F303",
+      "what": "MHD slot"
+    },
+    {
+      "file": "xdrive.js",
+      "unit": "0x40",
+      "did": "E4B4",
+      "what": "steering wheel buttons"
+    },
+    {
+      "file": "xdrive.js",
+      "unit": "0x29",
+      "did": "F150",
+      "what": "DSC variant"
+    },
+    {
+      "file": "xdrive.js",
+      "unit": "0x29",
+      "did": "DBE1",
+      "what": "LMV function"
+    },
+    {
+      "file": "xdrive.js",
+      "unit": "0x19",
+      "did": "DB32",
+      "what": "transfer case front axle torque"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x19",
+      "did": "F150",
+      "what": "transfer case variant"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x29",
+      "did": "F150",
+      "what": "DSC variant"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x29",
+      "did": "DBE1",
+      "what": "LMV state"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x19",
+      "did": "DB32",
+      "what": "front axle torque"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x29",
+      "did": "DBE4",
+      "what": "wheel speeds"
+    },
+    {
+      "file": "xdview.js",
+      "unit": "0x29",
+      "did": "DB29",
+      "what": "brake pressure, IB"
+    }
+  ]
+}

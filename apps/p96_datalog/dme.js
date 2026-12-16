@@ -477,4 +477,4 @@ function ended(r, gen, e) {
     else if (r.o.log) r.o.log.warn('engine unit loop: ' + (e && e.message ? e.message : e));
 }
 
-module.exports = { DmeReader, Bank2Reader, DIDS, OBD, EXTRA, parseExtra, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, BANK2, DIDS, OBD, EXTRA, parseExtra, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
