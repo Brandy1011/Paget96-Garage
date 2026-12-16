@@ -39,6 +39,8 @@ const APP_ROWS = [
     // the road's limit from an OpenStreetMap map pack in the car (limit.js, T303): off until turned on, no cameras
     { key: 'clusterLook', label: 'Instrument cluster', hint: 'Our own dials, or six values between BMW\'s. BMW\'s gear, lamps and messages stay', type: 'choice', default: 'off', options: [['off', 'BMW\'s own'], ['theme', 'Our dials'], ['tiles', 'Six values']] },
     { key: 'clusterWhen', label: 'Cluster picture in', hint: 'Comfort and Eco Pro give BMW\'s cluster back', type: 'choice', default: 'sport', options: [['sport', 'Sport only'], ['always', 'Every mode']] },
+    // T215: a small blue thermometer on BMW's own cluster while the oil is cold; the HUD comes first (F214)
+    { key: 'clusterCold', label: 'Cold engine mark', hint: 'A blue thermometer and the oil temperature on BMW\'s cluster while the engine runs and the oil is under 90 °C. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
     // T433: the Track layout's lights as today's segments, or ten lamps in stages (blue building, green to shift, red at the limit)
@@ -215,6 +217,15 @@ function pageHud(cv, f, st, act) {
             : /^shown/.test(p) ? ['Cluster: our picture is on', C.green]
             : p === 'off' ? ['Cluster: ' + (s.clusterWhen === 'always' ? 'waiting for the car' : 'shown in Sport'), C.dim]
             : ['Cluster: ' + p, C.amber];
+        UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
+    } else if (s.clusterCold === true) {
+        // the cold engine mark on BMW's cluster (coldmark.js, T215)
+        const m = String(st.coldMark || 'off');
+        const cl = m === 'held: HUD' ? ['Cold mark: off for this drive, the HUD comes first', C.dim]
+            : m === 'blocked' ? ['Cold mark: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
+            : m === 'wait' ? ['Cold mark: waiting for the car\'s display (two minutes after it is up)', C.amber]
+            : m === 'shown' ? ['Cold mark: on the cluster while the oil warms up', C.green]
+            : ['Cold mark: shown while the engine runs and the oil is under 90 °C', C.dim];
         UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
     }
     const x = L + lw + 14, w = R - x;

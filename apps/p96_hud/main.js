@@ -26,6 +26,7 @@ const { Call, IFACE: CALL_IFACE } = require('./call');
 const Nav = require('./nav');
 const Limiter = require('./limiter');
 const Cold = require('./cold');
+const CM = require('./coldmark');
 const { ShownSpeed } = require('./shownspeed');
 const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
@@ -131,6 +132,9 @@ mgu.run({
         let topGear = 0;
         // the warm-up tracker (a settled coolant or gearbox oil counts as warm) and the turbo cool-down (T621)
         const warm = new Cold.Warm();
+        // the cold engine mark on BMW's own cluster (coldmark.js, T215): the oil's cold state and when it was last heard
+        const coldOil = new CM.Cold();
+        let oilAt = -Infinity;
         // a large engine warning while the coolant or the oil is too hot (warn.js, T87)
         const engineWarn = new EngineWarn();
         // a full pull with clearly less torque than earlier this drive (power.js, T588)
@@ -145,6 +149,7 @@ mgu.run({
                 pullWatch.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, torque: d.torque, warm: g.cold === null });
             }
             warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
+            if (typeof d.oil === 'number' && isFinite(d.oil)) { oilAt = Date.now(); coldOil.feed(d.oil); }
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
             if (val('launchTime') !== false) launch.feed(tMs, d.speed, launchTarget());
             const pr = E.revScale(detector ? detector.profile() : E.profile(engineStore.get())).redline;
@@ -372,6 +377,22 @@ mgu.run({
             const on = registered && !guard.tripped() && panelOn();
             panel.show(on, on ? panelFrame(now()) : null);
         }, true), 1000 / 15);
+        // the cold engine mark (T215): BMW's cluster, our oil, only while the HUD is off or shown (F214: the HUD wins)
+        const coldMark = new CM.ColdMark(log);
+        let hudShownSeen = false;
+        setInterval(guard.wrap('coldmark', () => {
+            const d = car.data() || {}, U = UNITS.of(val('units'));
+            if (!car.carPresent()) { coldMark.reset(); hudShownSeen = false; }
+            const hudState = String(glass.says() || '');
+            if (glass.mode === 'off') hudShownSeen = false;
+            else if (/^shown/.test(hudState)) hudShownSeen = true;
+            else if (hudShownSeen || coldMark.says() === 'shown') coldMark.hudLost();
+            const on = registered && !guard.tripped() && !usingDemo() && CM.wanted({
+                setting: val('clusterCold') === true, panel: panelOn(), held: glass.mode !== 'off' && !/^shown/.test(hudState),
+                rpm: d.rpm, oil: d.oil, oilFresh: Date.now() - oilAt < CM.OIL_FRESH_MS, cold: coldOil.cold,
+            });
+            coldMark.show(on, on ? { oil: U.temp(d.oil), unit: U.tempU } : null);
+        }, true), 1000);
 
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false };
         st.report = Report.forApp(ctx);
@@ -437,7 +458,7 @@ mgu.run({
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)
