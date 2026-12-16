@@ -162,6 +162,43 @@ test('hold: OPEN sent again every hold period while armed, stops on CAR', async 
     assert.strictEqual(link.sent.length, m);
     c.stop();
 });
+test('hold: an error in the hold timer goes to the app guard, never ends the app (F286, T657)', async () => {
+    const G = require(path.join(__dirname, '..', 'lib', 'guard'));
+    const lines = [], guard = new G.Guard({ warn: (s) => lines.push(s) }, { tag: 'exhaust' });
+    let boom = false;
+    const link = fakeLink(), c = new F.FlapControl({ link: link, armed: () => true, hold: () => { if (boom) throw new Error('hold read'); return true; }, holdMs: 10, guard: guard });
+    c.setUnits([{ addr: 0x12, el: true }]);
+    await c.set('both', 'OPEN', true);
+    boom = true;
+    const t0 = Date.now();
+    while (!guard.count('flap hold') && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(guard.count('flap hold') >= 1, 'counted ' + guard.count('flap hold'));
+    assert.ok(lines.some((l) => /^exhaust: flap hold failed: hold read/.test(l)), lines.join(' | '));
+    c.stop();
+    // with no guard, the same error is only the control's own log line
+    const warns = [];
+    let boom2 = false;
+    const c2 = new F.FlapControl({ link: fakeLink(), armed: () => true, hold: () => { if (boom2) throw new Error('x'); return true; }, holdMs: 10, log: { info() {}, warn: (s) => warns.push(s) } });
+    c2.setUnits([{ addr: 0x12, el: true }]);
+    await c2.set('both', 'OPEN', true);
+    boom2 = true;
+    const t1 = Date.now();
+    while (!warns.length && Date.now() - t1 < 2000) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(warns.some((l) => /^flap hold: Error: x/.test(l)), warns.join(' | '));
+    c2.stop();
+});
+test('main: every timer body and the link callback of Exhaust is guarded (F286, T657)', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/const appGuard = new G\.Guard\(log, \{ tag: 'exhaust' \}\)/.test(src), 'the guard');
+    const bare = [];
+    src.split('\n').forEach((l, i) => {
+        const m = /\b(setInterval|setTimeout)\(\s*([^,]*)/.exec(l);
+        if (m && !/^safe\(/.test(m[2]) && !/^r\b|^done\b/.test(m[2])) bare.push((i + 1) + ': ' + l.trim());
+    });
+    assert.deepStrictEqual(bare, []);
+    assert.ok(/link\.onAvailable\(safe\(/.test(src), 'link callback');
+    assert.ok(/const probe = safe\('flap probe'/.test(src), 'probe');
+});
 test('hold: a "not now" from the engine unit keeps the hold, it goes again next period (F254)', async () => {
     let n = 0;
     const link = fakeLink({ refuse: () => ++n <= 2 }), c = new F.FlapControl({ link: link, armed: () => true, hold: () => true, holdMs: 15 });

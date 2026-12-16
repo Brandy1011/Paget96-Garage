@@ -39,6 +39,7 @@ const ClusterGear = (function () { try { return require('./kit/cluster-gear'); }
 const Sleep = (function () { try { return require('./kit/sleep'); } catch (e) { return require('../../kit/runtime/sleep'); } })();
 const Reads = (function () { try { return require('./garage_reads'); } catch (e) { return require('../../lib/reads'); } })();   // several values in one request (F110)
 const { DriveMode } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
+const G = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // own timers guarded (F286)
 
 const CDS = 'de.bmw.infotainment.vehicle.CDS', VEH = 'de.bmw.infotainment.vehicle.Vehicle2', VI = 'de.bmw.infrastructure.VehicleInformation';
 const FES = 'de.bmw.infotainment.drivingexcitement.FES', ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
@@ -54,12 +55,12 @@ const ORD = ['', '1st', '2nd', '3rd'];
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
+        // Exhaust's own timers and callbacks (F229, F286): one that throws or rejects is logged with its place, at most a
+        // line a minute per name with the count, and never ends the app: uncaught, the kit ends it, and on the head unit
+        // a crash wipes its data folder (lib/guard.js)
         const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        const appGuard = new G.Guard(log, { tag: 'exhaust' });
+        const safe = (name, fn) => appGuard.wrap(name, fn);
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
         const t0 = Date.now();
         // the car on Home turns with a finger, sideways only, 35 degrees either way (owner 2026-12-01 22:35, 23:13: 70 in all)
@@ -88,10 +89,10 @@ mgu.run({
         let saveTimer = null;
         const save = () => {
             if (saveTimer) return;
-            saveTimer = setTimeout(() => {
+            saveTimer = setTimeout(safe('save', () => {
                 saveTimer = null;
                 try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(P)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { log.warn('save: ' + e); }
-            }, 2000);
+            }), 2000);
         };
         let version = 0, loop = null;
         const changed = () => { version++; if (loop && loop.kick) loop.kick(); };
@@ -418,8 +419,8 @@ mgu.run({
         const carState = Sleep.of(ctx.signals, log);
         const awake = () => fresh('rpm') > 0 || (carState.ignition() === null ? !at.rpm : carState.ignition());
         const control = new F.FlapControl({ link: link, armed: armed, awake: awake, hold: () => settings.get('hold') !== false && settings.get('hold') !== 'off',
-            mhd: () => settings.get('mhdFlap') === 'on', log: log, onChange: changed });
-        const demoControl = new F.FlapControl({ link: null, armed: () => false, log: { info() {}, warn() {} }, onChange: changed });
+            mhd: () => settings.get('mhdFlap') === 'on', log: log, onChange: changed, guard: appGuard });
+        const demoControl = new F.FlapControl({ link: null, armed: () => false, log: { info() {}, warn() {} }, onChange: changed, guard: appGuard });
         let demoFlaps = 1;
         demoControl.setUnits([{ addr: 0x12, el: true }]);
         /** The demo car of Settings (lib/engine.js DEMO_CARS): its flaps on the demo flap control. */
@@ -444,13 +445,15 @@ mgu.run({
         /** The engine unit was asleep at the probe: again every 10 s, only with the screen shown or the engine running. */
         const probeLater = () => {
             if (probeTimer) return;
-            probeTimer = setTimeout(() => {
+            probeTimer = setTimeout(safe('probe again', () => {
                 probeTimer = null;
                 if (probed) return;
                 if (link.available && (shown || fresh('rpm') > 0)) { link.wake(0x12); probe(); } else probeLater();
-            }, 10000);
+            }), 10000);
         };
-        async function probe() {
+        // called from timers, the link, settings and the screen without waiting: a rejection is the guard's, not the app's end
+        const probe = safe('flap probe', () => probeOnce());
+        async function probeOnce() {
             if (probed) return;
             await getLink();
             if (!link.available) return;
@@ -467,7 +470,7 @@ mgu.run({
                 save(); changed();
             } catch (e) { probed = false; probeLater(); log.warn('flap probe: ' + e); }
         }
-        link.onAvailable((on) => { if (on) { control.linkUp(); if (armed() || shown) probe(); } changed(); });
+        link.onAvailable(safe('link', (on) => { if (on) { control.linkUp(); if (armed() || shown) probe(); } changed(); }));
         const guard = {}, decided = {};
         const modeOf = (side) => P.modes[side] || P.modes.both || 'OEM';
         /** The rule values now: stale ones are none (an rpm older than 5 s holds no rule). */
@@ -765,7 +768,7 @@ mgu.run({
             shown = on;
             link.setShown(on);
             if (on) {
-                readLoop(); probe();
+                safe('engine values', readLoop)(); probe();
                 // back after a minute or more: Home, the flap's buttons in reach (owner 2026-11-27 22:20, proposed (claude))
                 if (hiddenAt && Date.now() - hiddenAt > 60000 && V.mode === 'main' && !V.dialog) V.page = M.HOME;
                 openAction();
