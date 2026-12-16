@@ -119,6 +119,38 @@ test('Lines and Backlight: chips where the car has two of their regions; a light
     assert.ok(P.inRegion(dashLight, 'dash'));
 });
 
+test('A single strip: a chip of its own after the regions, by its name, kept while it has a colour', () => {
+    const LIN = require(path.join(APP, 'lin')), s = LIN.sample(), regs = P.regionsOf(s);
+    const line = s.filter((l) => l.loc === 0x05)[0];
+    assert.ok(line, 'the driver front door line in the sample');
+    assert.deepStrictEqual(P.withStrips(regs, [], {}, s), regs, 'none picked: the chips as they were');
+    const one = P.withStrips(regs, ['loc|5'], {}, s);
+    assert.deepStrictEqual(one[one.length - 1], ['loc|5', line.name], 'picked: its chip last, by its name');
+    assert.deepStrictEqual(P.withStrips(regs, [], { 'loc|5': { rgb: [1, 2, 3], bright: 50 } }, s).slice(-1)[0][0], 'loc|5', 'a colour of its own keeps the chip');
+    assert.strictEqual(P.withStrips(regs, ['loc|5', 'loc|5'], { 'loc|5': { rgb: [1, 2, 3], bright: 50 } }, s).length, regs.length + 1, 'one chip a strip');
+    assert.strictEqual(P.withStrips(regs, ['loc|250'], {}, s).length, regs.length, 'a light this car has not: no chip');
+    const odd = { loc: 0x44, name: 'Light 44', part: 'lower' };
+    assert.strictEqual(P.withStrips(P.regionsOf(s.concat([odd])), ['loc|68'], {}, s.concat([odd])).length, P.regionsOf(s.concat([odd])).length, 'a light without a name has its chip already');
+    assert.deepStrictEqual(P.stripKeys(['loc|5'], { dash: {}, 'loc|9': {} }), ['loc|5', 'loc|9']);
+    assert.deepStrictEqual(P.ownOf(line, { frontDoors: { rgb: [9, 9, 9], bright: 50 }, 'loc|5': { rgb: [1, 2, 3], bright: 50 } }).rgb, [1, 2, 3], 'the strip\'s own colour before its region\'s');
+});
+
+test('A single strip: a tap on the rendered cabin picks the light of the region under it, mirrored for right-hand drive', () => {
+    const C3 = require(path.join(__dirname, '..', 'lib', 'car3d'));
+    if (!C3.hasSet('cabin') || !C3.hasSet('cab45')) { console.log('  (no car pack: the pick skipped)'); return; }
+    const LIN = require(path.join(APP, 'lin')), s = LIN.sample();
+    const f = P.cabinFrame(true, { yaw: 35, elev: 45 }, 0);
+    const at = (u, v, g) => C3.cabinPoint(f.box, f.view, u, v, Object.assign({ group: g }, f.opts));
+    // the passenger's front door line faces the camera at rest (from above at the rear left)
+    const p = at(0.94, 0.35, 'frontDoors');
+    assert.strictEqual(P.pickStrip(p.x, p.y, s, false).loc, 0x0c, 'left-hand drive: the passenger front door line');
+    assert.strictEqual(P.pickStrip(p.x, p.y, s, true).loc, 0x05, 'right-hand drive: the driver\'s, on the right');
+    const d = at(0.5, 0.17, 'dash');
+    assert.strictEqual(P.regionOf(P.pickStrip(d.x, d.y, s, false)), 'dash', 'the dash');
+    assert.strictEqual(P.pickStrip(f.box.x + 2, f.box.y + 2, s, false), null, 'a corner of the picture: nothing');
+    assert.strictEqual(P.pickStrip(p.x, p.y, s.filter((l) => P.regionOf(l) !== 'frontDoors'), false), null, 'a region this car has no light in: nothing');
+});
+
 /* ---------- the card ---------- */
 const nop = () => {};
 function draws(looks, extra) {

@@ -124,6 +124,7 @@ const INFO = {
     ambient: { label: 'Ambient light', title: 'Any colour on the ambient light', draw: (cv, x, y, w, h, t) => carLamps(cv, x + w / 2, y + h / 2, Math.min(1, (h - 40) / 320), null, hsv((t * 40) % 360).concat([150])),
         text: 'The ambient lights hang on two light buses of the body controller. Lights writes a colour to every light of a bus at once, then single lights that differ: about five writes a second.\n\n' +
             'Lines colours the door lines, the dash and the decor in one tap, Backlight the door pockets and handles; each region can still take its own colour after. A light the car lists without a name we know has a chip of its own, Other with its number.\n\n' +
+            'A single strip: tap it on the cabin without turning it. It gets a chip of its own, picked, and takes the next colour alone; a second tap on it gives it back to its region.\n\n' +
             'Fade goes slowly through 2 to 5 colours of your choice: tap a place under Fade through, then a colour above to fill it; + adds one, a second tap on the place picked takes it out. Slow, Normal or Fast; it is still about five writes a second, so it is soft rather than quick.\n\nThe car\'s own colour gives every light back to the car, as do Stop all and leaving the app.',
         note: 'In the car now: what the car\'s own Ambient light menu is set to, read from the car (the number is the car\'s colour slot).' },
     party: { label: 'Party', title: 'Light sequences over the car\'s own lamps', draw: (cv, x, y, w, h, t) => carLamps(cv, x + w / 2, y + h / 2, Math.min(1, (h - 40) / 320), PR.lit(PR.DEFAULTS[0], Math.floor(t * 4) % PR.BEATS), null),
@@ -257,8 +258,10 @@ function pageAmbient(cv, v, st, t, act) {
         // with the slanted cabin renders: from above at the rear left, turning round and up and down by finger
         // (owner 2026-12-01 23:20); without them the picture from straight above, turned in its plane
         // a little closer than the box (owner 2026-12-02 01:42: "malo zumiras"): the shadow round it fades out anyway
-        if (car3d().hasSet('cab45')) { const b = viewBox(), z = 1.38; car3d().drawCar(cv, { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, cabinView(v.view), { cabin: true, lit: lit, floor: false, fit: true }); }
-        else car3d().drawCar(cv, viewBox(), { yaw: 0, pitch: 0 }, { cabin: true, lit: lit, floor: false, fit: true, spin: cabinSpin(v.view) });
+        const slant = car3d().hasSet('cab45'), f = cabinFrame(slant, slant ? cabinView(v.view) : null, slant ? null : cabinSpin(v.view));
+        car3d().drawCar(cv, f.box, f.view, Object.assign({ lit: lit }, f.opts));
+        // a single strip with its own colour (T572): the render lights whole groups, so the strip is drawn over it in its colour
+        if (car3d().cabinPoint) stripMarks(cv, f, shown, rc);
     } else {
         drawCarView(cv, t, viewBox(), shown, colourOf, Object.assign({ rhd: UI.rhd() }, view));
         // why the rendered cabin is missing, on the screen until it is found (owner 2026-12-03 00:12: no 3D model on the car)
@@ -298,7 +301,7 @@ function pageAmbient(cv, v, st, t, act) {
     // the regions, as chips: a colour goes to the one picked, every region on its own (owner, 2026-12-01 18:58);
     // the car's own list once it gave one, until then BMW's set, so the regions are there from the start
     const listed = !!(v.ambient && v.ambient.lights && v.ambient.lights.length), rc2 = v.regionColours || {};
-    const regs = regionsOf(shown), reg = v.region || 'all';
+    const regs = withStrips(regionsOf(shown), v.strips, rc2, shown), reg = v.region || 'all';
     // as many rows as the chips need (a car with every region takes two)
     let cx0 = x + 20, cy0 = T + 46;
     regs.forEach((r) => {
@@ -648,6 +651,68 @@ function cabinView(view) {
         if (Math.abs(d) >= 0.5 && UI.motion) UI.motion();      // gliding home: smooth at 60 (frameFps)
     }
     return { yaw: CAB3.yaw, elev: CAB3.elev };
+}
+// where the rendered cabin is drawn: the slanted cabin a little closer than the box (owner 2026-12-02 01:42: "malo
+// zumiras", the shadow round it fades out anyway), else from straight above turned in its plane (spin)
+function cabinFrame(slant, view, spin) {
+    const b = viewBox(), z = 1.38;
+    if (slant) return { box: { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, view: view, opts: { cabin: true, floor: false, fit: true } };
+    return { box: b, view: { yaw: 0, pitch: 0 }, opts: { cabin: true, floor: false, fit: true, spin: spin } };
+}
+/*
+ * A single strip its own colour (I373, T572): a tap that does not move the rendered cabin finds the light group under
+ * the finger (car3d.pickCabin) and the light of that region nearest the point, by its place (lin.js PLACES, x from the
+ * driver's side: mirrored on a right-hand drive car). The cabin as it stands now (cabinView and cabinSpin as last drawn).
+ */
+const GROUP_REGION = { dash: 'dash', frontDoors: 'frontDoors', rearDoors: 'rearDoors', pockets: 'pockets', handles: 'handles', console: 'console', seatBacks: 'seats', bPillars: 'pillars', roof: 'roof' };
+function placeDist(x, y, l) {
+    if (l.x2 == null || l.y2 == null) return Math.hypot(x - l.x, y - l.y);
+    const dx = l.x2 - l.x, dy = l.y2 - l.y, n = dx * dx + dy * dy, k = n ? Math.max(0, Math.min(1, ((x - l.x) * dx + (y - l.y) * dy) / n)) : 0;
+    return Math.hypot(x - (l.x + k * dx), y - (l.y + k * dy));
+}
+function pickStrip(x, y, lights, rhd) {
+    const C3 = car3d();
+    if (!C3.pickCabin || !C3.hasSet || !C3.hasSet('cabin')) return null;
+    const slant = C3.hasSet('cab45'), f = cabinFrame(slant, { yaw: CAB3.yaw, elev: CAB3.elev }, CAB.a);
+    const hit = C3.pickCabin(f.box, f.view, x, y, f.opts), rg = hit && GROUP_REGION[hit.group];
+    if (!rg) return null;
+    const px = rhd ? 1 - hit.u : hit.u, py = hit.v, list = lights && lights.length ? lights : LIN.sample();
+    let best = null, bd = Infinity;
+    list.forEach((l) => {
+        if (!l || l.loc == null || l.x == null || l.y == null || regionOf(l) !== rg) return;
+        const d = placeDist(px, py, l);
+        if (d < bd) { bd = d; best = l; }
+    });
+    return best;
+}
+/** The keys of the single strips: the ones picked (strips) and every one with a colour of its own (rc). */
+function stripKeys(strips, rc) {
+    const out = (strips || []).slice();
+    Object.keys(rc || {}).forEach((k) => { if (/^loc\|\d+$/.test(k) && out.indexOf(k) < 0) out.push(k); });
+    return out;
+}
+/** The chips with a chip for each single strip after them, by the light's name (one the car lists without a name has its chip already). */
+function withStrips(regs, strips, rc, lights) {
+    const have = new Set(regs.map((r) => r[0])), out = regs.slice();
+    stripKeys(strips, rc).forEach((k) => {
+        const l = (lights || []).filter((q) => q && q.loc != null && locKey(q) === k)[0];
+        if (l && !have.has(k)) { out.push([k, l.name || 'Light']); have.add(k); }
+    });
+    return out;
+}
+/** Each single strip with its own colour, drawn over the rendered cabin at its place: a line, or a dot for a light with one point. */
+function stripMarks(cv, f, lights, rc) {
+    const C3 = car3d(), rhd = UI.rhd();
+    stripKeys(null, rc).forEach((k) => {
+        const l = (lights || []).filter((q) => q && q.loc != null && locKey(q) === k)[0], c = rc[k];
+        if (!l || l.x == null || !c || !c.rgb || c.bright < 5) return;
+        const grp = Object.keys(GROUP_REGION).filter((g) => GROUP_REGION[g] === regionOf(l))[0], o = Object.assign({ group: grp }, f.opts);
+        const at = (x, y) => C3.cabinPoint(f.box, f.view, rhd ? 1 - x : x, y, o);
+        const a = at(l.x, l.y), b = l.x2 != null && l.y2 != null ? at(l.x2, l.y2) : null, col = c.rgb.concat([255]);
+        if (!a) return;
+        if (b) cv.line(a.x, a.y, b.x, b.y, 5, col);
+        else cv.circle(a.x, a.y, 6, col);
+    });
 }
 function car3d() { try { return require('./garage_car3d'); } catch (e) { return require('../../lib/car3d'); } }
 /** Where the car turns on the Outside page (main.js takes a finger there). */
@@ -1011,5 +1076,5 @@ function draw(cv, v, st, t, act) {
 const DEFAULTS = {};
 UI.DISPLAY_SETTINGS.concat(APP_ROWS).forEach((r) => { DEFAULTS[r.key] = r.default; });
 
-module.exports = { GROUPS, membersOf, inRegion, ownOf, MODE_COLOURS, cabinAngle: () => CAB.a, cabinNow: () => ({ yaw: CAB3.yaw, elev: CAB3.elev }), cabinSlant: () => !!(car3d().hasSet && car3d().hasSet('cab45')),
+module.exports = { GROUPS, membersOf, inRegion, ownOf, MODE_COLOURS, pickStrip, withStrips, stripKeys, cabinFrame, cabinAngle: () => CAB.a, cabinNow: () => ({ yaw: CAB3.yaw, elev: CAB3.elev }), cabinSlant: () => !!(car3d().hasSet && car3d().hasSet('cab45')),
     cabinRange: () => { const e = [30, 45, 60, 75].filter((x) => car3d().hasSet && car3d().hasSet('cab' + x)); return e.length ? [e[0], e[e.length - 1]] : [45, 45]; }, QR_ROOM, viewBox, outBox, MAX_PITCH, MAX_ROLL, regionOf, regionsOf, REGIONS, draw, TABS, TOPICS, APP_ROWS, PAGES, DEFAULTS, COLOURS, TITLE, carLamps, INFO, OUTSIDE };

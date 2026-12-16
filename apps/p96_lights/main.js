@@ -222,7 +222,7 @@ mgu.run({
         const PFILE = path.join(ctx.dataDir, 'profiles.json'), store = PF.load(PFILE);
         const listOf = (g) => PF.inGroup(g, store).filter((p) => p.pattern !== 'fogSides' || (lamps && lamps.fogSides === true));
         let presets = listOf('Party');
-        const V = { view: { yaw: 0, pitch: 30, roll: 0 }, region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
+        const V = { view: { yaw: 0, pitch: 30, roll: 0 }, region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, strips: [], paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
             flash: { pattern: 'both', rate: 'normal' }, playAt: null };
 
         // the colours chosen stay on when the app is left and come back at the next start
@@ -239,7 +239,9 @@ mgu.run({
         };
         const overRegion = (key) => {
             const c = V.regionColours[key];
-            lights.overlay('reg|' + key, c ? (l) => P.inRegion(l, key) : null, () => ({ rgb: c.rgb, bright: c.bright }), true);
+            // (a single strip with its own colour keeps it when its region takes a colour after it: the overlay set last wins)
+            const single = /^loc\|/.test(key);
+            lights.overlay('reg|' + key, c ? (l) => P.inRegion(l, key) && (single || !V.regionColours['loc|' + l.loc]) : null, () => ({ rgb: c.rgb, bright: c.bright }), true);
         };
         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
         const sendScene = (from) => { if (bmw) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
@@ -369,7 +371,7 @@ mgu.run({
             stopShow();
             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
-            V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true }); V.ours = false; V.sceneSent = false; keepAmbient();
+            V.regionColours = {}; V.strips = []; V.scene = Object.assign({}, V.scene, { own: true }); V.ours = false; V.sceneSent = false; keepAmbient();
             if (why) log.info('lights: stopped, ' + why);
             frontSoon(2500);
         };
@@ -619,6 +621,24 @@ mgu.run({
             customOpen: () => { V.customOpen = !V.customOpen; },
             customPick: (rgb) => { V.custom = rgb; try { settings.set('customColour', rgb, 'app'); } catch (e) { /* not saved */ } setColour(rgb); },
             // a region back to what All shows
+            /*
+             * A single strip (T572): a tap on the cabin picks one light, which gets a chip of its own (picked, so the next
+             * colour goes to it alone); a second tap on it gives it back to its region, its own colour gone.
+             */
+            strip: (l) => {
+                if (!l || l.loc == null) return;
+                const key = 'loc|' + l.loc, list = lights && lights.lights.length ? lights.lights : null;
+                if (V.strips.indexOf(key) >= 0 || V.regionColours[key]) {
+                    V.strips = V.strips.filter((k) => k !== key);
+                    if (V.regionColours[key]) { delete V.regionColours[key]; sendRegion(key); }
+                    const rg = P.regionOf(l);
+                    if (V.region === key) V.region = P.regionsOf(list || [l]).some((r) => r[0] === rg) ? rg : 'all';
+                    log.info('lights: ' + (l.name || key) + ' back to its region');
+                    return;
+                }
+                V.strips.push(key); V.region = key;
+                log.info('lights: ' + (l.name || key) + ' picked on its own');
+            },
             regionReset: (k) => { P.membersOf(k, lights && lights.lights.length ? lights.lights : null).forEach((m) => { delete V.regionColours[m]; sendRegion(m); }); },
             effect: (kind) => {
                 // Fade starts from the colour on and one beside it in the list, the first place picked
@@ -801,7 +821,7 @@ mgu.run({
                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,
-                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), view: V.view, region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0, outView: OUT.view(t),
+                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), view: V.view, region: V.region, regionColours: V.regionColours, strips: V.strips,paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0, outView: OUT.view(t),
                 coding: { state: CV.read ? CV.read.state : null, changes: CV.changes || null, note: CV.note, waiting: !!CV.waiting, saved: CV.saved, list: CV.list, codes: CV.codes, page: CV.page, ask: !!CV.ask },
                 lamps: { kind: lamps ? lamps.kind : null, running: (lamps && lamps.running) || (V.run ? 'sequence' : null), note: V.note || (lamps ? lamps.note : null), noteType: V.note ? 'warn' : lamps ? lamps.noteType : null },
             };
@@ -873,10 +893,20 @@ mgu.run({
                     else V.view.yaw = P.cabinAngle ? P.cabinAngle() : 0;
                 }
                 SPIN.drag = { x: x, y: y, t: t, x0: x, y0: y, way: null }; SPIN.vy = 0; V.view.free = false;
+                // a tap that does not move the cabin picks a single strip (T572)
+                SPIN.tap = st.tab === 0 ? { x: x, y: y, t: t } : null;
                 return true;
             }
             const d = SPIN.drag;
             if (!d) return false;
+            if (SPIN.tap && phase === 2 && Math.hypot(x - SPIN.tap.x, y - SPIN.tap.y) >= 14) SPIN.tap = null;
+            if (SPIN.tap && phase !== 2) {
+                const tp = SPIN.tap; SPIN.tap = null;
+                if (st.tab === 0 && t - tp.t < 600) {
+                    const l = P.pickStrip(tp.x, tp.y, lights && lights.lights.length ? lights.lights : null, UI.rhd());
+                    if (l) act.strip(l);
+                }
+            }
             const dt = Math.max(1, t - d.t), dx = x - d.x, dy = y - d.y;
             if (phase === 2 && st.tab === 0 && P.cabinSlant && P.cabinSlant()) {
                 // the slanted cabin: sideways turns it round, up and down looks from higher or lower (30 to 75 degrees, at rest 45, owner 2026-12-01 23:44)

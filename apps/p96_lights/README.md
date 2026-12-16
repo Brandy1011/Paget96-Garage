@@ -52,6 +52,10 @@ blades where a car has them) in one tap, Backlight the door pockets and handles;
 regions, and each region can still take its own colour after. A light the car lists without a name Lights knows gets a chip of its
 own, Other: light 0x and its number, so it can be coloured too.
 
+**A single strip** (Ambient, a tap on the 3D cabin without turning it): the light of the region under the finger gets a chip of
+its own, picked, by its name, and the next colour goes to it alone; it keeps that colour when its region takes another. The
+cabin picture shows it as a line or dot in its colour. A second tap on it gives it back to its region. Not tried on a car yet.
+
 **Saved looks** (Ambient, Saved looks): up to 8 looks, each the whole cabin as it was saved: the colour and brightness of every
 region, the effect and the drive mode colours. Save the cabin puts what the cabin shows now into the place picked, or into the
 first empty one; a tap on a look puts it all on again, with the same writes as picking those colours by hand (nothing in BMW
