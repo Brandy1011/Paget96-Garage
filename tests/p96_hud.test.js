@@ -580,3 +580,13 @@ console.log('ok   p96_hud glass');
     assert.strictEqual(lines.length, MAX_LINES, 'capped');
     console.log('ok   p96_hud logs the car\'s own limit and cruise speed (I405)');
 }
+
+// the Map layout was taken out: a car that had it saved gets Minimal, and every layout offered is drawn
+{
+    const D = require('../apps/p96_hud/hud-draw');
+    assert.strictEqual(D.layoutOf('map'), 'minimal');
+    assert.strictEqual(D.layoutOf(undefined), 'minimal');
+    D.LAYOUTS.forEach((k) => assert.strictEqual(D.layoutOf(k), k));
+    assert.ok(D.LAYOUTS.indexOf('map') < 0, 'no Map layout');
+    console.log('ok   a saved Map layout is shown as Minimal');
+}

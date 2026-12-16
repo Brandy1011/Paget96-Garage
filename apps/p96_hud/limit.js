@@ -14,7 +14,6 @@
  *   s.fix(lat, lon, heading, kmh)  each position the navigation sends; false when it jumped and was left out
  *   s.step(speedKmh)               every 500 ms while the setting is on
  *   s.view(speedKmh, margin)       { limit, inferred, over, variable, attribution } or null
- *   s.mapNow()                     { pack, pos, way } for the Map layout (hudmap.js), or null
  *
  * Node 8: no optional chaining, no object spread.
  */
@@ -138,15 +137,6 @@ class Limit {
         if (!v || !v.limit) return null;
         return { limit: v.limit, inferred: !!v.inferred, variable: !!v.variable, over: !v.variable && S.over(speed, v.limit, margin),
             attribution: (this.matcher && this.matcher.pack.meta.attribution) || '(c) OpenStreetMap contributors, ODbL' };
-    }
-    /**
-     * For the Map layout (hudmap.js): the pack round the last position, loaded even while the car stands, with the
-     * position and the way the matcher holds. { pack, pos, way } or null without a position or a pack there.
-     */
-    mapNow() {
-        const p = this.pos;
-        if (!p || !this._pack(p.lat, p.lon)) return null;
-        return { pack: this.matcher.pack, pos: p, way: this.shown && this.shown.way !== undefined ? this.shown.way : null };
     }
     /** A new pack arrived: the folders are read again on the next step. */
     rescan() { this.packs = null; this.missT = null; }

@@ -15,7 +15,6 @@
  *   track  the shift lights as a segment bar, the gear, lap time and delta on glass tiles, the revs
  *   turn   the next turn's card (arrow, distance, street) with the gear and the rev bar under it
  *   minimal  only the gear, the speed and a thin tick scale of the revs (owner's picture h-09)
- *   map    our own map of the roads round the car (hudmap.js), the speed, the limit sign and the next turn
  *
  * The rev bar follows Redline's drawBar (MIT, cauliflowermossgrape, apps/redline/hud-draw.js): 500 rpm slanted
  * segments, the red zone always tinted, a mark at the shift point and one at the redline, the segments in the
@@ -26,8 +25,7 @@
  *       lap: { name, time, delta }, cue: { from, at, shift, limiter }, blink, turn: { dir, dist, unit, road, eta },
  *       mode, cold: null | { rpm, by, word, redline } (cold.js: redline is then the safe limit, cold.redline the engine's;
  *       word: why the shift point is lowered, from lib/warmup.js shift, I54),
- *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit),
- *       map: null | { roads: [{ pts: [[x, y] m, heading up], w m, on }], why } (hudmap.js) }
+ *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -259,67 +257,9 @@ function minimal(cv, f) {
     coldWord(cv, cx, 300, f, 'center');
 }
 
-/**
- * Our own map (owner 2026-12-10, hudmap.js): the roads round the car from the OpenStreetMap pack, heading up, on the left;
- * the road the car is on in the accent, the others dim, the car a chevron where it is. On the right the speed, the limit
- * sign when it is on and the next turn while a route runs. Without a map in the car yet, a line says why.
- */
-const MAP = { cx: 250, cy: 262, s: 0.86, x0: 34, y0: 14, x1: 468, y1: 334 };
-/** A segment clipped to the map's box (Liang-Barsky), or null when it is outside. */
-function clip(a, b) {
-    let t0 = 0, t1 = 1;
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const ps = [-dx, dx, -dy, dy], qs = [a[0] - MAP.x0, MAP.x1 - a[0], a[1] - MAP.y0, MAP.y1 - a[1]];
-    for (let i = 0; i < 4; i++) {
-        if (ps[i] === 0) { if (qs[i] < 0) return null; continue; }
-        const r = qs[i] / ps[i];
-        if (ps[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
-    }
-    return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
-}
-function mapRoads(cv, roads) {
-    const at = (q) => [MAP.cx + q[0] * MAP.s, MAP.cy - q[1] * MAP.s];
-    roads.forEach((r) => {
-        const w = Math.max(2, r.w * MAP.s * (r.on ? 1.25 : 0.95)), c = r.on ? P.acc : [150, 210, 250, 92];
-        let run = [];
-        const flush = () => { if (run.length > 1) cv.polyline(run, w, c); run = []; };
-        for (let i = 1; i < r.pts.length; i++) {
-            const seg = clip(at(r.pts[i - 1]), at(r.pts[i]));
-            if (!seg) { flush(); continue; }
-            if (!run.length) run.push(seg[0]);
-            else { const l = run[run.length - 1]; if (Math.abs(l[0] - seg[0][0]) > 0.5 || Math.abs(l[1] - seg[0][1]) > 0.5) { flush(); run.push(seg[0]); } }
-            run.push(seg[1]);
-        }
-        flush();
-    });
-}
-function map(cv, f) {
-    const m = f.map;
-    if (m && m.roads && m.roads.length) mapRoads(cv, m.roads);
-    else {
-        T(cv, 'Map', MAP.cx, 150, 30, P.sub, { align: 'center', font: 'bold' });
-        T(cv, m && m.why ? m.why : 'Roads show once the map', MAP.cx, 190, 22, P.sub, { align: 'center' });
-        if (!(m && m.why)) T(cv, 'of your region is in the car', MAP.cx, 218, 22, P.sub, { align: 'center' });
-    }
-    // the car: a chevron pointing up, with a soft glow under it
-    const x = MAP.cx, y = MAP.cy;
-    cv.circle(x, y, 20, [134, 227, 244, 30]);
-    cv.convex([[x, y - 18], [x + 13, y + 13], [x, y + 6]], P.text);
-    cv.convex([[x, y - 18], [x, y + 6], [x - 13, y + 13]], P.text);
-    // right: the speed, the sign, the turn
-    const rx = 640;
-    T(cv, isNum(f.speed) ? Math.round(f.speed) : '--', rx, 130, 96, P.text, { font: 'bold', align: 'center' });
-    T(cv, f.speedUnit || 'km/h', rx, 162, 22, P.sub, { align: 'center' });
-    const t = f.turn || {};
-    if (t.dir) {
-        arrow(cv, rx - 104, 210, t.dir, P.acc);
-        T(cv, (t.dist == null ? '--' : t.dist) + (t.unit ? ' ' + t.unit : ''), rx - 44, 246, 34, P.text, { font: 'bold' });
-        if (t.road && drawable(t.road, 20)) T(cv, t.road, rx - 44, 276, 20, P.sub);
-        if (hasSign(f)) sign(cv, rx - 128, 104, 34, f.limit);
-    } else if (hasSign(f)) sign(cv, rx, 250, 42, f.limit);
-}
-
-const LAYOUTS = { drive, track, turn, minimal, map };
+const LAYOUTS = { drive, track, turn, minimal };
+/** The layout to draw for a saved choice: one this app no longer has (Map, until 0.1.147) shows as Minimal. */
+const layoutOf = (chosen) => (LAYOUTS[chosen] ? chosen : 'minimal');
 // what never moves and is the dearest to draw, under everything else: the glass tiles, drawn once a layout (a tile is
 // 12 soft shades over each other, most of a picture's time when it was drawn 30 times a second)
 const STILL = {
@@ -350,4 +290,4 @@ function draw(canvas, f) {
     return canvas;
 }
 
-module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), segCol, bandOf, drawable, P };
+module.exports = { draw, IW, IH, DW, DH, LAYOUTS: Object.keys(LAYOUTS), layoutOf, segCol, bandOf, drawable, P };

@@ -27,7 +27,7 @@ const lit = { literal: true };
 const TITLE = 'HUD';
 const TABS = ['HUD', 'Position'];
 
-const LAYOUTS = [['drive', 'Drive', 'Your values'], ['track', 'Track', 'Shift lights'], ['turn', 'Turn', 'Next turn'], ['minimal', 'Minimal', 'Gear, speed'], ['map', 'Map', 'Roads']];
+const LAYOUTS = [['drive', 'Drive', 'Your values'], ['track', 'Track', 'Shift lights'], ['turn', 'Turn', 'Next turn'], ['minimal', 'Minimal', 'Gear, speed']];
 // no rev settings (owner 2026-12-02 01:54): the redline, the scale and the shift point come from the engine found
 const APP_ROWS = [
     // the one Units choice of every Garage app (lib/units.js, T52)
@@ -38,8 +38,6 @@ const APP_ROWS = [
     { key: 'clusterWhen', label: 'Cluster picture in', hint: 'Comfort and Eco Pro give BMW\'s cluster back', type: 'choice', default: 'sport', options: [['sport', 'Sport only'], ['always', 'Every mode']] },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
-    // the Map layout only while a route runs (I458): Minimal on the glass otherwise
-    { key: 'mapWhen', label: 'Map layout shows', hint: 'With a route: the gear and the speed while no route runs', type: 'choice', default: 'always', options: [['always', 'Always'], ['route', 'With a route']] },
     { key: 'speedLimit', label: 'Speed limit', hint: 'From an OpenStreetMap map in the car. No cameras', type: 'bool', default: false },
     { key: 'limitOver', label: 'Limit in red over', hint: 'How far over the limit the sign turns red', type: 'choice', default: 10, options: [[5, '5 km/h'], [10, '10 km/h'], [15, '15 km/h'], [20, '20 km/h']] },
 ];
@@ -51,10 +49,10 @@ const INFO = {
         text: 'The HUD as you see it through the windscreen: everything is light and black is clear glass.\n\n' +
             'Calls, messages and the lists you open with the steering wheel come first: the app steps aside and comes back a moment after.\n\n' +
             'After a start it comes about half a minute after the car\'s display. How to use says more.' },
-    layout: { label: 'Layout', title: 'Five ways to use the glass', draw: ART.layoutArt,
+    layout: { label: 'Layout', title: 'Four ways to use the glass', draw: ART.layoutArt,
         text: 'Drive: the gear, up to four values and the revs with your shift point.\n\n' +
             'Track: twelve shift lights, the gear, the lap time and the delta to your best.\n\n' +
-            'Turn: the next turn with its distance and street, while a route runs.\n\nMinimal: the gear and the speed.\n\nMap: the roads round you from OpenStreetMap, the speed, the limit sign and the next turn.' },
+            'Turn: the next turn with its distance and street, while a route runs.\n\nMinimal: the gear and the speed.' },
     position: { label: 'Position', title: 'Where it sits on the glass', draw: ART.positionArt,
         text: 'Every HUD shows a slightly different part of its picture, and every driver sits a little differently. Move the picture and change its size until all of it is in view and it does not cover BMW\'s own speed and limit sign.' },
 };
@@ -68,8 +66,6 @@ const TOPICS = [
     { title: 'Turn', draw: ART.turnArt,
         text: 'While a route runs (BMW\'s navigation, Android Auto or CarPlay): the next turn, its distance and its street. The arrival time shows on the turn card when the phone\'s time and the car\'s clock agree.\n\nThe switch The next turn while a route runs, on the HUD page, turns it on and off.' },
     { title: 'Minimal', draw: ART.minimalArt, text: 'The gear and the speed, with the revs as a fine scale under them. For when less is more.' },
-    { title: 'Map', draw: ART.mapArt, note: 'New: not tried on a car yet.',
-        text: 'Our own map on the glass: the roads round you, the way you drive always up, the road you are on in light blue. On the right the speed, the limit sign when Speed limit is on, and the next turn while a route runs.\n\nMap layout shows, in Settings: Always, or With a route, which keeps the glass to the gear and the speed while no route runs.\n\nThe roads come from the same OpenStreetMap map the speed limit reads; the app fetches your region once when you drive there with the internet on. CarPlay and Android Auto keep their own map: a phone\'s picture never reaches an app.' },
     { title: 'Calls come first', draw: ART.glassArt,
         text: 'Calls, messages and the lists you open with the steering wheel (the media source, playlists, recent calls) come first: our picture steps aside and comes back a moment after. While a call rings it stays off until 2 seconds after the ringing stops; during the call it is back.\n\nWhile The next turn is on, our picture stays during a route; off, the car\'s or the phone\'s own turn card has the HUD.\n\niDrive 8 picks by itself what it shows. If it does not bring our picture back, the app offers it again after 8 seconds, then less and less often.' },
     { title: 'Where it sits', draw: ART.positionArt,
@@ -90,7 +86,7 @@ const TOPICS = [
 const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
 
 /** A layout's picture on a dark tile: the HUD picture as it is, black being the glass. */
-const TILE_ID = { drive: 0x6b0d0011, track: 0x6b0d0012, turn: 0x6b0d0013, minimal: 0x6b0d0014, map: 0x6b0d0015 };
+const TILE_ID = { drive: 0x6b0d0011, track: 0x6b0d0012, turn: 0x6b0d0013, minimal: 0x6b0d0014 };
 const tileKey = {};
 function layoutTile(cv, x, y, w, h, id, name, sub, on, f, onPress) {
     const key = JSON.stringify(f);
