@@ -31,7 +31,7 @@ const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
 const { MapGet } = require('./mapget');
 const { Panel, freshTyres } = require('./panel');
-const { Guard } = require('./guard');
+const { Guard, KILL_NAME } = require('./guard');
 const { ShiftCue } = require('./shiftcue');
 const { Temps } = require('./temps');
 const LowTyre = require('./lowtyre');
@@ -49,13 +49,17 @@ const { GearOil } = (function () { try { return require('./garage_gearoil'); } c
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
+        // the kill file's path is the first line we log (F286): a file DISABLE there keeps the glass and the cluster off
+        const killFile = ctx.dataDir ? path.join(ctx.dataDir, KILL_NAME) : null;
+        if (killFile) log.info('hud: kill file ' + killFile + ' (create it to keep the HUD and the cluster picture off)');
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now(), t0 = now();
         const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear', 'clusterGear', 'accel', 'torque', 'pedal']);
         const usingDemo = () => UI.demoOn(val('demo'));
         // the timers below, guarded (F286): an error in one would end the app, and a crash wipes its data folder
-        const guard = new Guard(log);
+        // a file DISABLE in the data folder keeps the glass and the cluster off (F286); its path is the first log line
+        const guard = new Guard(log, null, killFile);
         // no glass and no cluster picture until MainApp has the app registered and initialized (F217 point 2, T616);
         // a kit without ctx.initialized holds nothing back
         let registered = !ctx.initialized;
@@ -433,7 +437,7 @@ mgu.run({
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)

@@ -25,6 +25,9 @@ turns the HUD off when that display drops out twice just after something was put
 waits two minutes. If the renderer has turned the HUD off, the line under the picture says so and nothing is sent: it
 stays off until Cluster renderer is updated in the Store. Not tried on a car yet.
 
+For testers: a file named `DISABLE` in the app's data folder keeps everything off the HUD and the cluster for as long as
+it is there, whatever the settings say; the first line the app logs names that path. The HUD page then says so.
+
 On iDrive 8 the car gives apps one part of the HUD, 353 x 203 pixels over the right end of its own speed bar, so the picture
 is not in the middle of the whole HUD and cannot be moved there. It fills that part. The car also picks by itself what it shows
 in it: when it does not bring the picture back after a call or a turn card, HUD offers it again after 8 seconds, then after 15,

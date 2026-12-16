@@ -53,6 +53,30 @@ const e = new Error('x'); e.stack = 'Error: x\n    at f (/opt/apps/p96_hud/limit
 assert.strictEqual(words(e), 'x (limit.js:42)');
 assert.strictEqual(words('plain'), 'plain');
 
+// the kill file (T383): while DISABLE is there nothing goes on, whatever the driver does; looked for every 2 s at most
+const { KILL_EVERY_MS, KILL_NAME } = require('../apps/p96_hud/guard');
+assert.strictEqual(KILL_NAME, 'DISABLE');
+let there = false, looks = 0;
+const klines = [];
+const gk = new Guard({ warn: (s) => klines.push(s) }, () => t, '/data/p96_hud/DISABLE', (f) => { looks++; assert.strictEqual(f, '/data/p96_hud/DISABLE'); return there; });
+assert.strictEqual(gk.tripped(), false);
+there = true;
+assert.strictEqual(gk.tripped(), false, 'not looked again within 2 s');
+t += KILL_EVERY_MS;
+assert.strictEqual(gk.tripped(), true, 'the file is there');
+assert.strictEqual(gk.killed(), true);
+gk.reset();
+assert.strictEqual(gk.tripped(), true, 'Show on the HUD off and on does not clear it');
+assert.ok(klines.some((s) => /kill file is there/.test(s)));
+for (let i = 0; i < 100; i++) gk.tripped();
+assert.ok(looks <= 3, 'the disk is not asked every frame: ' + looks);
+there = false; t += KILL_EVERY_MS;
+assert.strictEqual(gk.tripped(), false, 'gone: back');
+assert.ok(/kill file is gone/.test(klines[klines.length - 1]));
+// a guard without a kill file never looks, and a failing look counts as no file
+assert.strictEqual(new Guard(null, () => t).killed(), false);
+assert.strictEqual(new Guard(null, () => t, '/x/DISABLE', () => { throw new Error('io'); }).tripped(), false);
+
 // an async timer (the engine search): its rejection is caught and logged too, never left unhandled
 const g3lines = [];
 const g3 = new Guard({ warn: (s) => g3lines.push(s) }, () => t);

@@ -162,6 +162,7 @@ function glassLine(glass, s) {
         : g === 'held: starting' ? ['Waiting for the car to be ready to drive', C.amber]
         : g === 'held: call' ? ['Giving way to a ringing call', C.amber]
         : g === 'held: mode' ? ['Hidden in this drive mode (Settings, HUD in each mode)', C.dim]
+        : g === 'held: kill file' ? ['Off: the file DISABLE is in the app\'s folder', C.amber]
         : g === 'held: errors' ? ['Stopped after repeated errors: turn Show on the HUD off and on', C.red]
         // F381: the cluster's display service gone; only a sleeping car brings it back (F369: no HUD place for apps)
         : g === 'dcsm' ? ['The cluster\'s display service stopped. It comes back after the car is off and locked a few minutes', C.amber]
