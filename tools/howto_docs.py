@@ -78,7 +78,10 @@ def main(argv):
     if '--gifs' in argv:
         i = argv.index('--gifs')
         make_gifs(argv[i + 1] if len(argv) > i + 1 else None)
-    r = subprocess.run(['node', HOWTO, 'topics'], check=True, capture_output=True)
+    r = subprocess.run(['node', HOWTO, 'topics'], capture_output=True)
+    if r.returncode:
+        print('node %s topics exited %d: %s' % (os.path.relpath(HOWTO, ROOT), r.returncode, (r.stderr or r.stdout).decode('utf-8', 'replace').strip()[-2000:] or 'no output'))
+        return 1
     bad = []
     for app, topics in json.loads(r.stdout.decode('utf-8')).items():
         path = os.path.join(ROOT, 'apps', app, 'README.md')
