@@ -12,6 +12,8 @@
  *
  * While the page is on the screen, every POLL_MS: the DSC's xDrive state (22 DB E1 to 0x29: 01 normal, 00 off) and,
  * once, the DSC's identity (22 F1 50). Nothing is read while the page is not shown, apart from the one check above.
+ * A car that sends no wheel speeds gets the brake unit's own (22 DB E4) on DSC_G30N and IB_G05, and on IB the mark for
+ * "the car brakes by itself" from its pressures (22 DB 29) (T449).
  *
  *   const x = new XDriveView({ link, record, now, log });
  *   x.detect()          the check, call it now and then (it does nothing once settled for this start)
@@ -31,6 +33,54 @@ const FRONT_HOLD_MS = 6000;      // the last good front torque is shown this lon
 const FRONT_SMOOTH = 0.35;       // each new read moves the shown torque this share of the way
 const CLUTCH_OPEN_NM = 5;        // this little or less to the front: the clutch is open, all to the rear
 const hex2 = (b) => (b < 16 ? '0' : '') + b.toString(16).toUpperCase();
+// the brake unit's own wheel speeds (T449, I396), asked only while the car sends none as a signal and only on the two
+// variants they were seen on (a G07); from upstream notes, not seen on a car of ours
+const DID_WHEELS = 0xDBE4;       // five s16 / 100 km/h (FL, FR, RL, RR, car), five u8 direction, four u8 quality %
+const DID_PRESS = 0xDB29;        // IB only: two s16 / 10 bar, the master cylinder and the system
+const BRAKE_VARIANTS = { '0F2850': 'DSC_G30N', '0F2500': 'IB_G05' };
+const IB = '0F2500';
+const WHEEL_MISSES = 3;          // this many reads in a row without a usable answer: not asked again this start
+const WHEEL_HOLD_MS = 6000;      // the last good wheel speeds are shown this long
+const SPIN_MS = 2000;            // a wheel that spun this recently gets the braking mark
+const BRAKES_BAR = 3, PEDAL_BAR = 1.5;   // system this much or more with the pedal under that: the car brakes by itself
+const s16 = (u, i) => { const r = (u[i] << 8) | u[i + 1]; return r & 0x8000 ? r - 0x10000 : r; };
+
+/**
+ * 62 DB E4 <19 bytes> -> { wheels: { FL, FR, RL, RR } km/h, car km/h, weak: [names], dir: { FL: 'stand' | 'forward' |
+ * 'back' | null ... } }, or null. A wheel whose quality is under 10 % or over 100 % (invalid) has no value; 10 to 50 % is
+ * weak. A speed is shown as its size, the direction beside it.
+ */
+function brakeWheels(uds) {
+    if (!uds || uds.length < 22 || uds[0] !== 0x62 || uds[1] !== 0xDB || uds[2] !== 0xE4) return null;
+    const names = ['FL', 'FR', 'RL', 'RR'], dirs = [null, 'forward', 'back', null];
+    const out = { wheels: {}, car: s16(uds, 11) / 100, weak: [], dir: {} };
+    let any = false;
+    names.forEach((n, i) => {
+        const q = uds[18 + i], kmh = Math.abs(s16(uds, 3 + 2 * i) / 100);
+        out.dir[n] = uds[13 + i] === 0 ? 'stand' : dirs[uds[13 + i]] || null;
+        if (q < 10 || q > 100 || kmh > 400) { out.wheels[n] = null; return; }
+        out.wheels[n] = kmh; any = true;
+        if (q <= 50) out.weak.push(n);
+    });
+    if (Math.abs(out.car) > 400) out.car = null;
+    return any ? out : null;
+}
+/** 62 DB 29 <a b c d> (IB) -> { pedal, system } in bar, or null. */
+function brakePress(uds) {
+    if (!uds || uds.length < 7 || uds[0] !== 0x62 || uds[1] !== 0xDB || uds[2] !== 0x29) return null;
+    const pedal = s16(uds, 3) / 10, system = s16(uds, 5) / 10;
+    return pedal >= -10 && pedal <= 300 && system >= -10 && system <= 300 ? { pedal, system } : null;
+}
+/** The car brakes by itself (a traction or stability control at work): system 3 bar or more, the pedal under 1.5. */
+function selfBraking(p) { return !!(p && p.system >= BRAKES_BAR && p.pedal < PEDAL_BAR); }
+/** The wheels that spin now: at least 1 km/h and 5 % over the slowest, the slowest at 5 km/h or more. */
+function spinning(wheels) {
+    const ks = ['FL', 'FR', 'RL', 'RR'].filter((k) => wheels && typeof wheels[k] === 'number');
+    if (ks.length < 2) return [];
+    const slow = Math.min.apply(null, ks.map((k) => wheels[k]));
+    if (slow < 5) return [];
+    return ks.filter((k) => wheels[k] - slow >= 1 && wheels[k] >= slow * 1.05);
+}
 
 /** 62 F1 50 <data> -> the SGBD index ('0F2850'), or '' when the reply is not one. */
 function sgbdIndex(uds) {
@@ -79,6 +129,12 @@ class XDriveView {
         this.front = null;                                     // the transfer case's front axle torque, Nm (T318)
         this.frontAt = 0;
         this.frontMisses = 0;
+        this.bw = null;                                        // the brake unit's wheel speeds (T449)
+        this.bwAt = 0;
+        this.bwMisses = 0;
+        this.press = null;                                     // IB's brake pressures
+        this.pressAt = 0;
+        this.spunAt = {};                                      // wheel -> when it last spun
     }
 
     async _link() {
@@ -121,7 +177,7 @@ class XDriveView {
      * the car sends no torque split of its own (BasicDataSet), so the transfer case's front axle torque (22 DB 32) is
      * asked too; a transfer case that gives no usable answer FRONT_MISSES times in a row is not asked again this start.
      */
-    async poll(shown, wantFront) {
+    async poll(shown, wantFront, wantWheels) {
         if (!shown || this.has !== true || this.busy || this.now() < this.nextPoll) return;
         this.busy = true;
         this.nextPoll = this.now() + POLL_MS;
@@ -144,7 +200,31 @@ class XDriveView {
                     this.frontAt = this.now();
                 }
             }
+            if (wantWheels) await this._wheels(l);
         } catch (e) { /* asked again next round */ } finally { this.busy = false; }
+    }
+
+    /**
+     * The brake unit's wheel speeds (22 DB E4, T449) while the car sends none of its own, on DSC_G30N and IB_G05 only;
+     * on IB also its pressures (22 DB 29) for the "the car brakes by itself" mark. A unit that never gave a usable
+     * answer WHEEL_MISSES times in a row is not asked again this start.
+     */
+    async _wheels(l) {
+        if (!this.dsc || !BRAKE_VARIANTS[this.dsc] || this.bwMisses >= WHEEL_MISSES) return;
+        let r = null;
+        try { r = brakeWheels(await l.read(DSC, DID_WHEELS)); } catch (e) { r = null; }
+        if (!r) {
+            if (!this.bwSeen && ++this.bwMisses === WHEEL_MISSES) this.log.info('xdrive page: the brake unit gives no wheel speeds (22 DB E4), not asked again this start');
+            return;
+        }
+        this.bwMisses = 0; this.bwSeen = true;
+        this.bw = r; this.bwAt = this.now();
+        spinning(r.wheels).forEach((k) => { this.spunAt[k] = this.bwAt; });
+        if (this.dsc === IB) {
+            let p = null;
+            try { p = brakePress(await l.read(DSC, DID_PRESS)); } catch (e) { p = null; }
+            if (p) { this.press = p; this.pressAt = this.now(); }
+        }
     }
 
     /**
@@ -155,8 +235,17 @@ class XDriveView {
     view() {
         const fresh = this.state && this.now() - this.stateAt < POLL_MS * 3;
         const fr = this.front !== null && this.now() - this.frontAt < FRONT_HOLD_MS ? this.front : null;
+        const bw = this.bw && this.now() - this.bwAt < WHEEL_HOLD_MS ? this.bw : null;
+        const p = this.press && this.now() - this.pressAt < WHEEL_HOLD_MS ? this.press : null;
+        let braking = null;
+        if (selfBraking(p)) {
+            // the mark on the wheels that spun in the last 2 s, else on all four
+            const spun = Object.keys(this.spunAt).filter((k) => this.now() - this.spunAt[k] <= SPIN_MS);
+            braking = spun.length ? spun : ['FL', 'FR', 'RL', 'RR'];
+        }
         return { has: this.has, vtg: this.vtg, dsc: this.dsc, state: fresh ? this.state : null, stateAt: this.stateAt,
-            front: fr, frontOpen: fr === null ? null : fr <= CLUTCH_OPEN_NM };
+            front: fr, frontOpen: fr === null ? null : fr <= CLUTCH_OPEN_NM,
+            wheels: bw ? bw.wheels : null, weak: bw ? bw.weak : [], braking: braking };
     }
 }
 
@@ -191,4 +280,5 @@ function rearShare(raw, qual) {
 }
 
 module.exports = { XDriveView, axles, sgbdIndex, lmvState, rearShare, frontTorque, SPLIT_FRESH_MS, VTG, DSC, POLL_MS, FIRST_MS, AGAIN_MS, NO_ANSWERS,
-    FRONT_MISSES, FRONT_HOLD_MS, CLUTCH_OPEN_NM };
+    FRONT_MISSES, FRONT_HOLD_MS, CLUTCH_OPEN_NM, brakeWheels, brakePress, selfBraking, spinning, BRAKE_VARIANTS, DID_WHEELS, DID_PRESS,
+    WHEEL_MISSES, WHEEL_HOLD_MS };

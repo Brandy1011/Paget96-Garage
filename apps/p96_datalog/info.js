@@ -225,7 +225,12 @@ const INFO = {
             'car\'s wheel sensors. Where the car sends its own torque split and marks it valid, the share of the torque ' +
             'at each axle shows on the axle, in %. A car that does not send it is asked its transfer case instead: the torque ' +
             'it sends to the front axle shows in Nm (no %: the total is not known) or "clutch open" with all ' +
-            'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.',
+            'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.\n\n' +
+            'A car that sends no wheel speeds is asked its brake unit for them instead (on DSC_G30N and IB_G05 only): a ' +
+            'wheel whose sensor reads weak says weak, one with no usable reading shows --. On IB_G05 a wheel turns red with ' +
+            '"braked" while the car brakes by itself (brake pressure in the system with your foot off the pedal): the wheels ' +
+            'that spun in the last 2 s, else all four. These reads come from other drivers\' notes and have not been checked ' +
+            'on a car of ours.',
         note: 'The split is the car\'s own figure, not worked out by the app. It has not been checked on a car yet.',
     },
     inclinePitch: {

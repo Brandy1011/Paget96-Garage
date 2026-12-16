@@ -285,8 +285,9 @@ mgu.run({
             const d = xv.detect().then(() => { if (xv.view().has !== had) UI.frameWake(); });
             const was = xv.view().state;
             // the transfer case's front torque only while the car sends no split of its own (T318)
-            const p = xv.poll(shown && m.ui.view === 'main' && m.ui.page === 'xDrive', !(m.v && typeof m.v.rearShare === 'number'))
-                .then(() => { if (xv.view().state !== was || xv.view().front !== null) UI.frameWake(); });
+            // and the brake unit's wheel speeds only while the car sends none of its own (T449)
+            const p = xv.poll(shown && m.ui.view === 'main' && m.ui.page === 'xDrive', !(m.v && typeof m.v.rearShare === 'number'), !(m.v && m.v.wheels))
+                .then(() => { const n = xv.view(); if (n.state !== was || n.front !== null || n.wheels) UI.frameWake(); });
             return Promise.all([d, p]);
         }), 1000);
 

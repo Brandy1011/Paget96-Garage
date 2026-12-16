@@ -1160,7 +1160,10 @@ function xdNow(m) {
     return m.xdv ? m.xdv.view() : { has: null, vtg: null, dsc: null, state: null };
 }
 function pageXdrive(cv, m, t) {
-    const U = units(m), v = m.v, x0 = xdNow(m), ax = XV.axles(v.wheels, v.speed), on = x0.state === 'normal', off = x0.state === 'off';
+    const U = units(m), v = m.v, x0 = xdNow(m), on = x0.state === 'normal', off = x0.state === 'off';
+    // the car's wheel speeds, or the brake unit's own when the car sends none (T449)
+    const fromDsc = !v.wheels && !!x0.wheels, wh = v.wheels || x0.wheels || null, ax = XV.axles(wh, v.speed);
+    const weak = x0.weak || [], braking = x0.braking || [];
     // left: the drivetrain from above: the engine and gearbox, the rear axle always driven, the front axle through the
     // transfer case while xDrive is normal; each wheel's speed at its corner
     const lw = UI.pw(700);
@@ -1181,9 +1184,11 @@ function pageXdrive(cv, m, t) {
     const big = 26;
     M.WHEELS.forEach((w, i) => {
         const left = i % 2 === 0, wy = i < 2 ? fy : ry, tx = left ? cx - half - 36 * k : cx + half + 36 * k;
-        const ws = v.wheels && isNum(v.wheels[w]) ? Math.round(UI.glide('dlxdw|' + w, U.speed(v.wheels[w]))) : null;
-        cv.text(ws === null ? '--' : String(ws), tx, wy + 9, big, C.strong, { font: 'bold', align: left ? 'right' : 'left', literal: true });
-        cv.text(w, tx, wy + 32, 15, C.dim, { font: 'label', align: left ? 'right' : 'left', literal: true });
+        const ws = wh && isNum(wh[w]) ? Math.round(UI.glide('dlxdw|' + w, U.speed(wh[w]))) : null;
+        // a weak sensor (the brake unit's quality 10 to 50 %) is drawn dim; the car braking this wheel by itself in red
+        const brk = braking.indexOf(w) >= 0, col = brk ? C.red : weak.indexOf(w) >= 0 ? C.dim : C.strong;
+        cv.text(ws === null ? '--' : String(ws), tx, wy + 9, big, col, { font: 'bold', align: left ? 'right' : 'left', literal: true });
+        cv.text(brk ? w + ' braked' : weak.indexOf(w) >= 0 ? w + ' weak' : w, tx, wy + 32, 15, brk ? C.red : C.dim, { font: 'label', align: left ? 'right' : 'left', literal: true });
     });
     // the car's own torque split (T121), only when the car sends it valid: the share at each axle
     const rs = m.isDemo() ? (on ? 62 : 100) : isNum(v.rearShare) ? v.rearShare : null;
@@ -1198,9 +1203,13 @@ function pageXdrive(cv, m, t) {
         cv.text(x0.frontOpen ? 'clutch open' : Math.round(fnm) + ' Nm', cx, fy - 14 * k, 20, x0.frontOpen ? C.dim : C.strong, { font: 'bold', align: 'center', literal: true });
         if (x0.frontOpen) cv.text('all to the rear', cx, ry + 30 * k, 20, C.strong, { font: 'bold', align: 'center', literal: true });
     }
-    cv.text((v.wheels ? U.speedU + ', each wheel' : 'wheel speeds come once the car drives') + (rs !== null ? '; % of the torque to each axle, as the car says'
-        : fnm !== null ? '; torque to the front axle, as the transfer case says' : ''),
-        cx, T + UI.hh() - 14, 15, C.dim, { font: 'label', align: 'center', literal: true });
+    // the caption: the most important part first, a part that does not fit the card is left off
+    const cap = [wh ? U.speedU + ', each wheel' + (fromDsc ? ' from the brake unit' : '') : 'wheel speeds come once the car drives'];
+    if (braking.length) cap.push('red: the car brakes it by itself');
+    if (rs !== null) cap.push('% of the torque to each axle, as the car says');
+    else if (fnm !== null) cap.push('torque to the front axle, as the transfer case says');
+    while (cap.length > 1 && cv.textWidth(cap.join('; '), 15) > lw - 40) cap.pop();
+    cv.text(cap.join('; '), cx, T + UI.hh() - 14, 15, C.dim, { font: 'label', align: 'center', literal: true });
     // right top: xDrive's state as the DSC says it
     const x = L + lw + 14, w = R - x, h1 = Math.round(UI.hh() * 0.33);
     UI.card(cv, x, T, w, h1, 'State of xDrive', { info: INFO.xdriveState });

@@ -30,6 +30,7 @@ function rig(o) {
             if (target === XV.VTG && did === 0xDB32) return Promise.resolve(o.db32 ? o.db32() : null);
             if (target === XV.VTG) return Promise.resolve(o.vtg ? ID(o.vtg) : null);
             if (did === 0xF150) return Promise.resolve(o.dsc ? ID(o.dsc) : null);
+            if (did !== 0xDBE1) return Promise.resolve(o.more && o.more[did] ? o.more[did]() : null);   // T449's reads
             return Promise.resolve([0x62, 0xDB, 0xE1, o.lmv === undefined ? 1 : o.lmv]);
         },
     };
@@ -168,6 +169,55 @@ test('a transfer case that gave the front torque is asked again after a quiet sp
     await r.x.poll(true, true);
     assert.strictEqual(r.asked.filter((a) => a === '19:db32').length, n + 1, 'still asked');
     assert.notStrictEqual(r.x.view().front, null, 'the value is back');
+});
+
+/** 62 DB E4: speeds km/h [FL, FR, RL, RR, car], directions, qualities % */
+const s16b = (x) => { const r = Math.round(x) & 0xFFFF; return [r >> 8, r & 0xFF]; };
+const DBE4 = (kmh, dir, q) => [0x62, 0xDB, 0xE4].concat([].concat.apply([], kmh.map((k) => s16b(k * 100))), dir, q);
+const DB29 = (pedal, system) => [0x62, 0xDB, 0x29].concat(s16b(pedal * 10), s16b(system * 10));
+
+test('T449: 22 DB E4 decoded, a weak or invalid sensor told; 22 DB 29 and the self braking rule', () => {
+    const r = XV.brakeWheels(DBE4([50.25, 50.5, -51, 52, 50.8], [1, 1, 2, 0, 1], [100, 30, 5, 101]));
+    assert.deepStrictEqual(r.wheels, { FL: 50.25, FR: 50.5, RL: null, RR: null }, 'quality under 10 or over 100: no value');
+    assert.deepStrictEqual(r.weak, ['FR']);
+    assert.strictEqual(r.dir.FL, 'forward'); assert.strictEqual(r.dir.RL, 'back'); assert.strictEqual(r.dir.RR, 'stand');
+    assert.strictEqual(r.car, 50.8);
+    assert.strictEqual(XV.brakeWheels(DBE4([1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [5, 5, 5, 5])), null, 'no usable wheel');
+    assert.strictEqual(XV.brakeWheels(DBE4([1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [90, 90, 90])), null, 'too short');
+    assert.strictEqual(XV.brakeWheels([0x7F, 0x22, 0x31]), null);
+    assert.deepStrictEqual(XV.brakePress(DB29(0.5, 12.3)), { pedal: 0.5, system: 12.3 });
+    assert.strictEqual(XV.selfBraking(XV.brakePress(DB29(0.5, 3))), true);
+    assert.strictEqual(XV.selfBraking(XV.brakePress(DB29(1.5, 20))), false, 'the driver brakes');
+    assert.strictEqual(XV.selfBraking(XV.brakePress(DB29(0, 2.9))), false);
+    assert.deepStrictEqual(XV.spinning({ FL: 40, FR: 40, RL: 45, RR: 40.5 }), ['RL']);
+    assert.deepStrictEqual(XV.spinning({ FL: 3, FR: 3, RL: 8, RR: 3 }), [], 'the slowest under 5 km/h');
+});
+
+test('T449: the brake unit is asked only when the car sends no wheels, on the known variants, IB marks the braked wheels', async () => {
+    let press = DB29(0, 0);
+    const more = { 0xDBE4: () => DBE4([40, 40, 46, 40, 40], [1, 1, 1, 1, 1], [100, 100, 100, 100]), 0xDB29: () => press };
+    const r = rig({ vtg: '0F2A10', dsc: '0F2500', more, record: { has: true, vtg: '0F2A10' } });
+    await r.x.poll(true, false, false);
+    assert.ok(r.asked.indexOf('29:dbe4') < 0, 'not asked while the car sends its own');
+    r.at(r.now() + XV.POLL_MS);
+    await r.x.poll(true, false, true);
+    assert.deepStrictEqual(r.x.view().wheels, { FL: 40, FR: 40, RL: 46, RR: 40 });
+    assert.strictEqual(r.x.view().braking, null, 'no pressure: no mark');
+    press = DB29(0.2, 8);
+    r.at(r.now() + XV.POLL_MS);
+    await r.x.poll(true, false, true);
+    assert.deepStrictEqual(r.x.view().braking, ['RL'], 'the wheel that spun');
+    r.at(r.now() + XV.WHEEL_HOLD_MS + 1);
+    assert.strictEqual(r.x.view().wheels, null, 'gone after the hold');
+    // another DSC: never asked
+    const o = rig({ vtg: '0F2A10', dsc: '0F2510', more, record: { has: true, vtg: '0F2A10' } });
+    await o.x.poll(true, false, true);
+    assert.ok(o.asked.indexOf('29:dbe4') < 0, 'only on DSC_G30N and IB_G05');
+    // a DSC that never answers it: three times, then not again
+    const n = rig({ vtg: '0F2A10', dsc: '0F2850', more: {}, record: { has: true, vtg: '0F2A10' } });
+    for (let i = 0; i < XV.WHEEL_MISSES + 3; i++) { await n.x.poll(true, false, true); n.at(n.now() + XV.POLL_MS); }
+    assert.strictEqual(n.asked.filter((a) => a === '29:dbe4').length, XV.WHEEL_MISSES);
+    assert.ok(n.asked.indexOf('29:db29') < 0, 'DSC_G30N has no 22 DB 29');
 });
 
 (async () => {
