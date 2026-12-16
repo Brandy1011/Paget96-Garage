@@ -605,6 +605,18 @@ console.log('ok   p96_hud glass');
     console.log('ok   p96_hud hands the cluster display data to the kit for a manual\'s gear (T616)');
 }
 
+// F217 point 2 (T616): no glass and no cluster picture before the kit says the app is initialized; false holds it off
+{
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_hud', 'main.js'), 'utf8');
+    assert.ok(/let registered = !ctx\.initialized;/.test(src), 'no hold on ctx.initialized');
+    assert.ok(/ctx\.initialized\.then\(\(ok\) => \{ registered = ok === true;/.test(src), 'a failed initialized() does not hold the picture off');
+    assert.ok(/const wanted = !registered \? 'off'/.test(src), 'the glass does not wait for initialized');
+    assert.ok(/const on = registered && /.test(src), 'the cluster picture does not wait for initialized');
+    const mgu = require('fs').readFileSync(require('path').join(__dirname, '..', 'kit', 'runtime', 'mgu.js'), 'utf8');
+    assert.ok(/\binitialized,/.test(mgu) && /initDone\(true\)/.test(mgu), 'the kit has no ctx.initialized');
+    console.log('ok   p96_hud holds its glass and cluster picture until the app is initialized (F217)');
+}
+
 // the three TPMS handlers skip a null or missing struct and keep the last values (F439)
 {
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_hud', 'main.js'), 'utf8');

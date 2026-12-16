@@ -48,6 +48,10 @@ mgu.run({
         const usingDemo = () => UI.demoOn(val('demo'));
         // the timers below, guarded (F286): an error in one would end the app, and a crash wipes its data folder
         const guard = new Guard(log);
+        // no glass and no cluster picture until MainApp has the app registered and initialized (F217 point 2, T616);
+        // a kit without ctx.initialized holds nothing back
+        let registered = !ctx.initialized;
+        if (ctx.initialized) ctx.initialized.then((ok) => { registered = ok === true; if (!registered) log.warn('hud: not initialized, no picture'); });
         // the speed as the dashboard shows it (setting Speed): a car without the signal keeps the true speed
         const dash = new ShownSpeed();
         // the car's own speed limit and cruise speed: logged only, until a drive shows what they mean (I405)
@@ -188,7 +192,7 @@ mgu.run({
             // stopped after repeated errors (F286): off until the driver turns Show on the HUD off and on
             if (val('hudOn') === 'off') guard.reset();
             if (guard.tripped()) { if (glass.mode !== 'off') glass.show('off'); return; }
-            const wanted = val('hudOn') === 'test' ? 'test' : val('hudOn') === 'on' && (live || usingDemo()) ? 'on' : 'off';
+            const wanted = !registered ? 'off' : val('hudOn') === 'test' ? 'test' : val('hudOn') === 'on' && (live || usingDemo()) ? 'on' : 'off';
             const mode = gate.step(wanted !== 'off') ? wanted : 'off';
             // nothing on the HUD: no frame made at all (D36)
             if (mode === 'off') { if (glass.mode !== 'off') glass.show('off'); return; }
@@ -270,7 +274,7 @@ mgu.run({
             return val('clusterWhen') === 'always' || modeClass(driveMode.now()) === 'sport';
         };
         setInterval(guard.wrap('cluster', () => {
-            const on = !guard.tripped() && panelOn();
+            const on = registered && !guard.tripped() && panelOn();
             panel.show(on, on ? panelFrame(now()) : null);
         }, true), 1000 / 15);
 
