@@ -197,7 +197,7 @@ def build_renderer(mgu_store, out):
     # the rendered car goes with the renderer, one copy for every app; it lives in renderer/prebuilt itself, because
     # the Store's repo source installs that folder as it is in git (owner 2026-12-03 22:07: "file garage_car.bin is
     # missing" while it was gitignored there)
-    for n in ('garage_car.bin', 'garage_drift.bin'):
+    for n in ('garage_car.bin', 'garage_cabin.bin', 'garage_drift.bin'):
         if not os.path.isfile(os.path.join(ROOT, 'renderer', 'prebuilt', n)):
             sys.exit('renderer/prebuilt/%s missing: the renderer carries the car for every app' % n)
     r = subprocess.run(['node', os.path.join(mgu_store, 'deploy', 'hu'), 'artifact', os.path.join(ROOT, 'renderer', 'prebuilt'),

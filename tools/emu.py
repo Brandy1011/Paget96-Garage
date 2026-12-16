@@ -25,7 +25,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build import LIB  # one list: the emulator ships what a build ships
-PACKS = [os.path.join(ROOT, 'renderer', 'prebuilt', n) for n in ('garage_car.bin', 'garage_drift.bin')]
+PACKS = [os.path.join(ROOT, 'renderer', 'prebuilt', n) for n in ('garage_car.bin', 'garage_cabin.bin', 'garage_drift.bin')]
 
 
 def copy_over(src, dst):
