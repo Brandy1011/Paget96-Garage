@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage. See NOTICE.
 'use strict';
 /**
- * Lights' pages on demo values, as PNGs in docs/media/p96_lights (or the folder named): node tools/lights_shots.js [out]
+ * Lights' pages on demo values, as PNGs in docs/media/p96_lights (or the folder named, its GIF frames then in its frames/): node tools/lights_shots.js [out]
  * With tools/carframe.js preloaded (node -r ./tools/carframe.js) they come in the car's full screen frame.
  */
 const fs = require('fs');
@@ -76,7 +76,8 @@ shot('coding-qr', { page: 'coding', tab: 2 });
 v.coding = null;
 shot('help', { page: 'help', topic: 1 }, 1); shot('settings', { page: 'settings' });
 // the GIF: Party playing Welcome, then Ambient breathing
-const fr = path.join(out, '..', '..', '..', '.stage', 'lights-frames');
+// with an out folder named, the GIF frames go beside its pictures (out/frames), else in the repo's .stage/lights-frames
+const fr = process.argv[2] ? path.join(out, 'frames') : path.join(__dirname, '..', '.stage', 'lights-frames');
 if (!fs.existsSync(fr)) fs.mkdirSync(fr, { recursive: true });
 fs.readdirSync(fr).forEach((f) => fs.unlinkSync(path.join(fr, f)));
 // the GIF (tools/frames_to_gif.py makes it): the cabin turning on Ambient, then Flow on the turning car, then Disco fading

@@ -95,8 +95,8 @@ function onText(m) {
     if (m.bg) { const b = $('#bgimg'); b.src = '/bg?' + Date.now(); b.hidden = false; }
     $('#log').replaceChildren();
     break;
-  case 'spec': $('#hmi-title').textContent = m.spec.title || ''; S.spec = m.spec; S.values = m.values || {}; S.app = m.spec.id; $('#app').value = m.spec.id; P.busy = null; picker(); buildSettings(); renderHmi(); $('#version').textContent = m.spec.title + ' ' + m.spec.version; break;
-  case 'settings': S.values = m.values; syncSettings(); break;
+  case 'spec': $('#hmi-title').textContent = m.spec.title || ''; S.spec = m.spec; S.values = m.values || {}; if ('driver' in m) S.driver = m.driver; S.app = m.spec.id; $('#app').value = m.spec.id; P.busy = null; picker(); buildSettings(); renderHmi(); $('#version').textContent = m.spec.title + ' ' + m.spec.version; break;
+  case 'settings': S.values = m.values; if ('driver' in m) S.driver = m.driver; syncSettings(); break;
   case 'status': setStatus(m.s, m.text); break;
   case 'reset':
     awaitReset = false; rx.feedErr = null; rx.dropped = false; rx.types = {};
@@ -336,10 +336,20 @@ function buildSettings() {
   }
   syncSettings();
 }
+/**
+ * A setting's value as the app sees it (mgu.js Settings.get, T175): a "perDriver" setting has the known driver
+ * profile's own value from the kit's mark "_drivers" when that profile chose one, else the shared value.
+ */
+function setting(key) {
+  const d = S.driver, all = S.values || {};
+  const s = ((S.spec && S.spec.settings) || []).find((q) => q.key === key);
+  const mine = s && s.perDriver && d !== null && d !== undefined && all._drivers && all._drivers[d];
+  return mine && Object.prototype.hasOwnProperty.call(mine, key) ? mine[key] : all[key];
+}
 function syncSettings() {
   document.querySelectorAll('#settings [data-key]').forEach((c) => {
     if (c === document.activeElement && c.tagName !== 'SELECT') return;
-    const v = S.values[c.dataset.key];
+    const v = setting(c.dataset.key);
     if (c.type === 'checkbox') c.checked = !!v;
     else if (c._vals) { const i = c._vals.findIndex((x) => x === v || String(x) === String(v)); c.value = String(Math.max(0, i)); }
     else c.value = v == null ? '' : v;

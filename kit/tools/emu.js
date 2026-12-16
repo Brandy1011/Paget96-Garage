@@ -22,7 +22,7 @@
  *
  * WebSocket, server -> page: binary = one or more whole client->renderer messages (gfx.feed); text = JSON
  *   {t:'hello', apps, titles, app, bg, touch}  on connect (titles: { id: app.json title }; icons at /icon/<id>.png)
- *   {t:'spec', spec, values}              the app's settings schema and screens; values after each change: {t:'settings', values}
+ *   {t:'spec', spec, values, driver}      the app's settings schema and screens; values after each change: {t:'settings', values, driver}; driver: the BMW driver profile for "perDriver" settings, absent when none is known
  *   {t:'status', s, text}                 s: building | starting | running | exited | build-error (text: the build's output)
  *   {t:'reset', app}                      a new app connection follows (gfx.reset(); another app: a new renderer)
  *   {t:'log', lines: [[level, text]]}     the app's log
@@ -188,7 +188,7 @@ server.on('upgrade', (req, sock, head) => {
     const ws = new Ws(sock, head);
     pages.add(ws);
     ws.send({ t: 'hello', apps: listApps(), titles: appTitles(), app: appId, bg: !!BG, touch: Touch.on });
-    if (App.spec) ws.send({ t: 'spec', spec: App.spec, values: App.values });
+    if (App.spec) ws.send({ t: 'spec', spec: App.spec, values: App.values, driver: App.driver });
     ws.send({ t: 'screens', stack: App.stack, closed: App.closed });
     ws.send(App.status);
     ws.send({ t: 'log', lines: App.log.slice(-300) });
@@ -693,11 +693,11 @@ function start(id) {
             if (m.t === 'log') appLog(m.l, m.s);
             else if (m.t === 'loaded') loaded();
             else if (m.t === 'spec') {
-                App.spec = m.spec; App.values = m.values;
-                toPages({ t: 'spec', spec: m.spec, values: m.values });
+                App.spec = m.spec; App.values = m.values; App.driver = m.driver;
+                toPages({ t: 'spec', spec: m.spec, values: m.values, driver: m.driver });
                 setStatus('running', '', id);
                 toChild({ t: 'sig', mode: Sig.mode, v: Sig.v });
-            } else if (m.t === 'settings') { App.values = m.values; toPages(m); }
+            } else if (m.t === 'settings') { App.values = m.values; if ('driver' in m) App.driver = m.driver; toPages(m); }
             else if (m.t === 'screens') {
                 // closed: the app's last screen went (BACK, HOME) - the HMI's app picker shows until it is opened again
                 App.stack = m.stack;

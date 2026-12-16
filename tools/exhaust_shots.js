@@ -131,14 +131,14 @@ const dlg = (d) => { V.dialog = { d: d, open: true, a: 1 }; };
 const ruleDlg = (r, part, index) => { V.edit = R.draft(r); V.editPart = part || 'when'; dlg(VIEW.ruleDialog(state(), V, A, index == null ? -1 : index)); };
 
 if (CAR) {
-    const names = ['now', 'flap', 'flap-log', 'opf', 'filter-care', 'cold-start', 'sound', 'better-sound', 'history', 'setup', 'home'];
+    const names = ['now', 'flap', 'flap-log', 'opf', 'filter-care', 'cold-start', 'sound', 'better-sound', 'history', 'setup', 'home', 'engine'];
     const pages = M.pagesFor(caps, CAR);
     pages.forEach((i) => shot(names[i], () => { V.page = i; }, infos));
     shot('help-cars', () => { V.mode = 'help'; V.helpSel = VIEW.helpTopics().length - 1; });
     if (CAR.diesel) ['adblue', 'nox'].forEach((k) => { reset(); settle(300); UI.openInfo(VIEW.info(k)); settle(2600); png(frame(), path.join(out, 'popup-' + k + '.png')); shots.push('popup-' + k); });
     console.log('%s: %d pictures in %s (%s)', CAR.id, shots.length, out, shots.join(', '));
 } else if (!gifDir) {
-    const names = ['now', 'flap', 'flap-log', 'opf', 'filter-care', 'cold-start', 'sound', 'better-sound', 'history', 'setup', 'home'];
+    const names = ['now', 'flap', 'flap-log', 'opf', 'filter-care', 'cold-start', 'sound', 'better-sound', 'history', 'setup', 'home', 'engine'];
     names.forEach((n, i) => shot(n, () => { V.page = i; }, infos));
     shot('opf-regen', () => { V.page = 3; regenNow = true; });
     shot('rule-new', () => { V.page = 1; ruleDlg(null); }, onlyDialogButtons(2));
