@@ -30,7 +30,8 @@
  *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal),
  *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213),
  *       lightStyle: 'segments' | 'stages' (the Track layout's shift lights, T433), blink4: the 4 Hz flash at the limit,
- *       launch: null | { label, time, delta } (the launch time for 5 s, over every layout, launch.js, T118) }
+ *       launch: null | { label, time, delta } (the launch time for 5 s, over every layout, launch.js, T118),
+ *       warn: null | { title, value, unit, advice, flash } (a large engine warning over everything, warn.js, T87) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -348,6 +349,14 @@ function launchCard(cv, f) {
     else T(cv, 'Your first this drive', cx, 250, 24, P.sub, { align: 'center' });
 }
 
+/** A large engine warning (warn.js, T87) over every layout: the title flashing, the value, what to do. */
+function warnCard(cv, f) {
+    const w = f.warn, cx = 400;
+    T(cv, w.title, cx, 120, 52, w.flash ? P.high : P.mid, { font: 'bold', align: 'center' });
+    if (isNum(w.value)) T(cv, Math.round(w.value) + ' ' + (w.unit || ''), cx, 210, 80, P.text, { font: 'bold', align: 'center' });
+    T(cv, w.advice, cx, 262, 26, P.sub, { align: 'center' });
+}
+
 const LAYOUTS = { drive, track, turn, minimal };
 /** The layout to draw for a saved choice: one this app no longer has (Map, until 0.1.147) shows as Minimal. */
 const layoutOf = (chosen) => (LAYOUTS[chosen] ? chosen : 'minimal');
@@ -375,6 +384,12 @@ function start(canvas, layout) {
     canvas.d.set(s.d);
 }
 function draw(canvas, f) {
+    if (f.warn && f.warn.title) {
+        canvas.clear(BLACK);
+        warnCard(scaled(canvas), f);
+        fade(canvas);
+        return canvas;
+    }
     if (f.launch && isNum(f.launch.time)) {
         canvas.clear(BLACK);
         launchCard(scaled(canvas), f);

@@ -230,6 +230,38 @@ assert.strictEqual(la.view(1000), null, 'slowed on the way');
 H.LAYOUTS.forEach((layout) => { const c = new Canvas(H.IW, H.IH); H.draw(c, Object.assign(D.frameAt(1200), { layout, launch: { label: '0 to 100 km/h', time: 4.62, delta: -0.08 } })); });
 assert.strictEqual(P.DEFAULTS.launchTime, true);
 
+// the engine warning (T87, I325 rules in T384): steady engine first, at once over the limit, 2 s under its hysteresis to go
+{
+    const W = require('../apps/p96_hud/warn');
+    const w = new W.EngineWarn();
+    let t = 0;
+    const run = (ms, v) => { for (const e = t + ms; t < e; t += 100) w.feed(t, v); };
+    run(1000, { rpm: 2000, coolant: 125, oil: 100 });
+    assert.strictEqual(w.view(t), null, 'not judged before the engine ran steadily 5 s');
+    run(5000, { rpm: 2000, coolant: 125, oil: 100 });
+    const v = w.view(t);
+    assert.strictEqual(v.key, 'coolant'); assert.strictEqual(v.value, 125); assert.strictEqual(v.count, 1);
+    run(1500, { rpm: 2000, coolant: 116, oil: 100 });
+    assert.ok(w.view(t), 'within the hysteresis: stays');
+    run(1500, { rpm: 2000, coolant: 114, oil: 100 });
+    assert.ok(w.view(t), 'under it for under 2 s: stays');
+    run(600, { rpm: 2000, coolant: 114, oil: 100 });
+    assert.strictEqual(w.view(t), null, 'under it 2 s: gone');
+    // two at once take turns every 2 s
+    run(200, { rpm: 2000, coolant: 120, oil: 145 });
+    const keys = {}; for (let k = 0; k < 2; k++) keys[w.view(t + k * W.TURN_MS).key] = true;
+    assert.ok(keys.coolant && keys.oil, 'two take turns');
+    assert.strictEqual(w.view(t).count, 2);
+    // a value the car stopped sending: no warning, no number
+    run(4000, { rpm: 2000 });
+    assert.strictEqual(w.view(t), null, 'an old value warns of nothing');
+    const f = Object.assign(D.frameAt(1200), { warn: { title: 'COOLANT HOT', value: 120, unit: '°C', advice: 'Ease off', flash: true } });
+    H.LAYOUTS.forEach((layout) => { const c = new Canvas(H.IW, H.IH); H.draw(c, Object.assign({}, f, { layout })); });
+    assert.strictEqual(P.shown(f, 'imperial').warn.value, 248, 'the value in the driver\'s unit');
+    assert.strictEqual(P.DEFAULTS.engineWarn, true);
+    console.log('ok   p96_hud engine warnings (T87)');
+}
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);

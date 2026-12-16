@@ -39,6 +39,7 @@ const { GearHold, letterOf } = require('./gearletter');
 const Ind = require('./indicator');
 const MH = require('./modehud');
 const { Launch } = require('./launch');
+const { EngineWarn } = require('./warn');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -125,10 +126,13 @@ mgu.run({
         let topGear = 0;
         // the warm-up tracker (a settled coolant or gearbox oil counts as warm) and the turbo cool-down (T621)
         const warm = new Cold.Warm();
+        // a large engine warning while the coolant or the oil is too hot (warn.js, T87)
+        const engineWarn = new EngineWarn();
         const launchTarget = () => (UNITS.of(val('units')).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
+            engineWarn.feed(tMs, { rpm: d.rpm, coolant: d.coolant, oil: d.oil });
             warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
             if (val('launchTime') !== false) launch.feed(tMs, d.speed, launchTarget());
@@ -215,7 +219,7 @@ mgu.run({
             return {
                 // in D with the letter on and no gear (standing, or the car between gears past the hold): the letter alone
                 gear: d.stage && d.stage !== 'D' ? d.stage : gr > 0 ? gr : letter ? null : gr === -1 ? 'R' : gr === 0 ? 'N' : null,
-                letter: letter, tyre: tyreOf(), launch: launchOf(t),
+                letter: letter, tyre: tyreOf(), launch: launchOf(t), warn: val('engineWarn') !== false ? engineWarn.view(t) : null,
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),

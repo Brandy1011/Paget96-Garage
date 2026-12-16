@@ -43,6 +43,11 @@ that stopped rising within 15 °C of its mark counts as warm, as the car's heat 
 use (over 3800 rpm or 90 kW for 8 s or more) the Drive layout shows Cool down with the time of gentle running still
 advised, only under 10 km/h, so the turbo can cool before you switch off; 30 s to 3 minutes, our own figure, not BMW's.
 
+Engine warnings (settings, on by default): COOLANT HOT from 118 °C or OIL HOT from 140 °C, large over every layout
+with the value and what to do, the title flashing slowly; our own limits, not BMW's. Judged only after the engine ran
+steadily 5 s, gone after 2 s under the limit less 3 °C (5 °C for the oil); two take turns every 2 s; a value the car
+stopped sending for 3 s warns of nothing. Knock, fuel pressure, mixture and boost are not read yet, so they never show.
+
 Temperatures (settings): oil and water on the Drive layout always (the default), only while they need attention (cold in
 blue, warming in yellow, hot in red, and the outside air in blue at 3 °C and under), or until warm (once warm a value stays
 away for the rest of the drive unless it gets hot). Low tyre (settings, on by default): a small picture of the car with the

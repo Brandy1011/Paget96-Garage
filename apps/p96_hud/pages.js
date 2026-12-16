@@ -50,6 +50,8 @@ const APP_ROWS = [
     { key: 'modeSportPlus', label: 'HUD in Sport plus', type: 'choice', default: 'same', options: MODE_CHOICES },
     // T118: the time from a standstill to 100 km/h (60 mph), for 5 s over the picture, against the drive's best
     { key: 'launchTime', label: 'Launch time', hint: '0 to 100 km/h (0 to 60 mph) on the HUD for 5 s after a start from standing', type: 'bool', default: true },
+    // T87: a large warning while the coolant or the engine oil is too hot (warn.js), over every layout
+    { key: 'engineWarn', label: 'Engine warnings', hint: 'Large on the HUD while the coolant or the oil is too hot', type: 'bool', default: true },
     // T196, T367: oil and water only while cold, warming or hot; the outside air at 3 °C and under
     { key: 'hudTemps', label: 'Temperatures', hint: 'Oil and water on the HUD: always, or only while cold, warming or hot', type: 'choice', default: 'always', options: [['always', 'Always'], ['matter', 'When they matter'], ['warm', 'Until warm']] },
     // T197: a small tyre picture only when one is off the car's own target pressure
@@ -257,6 +259,7 @@ function shown(f, u) {
     const out = Object.assign({}, f, { readouts: (f.readouts || []).map(conv) });
     // the sign in the driver's unit, to the nearest 5 (a limit of 50 km/h reads 30 mph); 255 is no limit and stays
     if (f.limit && f.limit.limit !== 255) out.limit = Object.assign({}, f.limit, { limit: Math.round(U.speed(f.limit.limit) / 5) * 5 });
+    if (f.warn && f.warn.unit === '°C' && typeof f.warn.value === 'number') out.warn = Object.assign({}, f.warn, { value: U.temp(f.warn.value), unit: U.tempU });
     if (typeof f.speed === 'number' && isFinite(f.speed) && !f.speedUnit) { out.speed = U.speed(f.speed); out.speedUnit = U.speedU; }
     return out;
 }
