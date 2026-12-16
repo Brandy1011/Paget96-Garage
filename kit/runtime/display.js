@@ -31,7 +31,9 @@
  * mgu-render/1 (the Store's renderer), full-screen layout: the kit runs the screen itself. The
  * header, page and slim bar are claimed (a tap on a bar button presses it here, so the HMI never
  * takes the screen away), and the iDrive controller is held while the screen shows: turning moves
- * along the page tabs and then the bar buttons, press opens the tab or presses the button.
+ * along the page tabs and then the bar buttons, press opens the tab or presses the button. A page
+ * target { key, x, y, w, h, run, long } with long() takes a long press too: held 800 ms (or the
+ * car's long press state) runs long(), a shorter press runs run() on release (_holdStart).
  * Sheets (sheet.js: the settings, cards) are drawn over the page and take the controller and
  * touch while open (a finger drags their lists); push left goes back. Doom ("chrome": false)
  * keeps the upstream dialect. Should the renderer's foreground gate not have the app in front
@@ -51,6 +53,7 @@ const PAGER = ['BTN_PAGE', 'BTN_PREV'];
 // px between the header (and the screen's bottom) and a page with no bar under it
 const PAGE_GAP = 6;
 const PRESS_MS = 480, PRESS_FPS = 30;        // a press: lit and its ring this long, drawn this often (_press)
+const LONG_PRESS_MS = 800;                   // the controller held this long on a target with long(): a long press
 
 /* HMI geometry on the 1920 x 720 centre display (measured on the unit's HMI) */
 const HMI7 = {
@@ -433,6 +436,11 @@ class Display {
         const down = (x) => x === 1 || x === 2;
         const press = down(pb) && !(L && down(L.pb));
         const tilt = TILT[df] && !(L && TILT[L.df] === TILT[df]) ? TILT[df] : null;
+        // a page target held down (one with long(), see below): the car's long press state or the release ends it
+        const held = this.ccuHold;
+        if (held && held.src === last) {
+            if (!down(pb)) { this._holdEnd(); if (!held.long && !this.sheet) this._runTgt(held.p, 'run'); } else if (pb === 2) this._holdLong();
+        }
         const tl = this._tabList(), here = Math.max(0, tl.sel >= 0 ? tl.sel : tl.settings);
         if (this.sheet) {
             // pushed up: the header's tabs (the knob along them, press opens one); pushed down: back to the sheet
@@ -470,9 +478,39 @@ class Display {
         if (press && i >= 0) {
             const p = ring[i];
             if (p.tab != null) this._openTab(p.tab);
-            else if (p.tgt) { try { Promise.resolve(p.tgt.run()).catch((e) => this.log.error('target', e)); } catch (e) { this.log.error('target', e); } this._press(p.k); }
+            else if (p.tgt && typeof p.tgt.long === 'function') this._holdStart(p, last, pb);
+            else if (p.tgt) this._runTgt(p, 'run');
             else if (p.bar) this._click(p.bar);
         }
+    }
+    /** Run a page target's run() or long() and light it (a fault of the page's is logged, never thrown). */
+    _runTgt(p, fn) {
+        try { Promise.resolve(p.tgt[fn]()).catch((e) => this.log.error('target', e)); } catch (e) { this.log.error('target', e); }
+        this._press(p.k);
+    }
+    /**
+     * A target with long() (I444): pressed down, nothing yet; a press held LONG_PRESS_MS (or the car's own long press
+     * state, DREHGEBER_LANG_GEDRUECKT) runs long() at once, a shorter one runs run() on release. Every other place
+     * still acts on press down.
+     */
+    _holdStart(p, src, pb) {
+        this._holdEnd();
+        const h = this.ccuHold = { p, src, long: false, timer: null };
+        h.timer = setTimeout(() => { if (this.ccuHold === h) this._holdLong(); }, LONG_PRESS_MS);
+        if (h.timer.unref) h.timer.unref();
+        if (pb === 2) this._holdLong();
+    }
+    _holdLong() {
+        const h = this.ccuHold;
+        if (!h || h.long) return;
+        h.long = true;
+        if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+        if (!this.sheet && this.own()) this._runTgt(h.p, 'long');
+    }
+    _holdEnd() {
+        const h = this.ccuHold;
+        if (h && h.timer) clearTimeout(h.timer);
+        this.ccuHold = null;
     }
     /** A scrolling page (ctx.onScroll) moved by dy logical px; false when it was at its end already. */
     _scrollBy(dy) {
