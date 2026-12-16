@@ -191,7 +191,8 @@ DSC button always works, and every new start begins with DSC on.
 - Start lights: five red lights, then green after a wait that is different every time. Off the lights is shown in two
   parts: you (green to the throttle) and the car (the throttle to moving). Moving before green is a false start.
   Settings, Start lights, swaps the reds for a drag strip tree: Sportsman (three ambers 0.5 s apart, green 0.5 s after
-  the last) or Pro (all three at once, green 0.4 s later). With no start the lights go out 30 s after the green.
+  the last) or Pro (all three at once, green 0.4 s later). With no start the lights go out 30 s after the green. They start only
+  with the engine running and the selector in D; the button says which is missing.
 - Lap timer (Laps, Lap times): start a session and drive. When the car drives where it already was, the same way, the
   lap is closed, the start line is there and the track is known; Start line here puts the line where the car is instead.
   A lap counts from the line to the line on the track: one through the pits, or with the position gone for 5 s, does not.

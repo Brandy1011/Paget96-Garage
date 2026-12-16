@@ -73,4 +73,18 @@ class StartLights {
     }
 }
 
-module.exports = { StartLights, N, PRESSED, WAIT_MS, TREE, KINDS };
+/*
+ * Why the lights may not start now (T478, I418): they start only with the car standing (the run timer READY, asked by
+ * the caller), the engine running and the selector in D. v = { rpm, stage: 'P' | 'R' | 'N' | 'D' (kit/runtime/car.js) };
+ * a value the car did not send is no reason. The gear number is not used: a car standing in D may send no gear or 0.
+ * Returns null, or the reason in a few words for the button.
+ */
+const RUN_RPM = 400;
+function armWhy(v) {
+    v = v || {};
+    if (typeof v.rpm === 'number' && v.rpm < RUN_RPM) return 'start the engine';
+    if (v.stage === 'P' || v.stage === 'R' || v.stage === 'N') return 'select D';
+    return null;
+}
+
+module.exports = { StartLights, N, PRESSED, WAIT_MS, TREE, KINDS, armWhy };

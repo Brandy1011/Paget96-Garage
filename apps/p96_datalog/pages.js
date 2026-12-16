@@ -27,6 +27,7 @@ const DS = require('./stability');
 const ART = require('./art');
 const FM = require('./fuelmix');
 const DR = require('./driftpage');
+const SLW = require('./startlights').armWhy;
 const DH = require('./drifthud');
 const LP = require('./lapspage');
 const WR = require('./warnings');
@@ -778,9 +779,11 @@ function pageRuns(cv, m) {
     runCard(cv, m, L, T, UI.pw(560), UI.hh(), log.last, { live: true });
     const x = L + UI.pw(574), w = R - x, lt = m.lights;
     // the start lights, offered while the car stands READY; while they run they take the list's place
+    // (only with the engine running and a forward gear in, T478; the button says what is missing)
     if (log.state === 'ready' && lt.phase === 'off') {
-        const bw = Math.ceil(cv.textWidth('Start lights', 17, { font: 'label' })) + 48;
-        UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, 'Start lights', () => lt.arm(Date.now(), m.setting('lightsKind')), { key: 'dllights' });
+        const why = m.isDemo() ? null : SLW(m.v), lab = why ? 'Lights: ' + why : 'Start lights';
+        const bw = Math.ceil(cv.textWidth(lab, 17, { font: 'label' })) + 48;
+        UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, lab, () => lt.arm(Date.now(), m.setting('lightsKind')), { key: 'dllights', disabled: !!why });
     }
     if (lt.phase !== 'off') { DR.lightsCard(cv, m, x, T, w, UI.hh(), { info: INFO.startLights }); return; }
     // the right card shows the runs or the brake tests (T116); a button above the card's corner switches

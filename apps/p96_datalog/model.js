@@ -332,6 +332,8 @@ class Model {
             const L = this.live, v = { demo: false, tyres: L.tyres };
             FIELDS.forEach((k) => { v[k] = L[k]; });
             v.gearGuessed = !!L.gearGuessed;
+            // the selector, 'P' | 'R' | 'N' | 'D' or undefined (kit/runtime/car.js stage): the start lights need D (T478)
+            v.stage = typeof L.stage === 'string' ? L.stage : undefined;
             // the fuel quality the engine adapted to, as last read (T190, T607, dme.js QUALITY)
             v.fuelQ = L.fuelQ || null; v.fuelAdapt = typeof L.fuelAdapt === 'number' ? L.fuelAdapt : null;
             if (v.manifold != null && v.ambient != null) v.boost = M.boost(v.manifold, v.ambient);

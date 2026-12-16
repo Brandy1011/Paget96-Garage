@@ -86,5 +86,12 @@ console.log('ok   five reds, a Sportsman tree and a Pro tree, out 30 s after the
     P.draw(r2, m, 1);
     assert(cols.indexOf('#f2a51a') >= 0, 'ambers on the card');
     console.log('ok   Settings, Start lights reaches the lights and the card draws the tree\'s ambers (T478)');
+    // the lights start only with the engine running and a forward gear in; a value not sent is no reason
+    assert.strictEqual(SL.armWhy({ rpm: 0, gear: 1 }), 'start the engine');
+    assert.strictEqual(SL.armWhy({ rpm: 800, stage: 'P' }), 'select D');
+    assert.strictEqual(SL.armWhy({ rpm: 800, stage: 'N' }), 'select D');
+    assert.strictEqual(SL.armWhy({ rpm: 800, stage: 'D', gear: 0 }), null, 'a gear of 0 standing in D is no reason');
+    assert.strictEqual(SL.armWhy({}), null);
+    console.log('ok   the lights need the engine running and D, and the button says which is missing (T478)');
 }
 process.exit(0);   // the model's timers would keep node running
