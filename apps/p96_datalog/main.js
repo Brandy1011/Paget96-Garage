@@ -34,6 +34,7 @@ const CT = require('./garage_time');   // the car's time (the head unit keeps UT
 const UI = require('./garage_ui');
 const P = require('./pages');
 const Report = require('./garage_report');
+const G = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // own timers guarded (F286)
 const WG = require('./widget');
 const { ScaledCanvas } = require('./kit/canvas');
 
@@ -42,12 +43,11 @@ const SCREEN = 'MAIN';
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // Datalog's own timers and callbacks (F229, F286): one that throws or rejects is logged with its place, at most a
+        // line a minute per name with the count, and never ends the app: uncaught, the kit ends it, and on the head unit
+        // a crash wipes its data folder (lib/guard.js)
+        const appGuard = new G.Guard(log, { tag: 'datalog' });
+        const safe = (name, fn) => appGuard.wrap(name, fn);
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
         CT.source(() => settings.get('timeZone'));   // times shown in the car's zone (Display card, Time zone)
         CT.watchCluster(ctx.signals, log);           // Auto: the offset of the cluster's own clock, once it sends it
@@ -109,7 +109,7 @@ mgu.run({
         // the car's boost is read before the throttle: its spike when the throttle snaps shut is held off (maths.js BoostGate, T241)
         const boostGate = new BoostGate();
         const busBoost = (x) => { const now = Date.now(); L.busBoost = boostGate.boost(now, x); L.busBoostT = now; };
-        bus.onChange((id, x) => { if (id === 'steer') { L.steer = x; L.steerT = Date.now(); } else if (id === 'boost') busBoost(x); });
+        bus.onChange(safe('bus', (id, x) => { if (id === 'steer') { L.steer = x; L.steerT = Date.now(); } else if (id === 'boost') busBoost(x); }));
         const fresh = (t) => typeof t === 'number' && Date.now() - t < 1500;
         car.onSample((d, t) => {
             if (d.demo) return;
@@ -202,7 +202,9 @@ mgu.run({
             Object.keys(v).forEach((k) => dmeVals.put(k, v[k], now));
             applyDme(now);
         };
-        async function dmeOn() {
+        // called from the screen, the clock and the start without waiting: a rejection (the engine check) is the guard's
+        const dmeOn = safe('engine unit start', () => dmeOnce());
+        async function dmeOnce() {
             if (!shown || m.isDemo()) return;
             if (!dme) {
                 if (!opening) {
@@ -210,7 +212,7 @@ mgu.run({
                         link = new ReadOnlyDiag(ctx.signals, log);
                         await link.init();
                         // the cooling reads (T102) only on an engine known to burn petrol (lib/engine.js)
-                        dme = new DmeReader(link, { log, onValues, units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });
+                        dme = new DmeReader(link, { log, onValues: safe('engine values', onValues), onError: (e) => appGuard.fail('engine unit loop', e), units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });
                         detector = new E.Detector(link, engineStore, log);
                         log.info('engine unit: read only link ready');
                     })().catch((e) => { log.warn('engine unit: ' + (e && e.message ? e.message : e)); opening = null; });
@@ -219,7 +221,7 @@ mgu.run({
             }
             if (dme && shown && !m.isDemo()) dme.start();
             if (detector && !detector.known()) await detector.run();
-            if (detector && detector.facts.units === 2 && shown && !m.isDemo()) { if (!bank2) bank2 = new Bank2Reader(link, { onValues: onBank2, units: dmeUnits }); bank2.start(); }
+            if (detector && detector.facts.units === 2 && shown && !m.isDemo()) { if (!bank2) bank2 = new Bank2Reader(link, { onValues: safe('bank 2 values', onBank2), onError: (e) => appGuard.fail('bank 2 loop', e), units: dmeUnits }); bank2.start(); }
         }
         // the gearbox oil from its own unit, only until the car's broadcast proves itself (lib/gearoil.js says when)
         setInterval(safe('gearbox oil', () => {
@@ -229,11 +231,11 @@ mgu.run({
                 .then(() => { L.gearbox = gearOil.sure(Date.now()); });
         }), 1000);
         const dmeOff = () => { if (dme) dme.stop(); if (bank2) bank2.stop(); };
-        ui.onVisible((name, v) => {
+        ui.onVisible(safe('screen', (name, v) => {
             if (name !== SCREEN) return;
             shown = !!v;
             if (shown) dmeOn(); else dmeOff();
-        });
+        }));
         if (ui.isVisible(SCREEN)) { shown = true; dmeOn(); }
 
         /* ---------- xDrive by Cancel hold (I50, T60): nothing runs while the switch is Off and nothing of ours waits ---------- */
@@ -385,12 +387,12 @@ mgu.run({
             return ui.image(SCREEN + '_GFX', cv);
         };
         // a tab of the kit's header (tapped, or the iDrive knob turned onto it and pressed)
-        ctx.onTab((i) => {
+        ctx.onTab(safe('tab', (i) => {
             const tabs = P.tabsFor(m), pick = UI.menuPick(tabs, i);
             if (pick === 'more') return;
             if (pick === 'help' || pick === 'settings') m.ui.view = pick;
             else if (pick >= 0 && pick < tabs.length) { m.ui.view = 'main'; m.ui.page = tabs[pick]; }
-        });
+        }));
         /* ---------- Cockpit: hold a set's name to arrange the sets; drag tiles in its editor ---------- */
         const CKS = require('./cockpit');
         let press = null;
@@ -483,11 +485,11 @@ mgu.run({
                 return WG.draw(cv, m, size).canvas;
             });
             // a tap: the kit opens Datalog; it opens on the Warm-up page when this car has one
-            ctx.widget.onTap(() => {
+            ctx.widget.onTap(safe('widget tap', () => {
                 if (P.tabsFor(m).indexOf('Warm-up') < 0) return;
                 m.ui.view = 'main'; m.ui.page = 'Warm-up';
                 UI.frameWake();
-            });
+            }));
         }
         log.info('Datalog started (' + (ctx.spec.version || '') + ')');
     },

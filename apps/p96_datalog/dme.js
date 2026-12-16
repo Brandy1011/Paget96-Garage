@@ -155,7 +155,7 @@ class DmeReader {
         if (this.on) return;
         this.on = true;
         const gen = ++this.gen;
-        this.loop(gen);
+        this.loop(gen).then(null, (e) => ended(this, gen, e));
     }
 
     stop() {
@@ -434,7 +434,7 @@ class Bank2Reader {
         this.units = this.o.units || new Live.Units();
         this.stats = newStats();
     }
-    start() { if (this.on) return; this.on = true; this.loop(++this.gen); }
+    start() { if (this.on) return; this.on = true; const gen = ++this.gen; this.loop(gen).then(null, (e) => ended(this, gen, e)); }
     stop() { if (!this.on) return; this.on = false; this.gen++; if (this.link && this.link.cancel) this.link.cancel(); }
     async ask(fn) {
         let r = null;
@@ -465,6 +465,16 @@ class Bank2Reader {
             await new Promise((res) => setTimeout(res, this.o.gapMs == null ? 100 : this.o.gapMs));
         }
     }
+}
+
+/**
+ * A read loop that threw (F286, T654): it is off, so the next start() runs it again, and the error goes to the app's
+ * guard (opts.onError, lib/guard.js in main.js) or the log; never an unhandled rejection, which ends the app.
+ */
+function ended(r, gen, e) {
+    if (gen === r.gen) { r.on = false; r.gen++; }
+    if (r.o.onError) r.o.onError(e);
+    else if (r.o.log) r.o.log.warn('engine unit loop: ' + (e && e.message ? e.message : e));
 }
 
 module.exports = { DmeReader, Bank2Reader, DIDS, OBD, EXTRA, parseExtra, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };

@@ -365,6 +365,33 @@ test('engine unit: reads only, values scaled, nothing after stop()', async () =>
     near(v.wgDuty, 0x5000 * 0.001525878906, 1e-6, 'wastegate actuator duty %');
 });
 
+test('engine unit: a loop that throws goes to the guard, is off and starts again (F286, T654)', async () => {
+    const link = fakeLink(true), errs = [];
+    let boom = true, n = 0;
+    const dme = new DmeReader(link, { gapMs: 1, onError: (e) => errs.push(e.message), onValues: () => { n++; if (boom) throw new Error('drawn wrong'); } });
+    dme.start();
+    assert(await until(() => errs.length === 1 && !dme.on), 'the error reached onError and the loop is off');
+    assert.deepStrictEqual(errs, ['drawn wrong']);
+    boom = false;
+    dme.start();
+    const seen = n;
+    assert(await until(() => n > seen + 1), 'it reads again after a new start');
+    dme.stop();
+});
+test('main: every timer body and the car callbacks of Datalog are guarded (F286, T654)', () => {
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert(/const appGuard = new G\.Guard\(log, \{ tag: 'datalog' \}\)/.test(src), 'the guard');
+    const bare = [];
+    src.split('\n').forEach((l, i) => {
+        const m = /\b(setInterval|setTimeout)\(\s*([^,]*)/.exec(l);
+        if (m && !/^safe\(/.test(m[2])) bare.push((i + 1) + ': ' + l.trim());
+    });
+    assert.deepStrictEqual(bare, []);
+    ['bus.onChange(safe(', 'ui.onVisible(safe(', 'ctx.onTab(safe(', 'ctx.widget.onTap(safe(', "const dmeOn = safe('engine unit start'", "onValues: safe('engine values'", "onValues: safe('bank 2 values'"]
+        .forEach((w) => assert(src.indexOf(w) >= 0, w));
+    assert(!/warned\[/.test(src), 'the old once-per-message helper is gone');
+});
+
 test('engine unit: a car without the wastegate is not asked for it again and again', async () => {
     const link = fakeLink(true), got = [];
     link.raw = { '5927': null, '4AAB': null };
