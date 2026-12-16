@@ -2,7 +2,7 @@
   "id": "p96_video",
   "title": "Video",
   "description": "Your video links kept in the car: video files, live streams (m3u8), whole lists (m3u) and YouTube, added from your phone by a QR code. The picture only while parked, the sound goes on while driving. Protected services such as Netflix do not play",
-  "version": "0.0.42",
+  "version": "0.0.43",
   "draft": true,
   "vendor": "custom",
   "loggingId": "PGM1",
