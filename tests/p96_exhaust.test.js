@@ -430,6 +430,15 @@ test('a diesel: its own identifiers, four byte counters, nothing of the petrol l
     assert.ok(Math.abs(M.decode(D.dpDde[0], [0x62, 0x44, 0xED, 0x5F, 0x93]) - 120) < 0.1);
     assert.strictEqual(M.decode(D.dpDde[0], [0x62, 0x44, 0xED, 0xFF, 0xFF]), null);
     assert.ok(!M.CATALOG.dpDde, 'a petrol unit is not asked for it');
+    // the soot at the start and end of the last regeneration, as the unit keeps them (I243): 35177 is 24.1 g; 0 and all ones are none
+    assert.ok(Math.abs(M.decode(D.lastSootFrom[0], [0x62, 0x4B, 0x52, 0x89, 0x69]) - 24.1) < 0.01);
+    assert.ok(Math.abs(M.decode(D.lastSootTo[0], [0x62, 0x4B, 0x53, 0x80, 0x63]) - 1.0) < 0.01);
+    assert.strictEqual(M.decode(D.lastSootFrom[0], [0x62, 0x4B, 0x52, 0x00, 0x00]), null);
+    assert.strictEqual(M.decode(D.lastSootTo[0], [0x62, 0x4B, 0x53, 0xFF, 0xFF]), null);
+    assert.ok(!M.CATALOG.lastSootFrom && !M.CATALOG.lastSootTo, 'a petrol unit is not asked for them');
+    assert.strictEqual(M.lastBurnt(24.1, 1), '24.1 g to 1.0 g of soot');
+    assert.strictEqual(M.lastBurnt(3, 5), '', 'a rise is no burn');
+    assert.strictEqual(M.lastBurnt(24.1, null), '');
     assert.strictEqual(M.untilByAverage(312, 680), 370);
     assert.strictEqual(M.untilByAverage(900, 680), 0);
     assert.strictEqual(M.untilByAverage(null, 680), null);

@@ -592,7 +592,8 @@ function opf(cv, S, V, A, t) {
     } else {
         const u = S.until, last = (S.regens || [])[0], gap = M.averageGap(S.regens), byCar = M.untilByAverage(v.sinceKm, v.gapKm);
         pairs.push(['Until the next one', byCar != null ? (byCar ? 'about ' + dist(byCar) + ', by the car\'s own average' : 'due, by the car\'s own average') : u && u.km != null ? 'about ' + dist(u.km) + ', if you drive like the last weeks' : u ? 'about ' + Math.round(u.left) + ' % more load' : '--']);
-        pairs.push(['Last one', v.sinceKm != null ? dist(v.sinceKm) + ' ago, counted by the car' : last ? regenLine(last, S.at) : 'none seen yet']);
+        const burntByCar = M.lastBurnt(v.lastSootFrom, v.lastSootTo);   // the unit's own 4B52 and 4B53 (diesel)
+        pairs.push(['Last one', v.sinceKm != null ? dist(v.sinceKm) + ' ago, counted by the car' + (burntByCar ? ': ' + burntByCar : '') : last ? regenLine(last, S.at) : 'none seen yet']);
         pairs.push(['Average gap', v.gapKm != null ? 'about ' + dist(v.gapKm, 10) + ', counted by the car' : gap ? 'every ' + Math.round(gap.days) + ' days' + (gap.km != null ? ', about ' + dist(gap.km, 10) : '') : 'after two, here']);
         pairs.push(['Helps it finish', '15 min of steady driving, above 2 000 rpm']);
     }

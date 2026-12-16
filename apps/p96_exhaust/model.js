@@ -66,7 +66,13 @@ const CATALOG_DIESEL = {
     // the pressure across the filter, hPa (= mbar), where the car does not answer the standard OBD 01 7A (a B57 refuses
     // OBD 01 0B, 23, 2F; I243, one G05 40d, unsure on DDE 7 and 9). Shown as dp1 only then (main.js build)
     dpDde: [{ did: 0x44ED, t: 'u16', k: 0.04577707, o: -1000, min: -100, max: 1500 }],
+    // the soot at the start and at the end of the last regeneration, as the engine unit keeps them, g (I243, one G05 40d,
+    // unsure on DDE 7 and 9). Shown with the car's own Last one only (lastBurnt)
+    lastSootFrom: [{ did: 0x4B52, t: 'u16', k: 0.01, o: -327.67, min: 0, max: 200 }],
+    lastSootTo: [{ did: 0x4B53, t: 'u16', k: 0.01, o: -327.67, min: 0, max: 200 }],
 };
+/** The car's own figures of its last regeneration as 'a g to b g of soot', or '' when they are not both there or burnt nothing. */
+const lastBurnt = (from, to) => (from != null && to != null && from > to ? from.toFixed(1) + ' g to ' + to.toFixed(1) + ' g of soot' : '');
 const catalogFor = (fuel) => (fuel === 'diesel' ? CATALOG_DIESEL : CATALOG);
 /** Reads a value from a 22 reply (62 <did> <data>) with its entry, or null. */
 function decode(e, reply) {
@@ -622,6 +628,6 @@ function kindsFor(caps) {
 }
 
 module.exports = {
-    levelAt, migrateSetup, CT, CATALOG, CATALOG_DIESEL, catalogFor, regenAsked, untilByAverage, burntText, decode, Regen, untilNext, averageGap, REGEN_HOT, REGEN_COOL, REGEN_TARGET, drives, BUCKETS, care, ashFuture, ASH_FULL, lightOff,
+    levelAt, migrateSetup, CT, CATALOG, CATALOG_DIESEL, catalogFor, regenAsked, untilByAverage, burntText, lastBurnt, decode, Regen, untilNext, averageGap, REGEN_HOT, REGEN_COOL, REGEN_TARGET, drives, BUCKETS, care, ashFuture, ASH_FULL, lightOff,
     LIGHT_OFF, COLD_COOLANT, keepDrive, coldWeek, SETUP, SETUP_DEFAULT, sound, tips, flapWeek, hm, ago, clock, fmtThousands, loadDays,
     CAPS, ALL_CAPS, has, found, TABS, HOME, tabsFor, pagesFor, groupsFor, kindsFor, capsForCar, engineFor, DAY, WEEK, MIN, adblueLevel };

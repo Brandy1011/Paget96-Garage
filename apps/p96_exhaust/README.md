@@ -74,7 +74,8 @@ soot, ash and the load of the particulate filter, its temperature, the exhaust t
 engine unit's model), the exhaust camshaft and the engine load; and the flap's state. A diesel's engine unit has
 identifiers of its own: there Exhaust asks for the soot, ash, load and temperature of the filter, the regeneration's
 status and its km counters, the standard engine load, and the pressure across the filter where the car does not
-answer the standard OBD request for it (read on one G05 40d only).
+answer the standard OBD request for it (read on one G05 40d only). The soot the unit kept from the start and the end of
+its last regeneration goes with the car's own Last one on the Filter page (read on the same car only).
 
 ## Limits
 
