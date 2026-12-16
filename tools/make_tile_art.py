@@ -8,7 +8,7 @@
 Each SVG is drawn white on clear at SIZE px (rsvg-convert), its alpha kept, deflated and base64'd. lib/ui.js tints a
 mask in the theme's colour and draws it as a picture, sharp at any tile size up to SIZE.
 """
-import base64, os, subprocess, sys, zlib, json
+import base64, io, os, subprocess, sys, zlib, json
 from PIL import Image
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 SRC = os.path.join(ROOT, 'assets', 'tile-art')
@@ -17,8 +17,8 @@ out = {}
 for f in sorted(os.listdir(SRC)):
     if not f.endswith('.svg'): continue
     png = subprocess.run(['rsvg-convert', '-w', str(SIZE), '-h', str(SIZE), os.path.join(SRC, f)], check=True, capture_output=True).stdout
-    tmp = os.path.join('/tmp', 'tileart.png'); open(tmp, 'wb').write(png)
-    a = Image.open(tmp).convert('RGBA').getchannel('A')
+    # read from memory: no file in /tmp, which on Windows is a folder at the root of the drive
+    a = Image.open(io.BytesIO(png)).convert('RGBA').getchannel('A')
     out[f[:-4]] = base64.b64encode(zlib.compress(a.tobytes(), 9)).decode()
 js = ('// SPDX-License-Identifier: GPL-3.0-only\n// Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage. See NOTICE.\n'
       '// Made by tools/make_tile_art.py from assets/tile-art/*.svg: do not edit. Alpha masks, %d x %d, deflated.\n'
