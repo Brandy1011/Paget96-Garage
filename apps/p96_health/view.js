@@ -775,10 +775,10 @@ function serviceCar(cv, S, A, X0, w1) {
     fitRows(items.length);
     items.forEach((it, i) => UI.rowTile(cv, X0 + 16, TOP + TILE_Y + i * TILE_P, w1 - 32, TILE_H, {
         icon: serviceIcon(it.name), title: it.name, sub: it.left, subColor: it.color, part: it.frac == null ? 0 : it.frac, partColor: it.color,
-        key: 'cbs|' + it.id, onPress: it.resettable ? () => A.askReset(it) : null }));
+        key: 'cbs|' + it.id, onPress: () => A.askReset(it) }));   // the others open their detail (T337)
     if (!items.length) UI.explain(cv, X0 + 24, TOP + 80, w1 - 48, 'Waiting for the car\'s service list');
     const canReset = (S.service || []).some((it) => it.resettable);
-    const msg = S.serviceMsg || (canReset ? 'Tap an item to reset it after the work.' : 'From the car (CBS).');
+    const msg = S.serviceMsg || (canReset ? 'Tap an item for its detail, or to reset it after the work.' : 'From the car (CBS). Tap an item for its detail.');
     if (S.serviceMsgColor) cv.text(msg, X0 + 24, footY(items.length), 17, col(S.serviceMsgColor), { font: 'label', literal: true });
     else UI.explain(cv, X0 + 24, footY(items.length), w1 - 48, msg);
 }

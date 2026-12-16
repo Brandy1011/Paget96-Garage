@@ -1182,7 +1182,7 @@ mgu.run({
 
         /** D20: is the item one Health resets, does the cluster allow it now, then the confirmation. */
         async function askReset(it) {
-            if (!it.resettable) return okDialog('Service item', it.name, 'Health does not reset this item. A workshop resets it after the work.', 'dim');
+            if (!it.resettable) return okDialog('Service item', it.name, (it.left ? 'The car says: ' + it.left + '.\n\n' : '') + 'Health does not reset this item. A workshop resets it after the work.', it.color || 'dim');   // every item opens its detail (I251, T337)
             if (useDemo()) return confirmReset(it);
             if (!engineStopped()) return okDialog('Not now', 'Switch the engine off first', 'A service item is reset only with the engine off and the ignition on.', 'warm');
             try {
