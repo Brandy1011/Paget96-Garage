@@ -50,6 +50,11 @@ Shift lights (settings): the Track layout's twelve segments (the default), or St
 brighter blue building left to right over the last 2000 rpm before the shift point, all green from 100 rpm before it, all
 red at the limit (the cold oil's limit while it warms), flashing four times a second.
 
+HUD in each drive mode (settings: HUD in Comfort, Eco Pro, Sport, Sport plus): as set (the default), Drive, Track,
+Minimal or hidden, from the car's own drive mode (lib/drivemode.js). A new mode counts after 6 s and the layout changes at
+most once in 20 s; a mode the car stops sending at switch-off keeps the last. A route's turn card still comes in any
+layout but hidden. Not tried on a car yet.
+
 Turn arrows (settings, on by default): two arrows at the sides of the picture while the indicator flashes, the flashing one
 in step with the car (each flash starts on the car's own pulse, `de.bmw.body.Light` StatusFunctionsIndicators2, a 640 ms
 timer between them; no pulse for 1.5 s puts them out), the other steady and dim; hazards light both. Not on Track. Colour

@@ -28,6 +28,7 @@ const TITLE = 'HUD';
 const TABS = ['HUD', 'Position'];
 
 const LAYOUTS = [['drive', 'Drive', 'Your values'], ['track', 'Track', 'Shift lights'], ['turn', 'Turn', 'Next turn'], ['minimal', 'Minimal', 'Gear, speed']];
+const MODE_CHOICES = [['same', 'As set'], ['drive', 'Drive'], ['track', 'Track'], ['minimal', 'Minimal'], ['hidden', 'Hidden']];
 /** The choices from a to b in steps, as [v, '+20 px']. */
 function ARROW_STEPS(r, step) { const out = []; for (let v = r[0]; v <= r[1]; v += step) out.push([v, (v > 0 ? '+' : '') + v + ' px']); return out; }
 // no rev settings (owner 2026-12-02 01:54): the redline, the scale and the shift point come from the engine found
@@ -42,6 +43,11 @@ const APP_ROWS = [
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
     // T433: the Track layout's lights as today's segments, or ten lamps in stages (blue building, green to shift, red at the limit)
     { key: 'shiftLights', label: 'Shift lights', hint: 'Track layout: segments, or ten lamps in stages: blue builds, green to shift, red at the limit', type: 'choice', default: 'segments', options: [['segments', 'Segments'], ['stages', 'Stages']] },
+    // T199: the layout per drive mode, as set by default; a new mode counts after 6 s, one change in 20 s at most
+    { key: 'modeComfort', label: 'HUD in Comfort', hint: 'The layout in this drive mode. A new mode counts after 6 s', type: 'choice', default: 'same', options: MODE_CHOICES },
+    { key: 'modeEco', label: 'HUD in Eco Pro', hint: 'Eco Pro, and the hybrids\' and electric cars\' saving modes', type: 'choice', default: 'same', options: MODE_CHOICES },
+    { key: 'modeSport', label: 'HUD in Sport', type: 'choice', default: 'same', options: MODE_CHOICES },
+    { key: 'modeSportPlus', label: 'HUD in Sport plus', type: 'choice', default: 'same', options: MODE_CHOICES },
     // T196, T367: oil and water only while cold, warming or hot; the outside air at 3 °C and under
     { key: 'hudTemps', label: 'Temperatures', hint: 'Oil and water on the HUD: always, or only while cold, warming or hot', type: 'choice', default: 'always', options: [['always', 'Always'], ['matter', 'When they matter'], ['warm', 'Until warm']] },
     // T197: a small tyre picture only when one is off the car's own target pressure
@@ -144,6 +150,7 @@ function glassLine(glass, s) {
         : g === 'held: switching off' ? ['Off while the car switches off', C.dim]
         : g === 'held: starting' ? ['Waiting for the car to be ready to drive', C.amber]
         : g === 'held: call' ? ['Giving way to a ringing call', C.amber]
+        : g === 'held: mode' ? ['Hidden in this drive mode (Settings, HUD in each mode)', C.dim]
         : g === 'held: errors' ? ['Stopped after repeated errors: turn Show on the HUD off and on', C.red]
         // F381: the cluster's display service gone; only a sleeping car brings it back (F369: no HUD place for apps)
         : g === 'dcsm' ? ['The cluster\'s display service stopped. It comes back after the car is off and locked a few minutes', C.amber]

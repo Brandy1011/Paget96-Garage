@@ -37,6 +37,7 @@ const { Temps } = require('./temps');
 const LowTyre = require('./lowtyre');
 const { GearHold, letterOf } = require('./gearletter');
 const Ind = require('./indicator');
+const MH = require('./modehud');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -218,6 +219,14 @@ mgu.run({
         }, log).catch((e) => log.warn('vehicle state: ' + (e && e.message || e)));
         // a call ringing (F201): BMW's call card on the HUD can outlast the renderer's wait for pop-ups
         const call = new Call(log);
+        // the layout per drive mode (modehud.js, T199): settled from the car's mode; null: as set
+        const modeHud = new MH.ModeHud();
+        let modeHidden = false;
+        const modeLayout = () => {
+            const g = modeHud.step(MH.groupOf(driveMode.now()), now()), s = {};
+            Object.keys(MH.KEYS).forEach((k) => { s[MH.KEYS[k]] = val(MH.KEYS[k]); });
+            return MH.layoutFor(g, s);
+        };
         ctx.signals.watch(CALL_IFACE, '1', { aggregatedCallState: (v) => call.feed(v) }, log)
             .catch((e) => log.warn('call state: ' + (e && e.message || e)));
         setInterval(guard.wrap('glass', () => {
@@ -229,11 +238,15 @@ mgu.run({
             const mode = gate.step(wanted !== 'off') ? wanted : 'off';
             // nothing on the HUD: no frame made at all (D36)
             if (mode === 'off') { if (glass.mode !== 'off') glass.show('off'); return; }
+            // hidden in this drive mode (T199): the car's own HUD content only; Test still shows its frame
+            const ml = live ? modeLayout() : null;
+            modeHidden = mode === 'on' && ml === 'hidden';
+            if (modeHidden) { if (glass.mode !== 'off') glass.show('off'); return; }
             if (mode === 'on' && call.away()) { glass.show('away'); return; }
             // while a route runs and its turn can be read, the Turn layout (setting: the next turn while a route runs)
             const nv = val('navTurn') !== false && live ? nav.view() : null;
             // the glass shows the shared Units choice (T52) like the screen
-            const layout = nv ? 'turn' : H.layoutOf(val('hudLayout'));
+            const layout = nv ? 'turn' : H.layoutOf(ml || val('hudLayout'));
             const f = Object.assign(P.shown(frame(t), val('units')), { layout: layout });
             glass.show(mode, { size: val('hudSize'), x: val('hudX'), y: val('hudY'), keep: val('navTurn') !== false }, f);
         }, true), 33);
@@ -346,7 +359,7 @@ mgu.run({
             keys.forEach((k) => { st.settings[k] = val(k); });
             st.settings.hudLayout = H.layoutOf(st.settings.hudLayout);      // a saved Map (taken out) is Minimal
             const d = usingDemo(), on = d || car.carPresent();
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)

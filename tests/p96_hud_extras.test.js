@@ -140,6 +140,31 @@ assert.deepStrictEqual(lamp(6600, 5, { blink4: false }), faint, 'the limit flash
 // segments stay the default look
 assert.strictEqual(P.DEFAULTS.shiftLights, 'segments');
 
+// the layout per drive mode (T199): the groups, the settle time and the gap, the last mode kept when the car stops saying
+const MH = require('../apps/p96_hud/modehud');
+assert.strictEqual(MH.groupOf(1), 'sport');
+assert.strictEqual(MH.groupOf(2), 'sportplus');
+assert.strictEqual(MH.groupOf('SPORT_PLUS'), 'sportplus');
+assert.strictEqual(MH.groupOf(4), 'comfort');
+assert.strictEqual(MH.groupOf('ECO_PRO'), 'eco');
+assert.strictEqual(MH.groupOf(null), null);
+const mh = new MH.ModeHud();
+assert.strictEqual(mh.step(null, 0), null);
+assert.strictEqual(mh.step('comfort', 0), 'comfort', 'the first mode at once');
+assert.strictEqual(mh.step('sport', 1000), 'comfort');
+assert.strictEqual(mh.step('sport', 1000 + MH.SETTLE_MS - 1), 'comfort', 'not settled yet');
+assert.strictEqual(mh.step('sport', 1000 + MH.SETTLE_MS), 'comfort', 'settled, but inside the gap since the last change');
+assert.strictEqual(mh.step('sport', MH.GAP_MS), 'sport', 'past the gap');
+assert.strictEqual(mh.step(null, MH.GAP_MS + 100), 'sport', 'the car stops saying: the last kept');
+assert.strictEqual(mh.step('eco', MH.GAP_MS + 200), 'sport');
+assert.strictEqual(mh.step('sport', MH.GAP_MS + 300), 'sport', 'a quick turn through the modes changes nothing');
+assert.strictEqual(mh.step('eco', MH.GAP_MS + 400), 'sport', 'and starts the settle time again');
+assert.strictEqual(MH.layoutFor('sport', { modeSport: 'track' }), 'track');
+assert.strictEqual(MH.layoutFor('sport', { modeSport: 'same' }), null);
+assert.strictEqual(MH.layoutFor('eco', { modeEco: 'hidden' }), 'hidden');
+assert.strictEqual(MH.layoutFor(null, P.DEFAULTS), null);
+assert.strictEqual(P.glassLine('held: mode', { hudOn: 'on' })[0].indexOf('Hidden in this drive mode'), 0);
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);
