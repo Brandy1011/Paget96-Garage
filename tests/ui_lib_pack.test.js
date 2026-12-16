@@ -117,6 +117,37 @@ test('typing is locked while the car moves: no key takes a press, the text stays
     assert.strictEqual(still.rec.targets.filter((q) => /^mk\|/.test(q.key)).length, UI.KEYS.join('').length + 2);
 });
 
+const CAT = { interfaces: {
+    'de.bmw.infotainment.vehicle.DataPowerTrain2CRC': { fields: { rPMEngineMaximumAllowed: { getter: true }, torque: { getter: true } } },
+    'de.bmw.infotainment.vehicle.CDS': { fields: { statusGearIndicator: {}, statusEngineSpeed2: {}, statusWarmUpLimit: {} } },
+    'x.Other': { fields: { speed: {} } },
+} };
+
+test('the rev limit finder: catalog fields that look like a rev limit, warm-up or shift light, at most 40 (T312)', () => {
+    assert.deepStrictEqual(UI.catalogMatches(CAT), ['vehicle.CDS  statusGearIndicator', 'vehicle.CDS  statusWarmUpLimit', 'vehicle.DataPowerTrain2CRC  rPMEngineMaximumAllowed']);
+    assert.deepStrictEqual(UI.catalogMatches('not json'), []);
+    assert.deepStrictEqual(UI.catalogMatches({}), []);
+    const many = { interfaces: { a: { fields: {} } } };
+    for (let i = 0; i < 60; i++) many.interfaces.a.fields['rpmLimit' + i] = {};
+    assert.strictEqual(UI.catalogMatches(many).length, 40);
+});
+
+test('Data check: a section only for an app that asks for it; signal groups on the left, the finder on the right', () => {
+    assert.ok(!UI.settingsSections([], [], {}).some((s) => s.n === 'Data check'), 'not for every app');
+    const secs = UI.settingsSections([], [], { dataCheck: () => [] });
+    assert.deepStrictEqual(secs.slice(-2).map((s) => s.n), ['Data check', 'About']);
+    let reads = 0, held = null;
+    const read = (cb) => { reads++; held = cb; };
+    assert.strictEqual(UI.revCandidates(read), null, 'being read');
+    UI.revCandidates(read);
+    assert.strictEqual(reads, 1, 'read once');
+    held(null, JSON.stringify(CAT));
+    assert.strictEqual(UI.revCandidates(read).length, 3);
+    const f = capture((rec) => UI.dataCheckSection(rec, 40, 120, 1300, 380, { dataCheck: () => [{ name: 'Car and links', ok: true }, { name: 'Engine computer', ok: false }, { name: 'Live signals', ok: null }] }));
+    const words = f.texts.map((t) => t[0]);
+    ['Signals that answer', 'Car and links', 'answers', 'no answer', 'not asked yet', 'vehicle.DataPowerTrain2CRC  rPMEngineMaximumAllowed'].forEach((s) => assert.ok(words.indexOf(s) >= 0, s));
+});
+
 (async () => {
     let bad = 0;
     for (const t of tests) {
