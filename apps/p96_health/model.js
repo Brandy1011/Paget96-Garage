@@ -995,7 +995,25 @@ function derive(S, values, textOf) {
     return S;
 }
 
+/**
+ * I366: the car says "no value" (or one out of range) for a reading: the last good one stays NO_VALUE_MS, then it is
+ * dropped (null, shown as not known) and changed() is called. Silence drops nothing: the car sends only on a change.
+ *   const drop = noValueDrop(live, changed);   drop('oil', bad)   bad: this push held no usable value
+ * timers: { set, clear } for the tests, else setTimeout and clearTimeout.
+ */
+const NO_VALUE_MS = 10000;
+function noValueDrop(live, changed, timers) {
+    const T = timers || { set: (f, ms) => { const h = setTimeout(f, ms); if (h.unref) h.unref(); return h; }, clear: (h) => clearTimeout(h) };
+    const wait = {};
+    return (key, bad) => {
+        if (!bad) { if (wait[key]) { T.clear(wait[key]); wait[key] = null; } return; }
+        if (wait[key] || live[key] === null || live[key] === undefined) return;
+        wait[key] = T.set(() => { wait[key] = null; live[key] = null; changed(); }, NO_VALUE_MS);
+    };
+}
+
 module.exports = {
+    noValueDrop, NO_VALUE_MS,
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,

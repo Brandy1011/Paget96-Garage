@@ -148,6 +148,7 @@ mgu.run({
         const gearOil = new GearOil();
         let shown = false, reading = false, version = 0;
         const changed = () => { version++; if (loop) loop.kick(); };
+        const noValueFor = M.noValueDrop(live, changed);   // I366: a "no value" from the car drops the reading after 10 s
         /*
          * The engine is off: the car says ignition on without the engine (VehicleCondition 5 or 7), or the last engine speed
          * was 0. The car sends no new engine speed while the engine stands, so "within 5 s" said "running or not known" to an
@@ -206,6 +207,8 @@ mgu.run({
                 statusEngineTemperature: (v) => {
                     const o = v && v.temperatureEngineOilDrive, c = v && v.temperatureEngineDrive;
                     const oc = E.engineTemp(o, 'oil'), cc = E.engineTemp(c, 'coolant');   // F307: out of range is no value
+                    noValueFor('oil', o !== undefined && o !== null && oc === null);
+                    noValueFor('coolant', c !== undefined && c !== null && cc === null);
                     if (oc !== null) { live.oil = oc; busc.feed('oil', oc, Date.now()); if (!caps().oilTemp) found('oilTemp', true); }
                     if (cc !== null) { live.coolant = cc; busc.feed('coolant', cc, Date.now()); if (!caps().coolantTemp) found('coolantTemp', true); }
                 },

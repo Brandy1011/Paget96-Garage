@@ -901,6 +901,26 @@ test('Head unit: the kernel\'s files read into shares, sizes and words; only our
     assert.ok(low[low.length - 1].cap === 'memory' && low[low.length - 1].value === '180' && low.some((c) => c.cap === 'faults'), low.map((c) => c.cap).join());
 });
 
+/* ---------- I366: a "no value" from the car is dropped after 10 s, silence drops nothing ---------- */
+test('no value: the last good reading stays 10 s, then shows as not known; a good one in time keeps it', () => {
+    const due = [];
+    const timers = { set: (f, ms) => { const h = { f: f, ms: ms }; due.push(h); return h; }, clear: (h) => { h.f = null; } };
+    const live = { oil: 95, coolant: 88 };
+    let calls = 0;
+    const drop = M.noValueDrop(live, () => calls++, timers);
+    drop('oil', true); drop('oil', true);
+    assert.strictEqual(due.length, 1, 'one wait per reading');
+    assert.strictEqual(due[0].ms, M.NO_VALUE_MS); assert.strictEqual(M.NO_VALUE_MS, 10000);
+    assert.strictEqual(live.oil, 95, 'kept while the wait runs');
+    due[0].f();
+    assert.strictEqual(live.oil, null); assert.strictEqual(calls, 1);
+    drop('coolant', true); drop('coolant', false);
+    assert.strictEqual(due[1].f, null, 'a good value in time cancels the drop');
+    assert.strictEqual(live.coolant, 88);
+    drop('oil', true);
+    assert.strictEqual(due.length, 2, 'nothing to drop once it is not known');
+});
+
 (async () => {
     for (const t of tests) {
         n++;
