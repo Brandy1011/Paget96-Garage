@@ -37,6 +37,7 @@ const { CoolDown } = require('./cooldown');
 const WR = require('./warnings');
 const { ShiftArrow } = require('./shiftarrow');
 const BR = require('./brakes');
+const RL = require('./rolling');
 const ST = require('./steering');
 const BA = require('./beforeafter');
 function need(local, repo) {
@@ -120,6 +121,9 @@ class Model {
         const miles = () => !!U.of(this.setting('units')).miles;
         this.realBrakes = new BR.BrakeLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_brakes.json') : null, starts: () => BR.starts(miles()), log: this.o.log });
         this.demoBrakes = null;
+        // rolling times from any pull (T117, rolling.js): 100 to 200 and 200 to 250 km/h
+        this.realRolls = new RL.RollLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_rolling.json') : null, windows: () => RL.windows(miles()), log: this.o.log });
+        this.demoRolls = null;
         // the drives before and after a marked change (T546, I454): kept in a file; the demo its own, in memory
         this.realDrives = new BA.DriveLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_drives.json') : null, log: this.o.log });
         this.demoDrives = null;
@@ -295,6 +299,10 @@ class Model {
             // two made up stops, so the Brakes page shows what it does (the demo is marked DEMO)
             const st = BR.starts(!!U.of(this.setting('units')).miles);
             this.demoBrakes = new BR.BrakeLog({ starts: () => BR.starts(!!U.of(this.setting('units')).miles) });
+            // two made up rolling times, so the Rolling view shows what it does
+            const ws = RL.windows(!!U.of(this.setting('units')).miles);
+            this.demoRolls = new RL.RollLog({ windows: () => RL.windows(!!U.of(this.setting('units')).miles) });
+            this.demoRolls.times = [{ at: t - 540000, from: ws[0][0], to: ws[0][1], time: 9.42, pedal: true, grade: 0.004, flatTime: 9.3 }, { at: t - 300000, from: ws[1][0], to: ws[1][1], time: 8.87, pedal: true, grade: null, flatTime: null }];
             this.demoBrakes.stops = [{ at: t - 600000, from: st[1], time: 5.84, dist: 141.2, peakG: 1.16 }, { at: t - 240000, from: st[0], time: 2.91, dist: 34.6, peakG: 1.12 }];
             this.demoLimits = new Bottleneck({ petrol: !car.diesel });
             this.demoDrives = new BA.DriveLog({});
@@ -350,6 +358,7 @@ class Model {
         this.real.sample(t, d);
         this.realDyno.feed(t, d);
         this.realBrakes.sample(t, d.speed, d.gLong);
+        this.realRolls.sample(t, d.speed, d.pedal, d.gLong);
     }
 
     /** The head unit's clock was set (o.clockSet): what was being timed is thrown away, the histories go on from now. */
@@ -557,6 +566,8 @@ class Model {
 
     /** The brake tests of the car or the demo (T116, brakes.js). */
     brakes() { return this.isDemo() && this.demoBrakes ? this.demoBrakes : this.realBrakes; }
+    /** The rolling times (T117, rolling.js): the demo's while it runs. */
+    rolls() { return this.isDemo() && this.demoRolls ? this.demoRolls : this.realRolls; }
 
     /** The car's own shift arrow now (T398): 'up', 'down' or null; never with the demo. */
     shift() { return this.isDemo() ? null : this.shiftArrow.state(Date.now(), num(this.v.gear)); }

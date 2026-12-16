@@ -32,6 +32,7 @@ const DH = require('./drifthud');
 const LP = require('./lapspage');
 const WR = require('./warnings');
 const BR = require('./brakes');
+const RL = require('./rolling');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -799,16 +800,17 @@ function pageRuns(cv, m) {
         UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, lab, () => lt.arm(Date.now(), m.setting('lightsKind')), { key: 'dllights', disabled: !!why });
     }
     if (lt.phase !== 'off') { DR.lightsCard(cv, m, x, T, w, UI.hh(), { info: INFO.startLights }); return; }
-    // the right card shows the runs or the brake tests (T116); a button above the card's corner switches
-    const view = m.ui.runsView === 'brakes' ? 'brakes' : 'runs', other = view === 'brakes' ? 'Runs today' : 'Brakes';
+    // the right card shows the runs, the brake tests (T116) or the rolling times (T117); a button above the card's
+    // corner goes to the next view: Runs today, Brakes, Rolling, and round again
+    const view = m.ui.runsView === 'brakes' || m.ui.runsView === 'rolling' ? m.ui.runsView : 'runs';
+    const next = view === 'runs' ? 'brakes' : view === 'brakes' ? 'rolling' : 'runs';
+    const other = next === 'brakes' ? 'Brakes' : next === 'rolling' ? 'Rolling' : 'Runs today';
     const tw = Math.ceil(cv.textWidth(other, 17, { font: 'label' })) + 48;
-    if (view === 'brakes') {
-        brakesCard(cv, m, x, T, w, UI.hh());
-        UI.button(cv, x + w - 76 - tw, T + 14, other, () => { m.ui.runsView = 'runs'; }, { key: 'dlrunsview' });
-        return;
-    }
+    const swap = () => UI.button(cv, x + w - 76 - tw, T + 14, other, () => { m.ui.runsView = next; }, { key: 'dlrunsview' });
+    if (view === 'brakes') { brakesCard(cv, m, x, T, w, UI.hh()); swap(); return; }
+    if (view === 'rolling') { rollingCard(cv, m, x, T, w, UI.hh()); swap(); return; }
     UI.card(cv, x, T, w, UI.hh(), 'Runs today', { info: INFO.runsToday });
-    UI.button(cv, x + w - 76 - tw, T + 14, other, () => { m.ui.runsView = 'brakes'; }, { key: 'dlrunsview' });
+    swap();
     if (!runs.length) ltext(cv, 'No runs in this session yet. Stop, wait for READY, go.', x + 20, T + 110, 20, C.dim);
     else runTable(cv, m, x, T + 60, w, runs, { max: 5 });
     // what "std. air" means, said where the column is (owner, 2026-11-26 23:52: "sta je corrected, nema objasnjenja")
@@ -857,6 +859,45 @@ function brakesCard(cv, m, x, y, w, h) {
         if (yy > y + h - 40) return;
         ltext(cv, kmh(s.from) + ' to 0, ' + clock(s.at), x + 20, yy, 15, C.dim, null, w * 0.5);
         rtext(cv, secs(s.time) + ' s, ' + dist(s.dist), x + w - 20, yy, 16, C.text);
+        yy += 24;
+    });
+    ltext(cv, 'Only on closed roads or a strip. Never in traffic.', x + 20, y + h - 16, 15, C.amber, 'bold', w - 40);
+}
+
+/* ---------- Rolling times (T117, rolling.js): 100 to 200 and 200 to 250 km/h from any pull ---------- */
+
+/** The right card of the Runs page in its Rolling view: the last pull, the best through each window, the newest few. */
+function rollingCard(cv, m, x, y, w, h) {
+    const U = units(m), r = m.rolls(), ws = RL.windows(U.mph), now = m.lastT || Date.now();
+    const span = (s) => Math.round(U.speed(s.from)) + ' to ' + Math.round(U.speed(s.to)) + ' ' + U.speedU;
+    const last = r.times[r.times.length - 1] || null;
+    UI.card(cv, x, y, w, h, 'Rolling', { info: INFO.rolling });
+    let yy = y + 104;
+    if (last) {
+        ltext(cv, secs(last.time) + ' s', x + 20, yy, 40, C.accent, 'bold');
+        rtext(cv, span(last), x + w - 20, yy, 20, C.text, 'bold');
+        ltext(cv, 'Last pull: ' + dayName(last.at, now) + ' ' + clock(last.at) + (last.pedal ? '' : ', pedal not read'), x + 20, yy + 28, 15, C.soft, null, w - 40);
+        // the road (T283): its grade from the car's acceleration sensor, and the same pull on a flat road
+        if (isNum(last.grade)) {
+            ltext(cv, M.slopeWords(last.grade) + (isNum(last.flatTime) ? ': on a flat road ' + secs(last.flatTime) + ' s' : ''),
+                x + 20, yy + 50, 15, Math.abs(last.grade) >= 0.003 ? C.amber : C.dim, null, w - 40);
+            yy += 18;
+        }
+    } else {
+        UI.wrap(cv, 'No pull yet. Accelerate through ' + span({ from: ws[0][0], to: ws[0][1] }) + ' or ' + span({ from: ws[1][0], to: ws[1][1] }) + ': Datalog times it by itself.', 17, w - 40)
+            .slice(0, 2).forEach((ln, i) => ltext(cv, ln, x + 20, yy - 20 + i * 22, 17, C.soft));
+    }
+    yy += 66;
+    ws.forEach((wd) => {
+        const bs = r.best(wd[0], wd[1], m.setting('slopeLimit'));
+        ltext(cv, 'Best ' + span({ from: wd[0], to: wd[1] }), x + 20, yy, 17, C.soft, null, w * 0.5);
+        rtext(cv, bs ? secs(bs.time) + ' s' : '--', x + w - 20, yy, 18, bs ? C.green : C.dim, 'bold');
+        yy += 30;
+    });
+    r.times.slice(-5, -1).reverse().forEach((s) => {
+        if (yy > y + h - 40) return;
+        ltext(cv, span(s) + ', ' + clock(s.at), x + 20, yy, 15, C.dim, null, w * 0.5);
+        rtext(cv, secs(s.time) + ' s', x + w - 20, yy, 16, C.text);
         yy += 24;
     });
     ltext(cv, 'Only on closed roads or a strip. Never in traffic.', x + 20, y + h - 16, 15, C.amber, 'bold', w - 40);

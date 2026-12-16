@@ -383,6 +383,14 @@ const INFO = {
             'on a flat road beside it. Uphill the hill brakes too: past the Downhill runs limit, such a stop is no best.\n\n' +
             'With this view open and your foot off the accelerator, the DSC\'s brake pressure is read: the highest of a stop shows beside it.',
         note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
+    rolling: { label: 'Rolling times', title: 'From 100 to 200 and 200 to 250 km/h, from any pull', draw: A.runArt,
+        text: 'Any pull through 100 to 200 or 200 to 250 km/h (60 to 130 or 100 to 150 mph in miles) within 30 s is timed by ' +
+            'itself, from the moment the speed rises through the start: no standing start and nothing to arm. A lift or a brake ' +
+            '(the speed falling 2 km/h below its highest) ends the try; where the accelerator is read, it must stay at full ' +
+            'throttle, a gear change aside. "Pedal not read" marks a time where it was not.\n\n' +
+            'The road\'s grade comes from the car\'s acceleration sensor, with the same pull on a flat road beside it. Downhill the ' +
+            'hill pushes too: past the Downhill runs limit, such a pull is no best.',
+        note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
     myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
         text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
             'When the value stays past it for a second, its card leads the Now page and the header says WARNING on every page.\n\n' +

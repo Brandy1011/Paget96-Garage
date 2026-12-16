@@ -97,6 +97,12 @@ the car's speed: the time, the distance and the hardest braking in g, with the b
 the Runs page shows them in place of Runs today.
 A stop where the speed rises again on the way down is not counted. Only on closed roads or a strip.
 
+**Rolling times.** Any pull through 100 to 200 or 200 to 250 km/h (60 to 130 or 100 to 150 mph in miles) within 30 s is
+timed by itself from the car's speed, no standing start needed: the time, the road's grade and the same pull on a flat
+road, with the best of each kept. A lift or a brake ends the try; where the accelerator is read it must stay at full
+throttle, a gear change aside. The button on the Runs page goes from Runs today to Brakes to Rolling.
+Only on closed roads or a strip.
+
 **Shift arrow.** Where the car sends its own shift recommendation (CDS statusGearIndicator), the Cockpit's Gear tile
 says shift up or shift down and the Engine speed tile SHIFT UP or SHIFT DOWN, only while the value is fresh and in a
 forward gear, never in P, N or R. Not yet seen working in a car.
