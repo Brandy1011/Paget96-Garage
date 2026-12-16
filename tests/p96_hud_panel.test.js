@@ -153,6 +153,24 @@ console.log('ok   p96_hud panel: red-line attack with hysteresis, SHIFT under BM
 }
 console.log('ok   p96_hud panel: the drive mode name in its colour');
 
+// T456 (I404): Dial colour, a fixed light or the drive mode's; an unknown name is our blue; the speed sweep takes it and
+// a new colour is a new picture for every region
+{
+    assert.deepStrictEqual(D.accentOf('ice', 'sport'), D.COLOURS.ice);
+    assert.deepStrictEqual(D.accentOf('amber', 'sport'), D.COLOURS.amber);
+    assert.deepStrictEqual(D.accentOf('mode', 'sport'), D.modeColour('sport'));
+    assert.deepStrictEqual(D.accentOf('mode', 'eco'), D.modeColour('eco'));
+    assert.deepStrictEqual(D.accentOf('nonsense', null), D.COLOURS.ice);
+    assert.deepStrictEqual(D.accentOf(undefined, null), D.COLOURS.ice);
+    const r = D.REGIONS.left, sum = (cv) => { let g = 0, b = 0; for (let i = 0; i < cv.d.length; i += 4) { g += cv.d[i + 1]; b += cv.d[i + 2]; } return [g, b]; };
+    const ice = sum(D.draw('left', new Canvas(r.w, r.h), Object.assign({}, f, { speed: 200 })));
+    const amber = sum(D.draw('left', new Canvas(r.w, r.h), Object.assign({}, f, { speed: 200, accent: D.COLOURS.amber })));
+    assert.ok(amber[1] < ice[1], 'the amber sweep holds less blue than the ice one');
+    ['left', 'right', 'centre'].forEach((n) => assert.notStrictEqual(PN.keyOf(n, Object.assign({}, f, { accent: D.COLOURS.green })), PN.keyOf(n, f), n + ': a new colour redraws'));
+    assert.ok(D.COLOURS.amber[0] + D.COLOURS.amber[1] + D.COLOURS.amber[2] > 200 && D.COLOURS.white[2] > 200, 'every colour bright enough to read');
+}
+console.log('ok   p96_hud panel: Dial colour, fixed or by drive mode');
+
 // T317 (I241): one 230 ms flash on a change between two numbered gears, never through P, R or N
 {
     const st = { gear: null, until: 0 };

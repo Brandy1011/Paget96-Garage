@@ -34,7 +34,7 @@ const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
 const { MapGet } = require('./mapget');
 const { Panel, freshTyres } = require('./panel');
-const { attackOf, gearSlam } = require('./panel-draw');
+const { attackOf, gearSlam, accentOf } = require('./panel-draw');
 const { Guard, KILL_NAME } = require('./guard');
 const { ShiftCue } = require('./shiftcue');
 const { Temps } = require('./temps');
@@ -366,7 +366,7 @@ mgu.run({
             const mode = driveMode.now(), cls = modeClass(mode), ty = freshTyres(outer.tyres, Date.now()), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
             const tiles = tilesOf(d, U);
             return {
-                look: val('clusterLook') === 'tiles' ? 'tiles' : 'theme',
+                look: val('clusterLook') === 'tiles' ? 'tiles' : 'theme', accent: accentOf(val('clusterColour'), cls),
                 speed: n(f.speed) === null ? null : U.speed(f.speed), speedUnit: U.speedU, limit: f.limit && n(f.limit.limit) !== null && f.limit.limit !== 255 ? { value: Math.round(U.speed(f.limit.limit) / 5) * 5 } : null,
                 rpm: f.rpm, max: f.max, redline: f.cold ? f.cold.redline : f.redline, cold: f.cold ? { rpm: f.cold.rpm } : null,
                 attack: (redAttack = attackOf(redAttack, f.rpm, f.cold ? f.cold.redline : f.redline)), slam: gearSlam(slamState, f.gear, t),

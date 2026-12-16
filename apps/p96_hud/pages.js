@@ -39,6 +39,8 @@ const APP_ROWS = [
     // the road's limit from an OpenStreetMap map pack in the car (limit.js, T303): off until turned on, no cameras
     { key: 'clusterLook', label: 'Instrument cluster', hint: 'Our own dials, or six values between BMW\'s. BMW\'s gear, lamps and messages stay', type: 'choice', default: 'off', options: [['off', 'BMW\'s own'], ['theme', 'Our dials'], ['tiles', 'Six values']] },
     { key: 'clusterWhen', label: 'Cluster picture in', hint: 'Comfort and Eco Pro give BMW\'s cluster back', type: 'choice', default: 'sport', options: [['sport', 'Sport only'], ['always', 'Every mode']] },
+    // T456 (I404): the light of our dials; By drive mode is red in Sport, silver in Comfort, teal in Eco Pro
+    { key: 'clusterColour', label: 'Dial colour', hint: 'The light of our dials on the cluster. Warnings stay amber and red', type: 'choice', default: 'ice', options: [['ice', 'Ice blue'], ['mode', 'By drive mode'], ['amber', 'Amber'], ['green', 'Green'], ['white', 'White']] },
     // T215: a small blue thermometer on BMW's own cluster while the oil is cold; the HUD comes first (F214)
     { key: 'clusterCold', label: 'Cold engine mark', hint: 'A blue thermometer and the oil temperature on BMW\'s cluster while the engine runs and the oil is under 90 °C. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // T437: the next turn on a card low in BMW's cluster, over the map; the HUD comes first (F214)
@@ -118,7 +120,7 @@ const TOPICS = [
             'A red ring is a limit someone mapped. A grey ring is the country\'s usual limit for that kind of road, because nobody mapped one, or a limit that changes with the time or the weather. The number turns red when you are over it by the margin you set (Limit in red over).\n\n' +
             'Map limits can be wrong or out of date. The signs on the road always come first.\n\nMap data (c) OpenStreetMap contributors, ODbL.' },
     { title: 'Instrument cluster', draw: ART.clusterArt, note: 'Off until you turn it on. Not tried on a car yet.',
-        text: 'Instrument cluster in Settings puts our own picture on the cluster: our dials (Our dials), or six values between BMW\'s dials with the tyre pressures under them (Six values). Cluster picture in says when: in Sport only, or in every mode.\n\n' +
+        text: 'Instrument cluster in Settings puts our own picture on the cluster: our dials (Our dials), or six values between BMW\'s dials with the tyre pressures under them (Six values). Cluster picture in says when: in Sport only, or in every mode. Dial colour picks the light of our dials: ice blue, amber, green, white, or by drive mode (red in Sport, silver in Comfort, teal in Eco Pro); warnings stay amber and red.\n\n' +
             'BMW\'s warning lamps, its gear and its Check Control messages always stay in sight: they are left free, and a renderer that cannot leave them free gets no picture from us. Nothing is drawn small.\n\n' +
             'While the oil is cold, the revs above the safe limit glow amber and the limit moves up as the oil warms, as on the HUD.\n\n' +
             'The picture comes two minutes after the car\'s display is up, to protect the cluster. It needs Cluster renderer from the Store. With its usual settings the cluster and the HUD share one place, so the HUD picture may wait while ours is on the cluster.' },

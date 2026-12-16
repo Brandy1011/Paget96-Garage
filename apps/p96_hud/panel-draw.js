@@ -14,7 +14,7 @@
  *   REGIONS                         { left, centre, right }: { x, y, w, h } on the panel
  *   draw(name, cv, f)               one region's picture on a canvas of its size
  *   f = { look: 'theme' | 'tiles', speed, speedUnit, limit, rpm, max, redline, cold: null | { rpm }, oil, coolant,
- *         outside, tempUnit, mode, modeClass: 'sport' | 'comfort' | 'eco' | null, attack (attackOf), slam (gearSlam), tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
+ *         outside, tempUnit, accent: null | [r, g, b, a] (accentOf), mode, modeClass: 'sport' | 'comfort' | 'eco' | null, attack (attackOf), slam (gearSlam), tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
  *         tyres: { p, target, unit, lowBy, temps: null | { FL, FR, RL, RR, unit } (shown in place of the pressures) }
  *   A value of null is not known: its row or tile is not drawn, never a made-up number.
  *
@@ -54,8 +54,19 @@ function pool(cv, cx, cy, r) {
     cv.d.set(BASES[k]);
 }
 
+/**
+ * The dial colour of our theme (T456, I404): the light of the sweeps, needles and bars. 'mode' follows the drive mode
+ * (Sport red, Comfort silver, Eco Pro teal, else our blue); an unknown name is our blue. Warnings stay amber and red.
+ */
+const COLOURS = { ice: GLAC, amber: [255, 184, 77, 255], green: [92, 224, 140, 255], white: [236, 240, 246, 255] };
+function accentOf(name, cls) {
+    if (name === 'mode') return modeColour(cls);
+    return COLOURS[name] || GLAC;
+}
+
 /* ---------- the speedometer: one sweep of light from 0 to the speed ---------- */
 function left(cv, f) {
+    const GLAC = f.accent || COLOURS.ice;
     const cx = 320, cy = 340, r = 292, a0 = -135, a1 = 135, unitMph = f.speedUnit === 'mph', max = unitMph ? 160 : 260;
     const step = unitMph ? 10 : 20, label = unitMph ? 20 : 40, v = num(f.speed) ? Math.max(0, f.speed) : null;
     const at = (k) => a0 + (a1 - a0) * Math.min(1, k / max);
@@ -83,6 +94,7 @@ function left(cv, f) {
 
 /* ---------- the rev counter round BMW's gear: lamps of light; while the oil is cold its limit glows amber and moves ---------- */
 function right(cv, f) {
+    const GLAC = f.accent || COLOURS.ice;
     const cx = 320, cy = 338, r = 284, a0 = -135, a1 = 135, max = num(f.max) && f.max > 0 ? f.max : 7000, n = 70;
     const red = num(f.redline) ? f.redline : max, cold = f.cold && num(f.cold.rpm) ? f.cold.rpm : null, rpm = num(f.rpm) ? f.rpm : 0;
     const at = (k) => a0 + (a1 - a0) * Math.min(1, k / max);
@@ -144,6 +156,7 @@ function modeColour(cls) {
 
 /* ---------- the centre: our theme's temperatures, or the tile page ---------- */
 function centreTheme(cv, f) {
+    const GLAC = f.accent || COLOURS.ice;
     const x = 38, w = 436, rows = [];
     if (num(f.oil)) rows.push(['Oil', f.oil, f.cold ? 'warming up' : '', f.cold ? EMB : GLAC, Math.max(0.04, Math.min(1, (f.oil - 20) / 110))]);
     if (num(f.coolant)) rows.push(['Coolant', f.coolant, '', GLAC, Math.max(0.04, Math.min(1, (f.coolant - 20) / 100))]);
@@ -212,4 +225,4 @@ function draw(name, cv, f) {
     return cv;
 }
 
-module.exports = { draw, attackOf, gearSlam, modeColour, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };
+module.exports = { draw, attackOf, gearSlam, modeColour, accentOf, COLOURS, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };
