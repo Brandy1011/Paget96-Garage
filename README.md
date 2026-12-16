@@ -1022,6 +1022,7 @@ node tools/ui_demo.js --write       # the same, written to docs/design/ui-demo*.
 python tools/make_icon.py clock apps/<id>/icon.png
 node tests/p96_datalog.test.js      # an app's tests (tests/<id>.test.js), plain Node
 node tools/datalog_preview.js       # Datalog drawn on demo data, software path, PNGs in .stage/
+node tools/datalog_preview.js --popups  # only the check that every info text fits its popup, in seconds
 ```
 
 How the pieces fit:

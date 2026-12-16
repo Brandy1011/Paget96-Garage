@@ -10,6 +10,7 @@
  *
  *   node tools/datalog_preview.js [media dir] [frames dir]
  *   node tools/datalog_preview.js --gifs [frames dir]      only the frames of drift.gif and laps.gif (a minute, not five)
+ *   node tools/datalog_preview.js --popups                 only the check that every info text fits its popup, no pictures
  *
  * Every frame is drawn the way the app draws it (pages.js draw()); the clock only moves the demo and the glides. It also
  * fails when an info text is too long for its popup. The README media come from here too (the emulator capture,
@@ -38,6 +39,9 @@ const { INFO } = require(path.join(APP, 'info'));
 // --car <id>: the pages of one demo car of lib/engine.js (the compatibility gallery), no GIF frames
 let argv = process.argv.slice(2), CAR = null;
 if (argv[0] === '--car') { CAR = argv[1]; argv = argv.slice(2); }
+// --popups: only the check that every info text fits its popup, in seconds (the full run takes more than ten minutes)
+const POPUPS = argv[0] === '--popups';
+if (POPUPS) argv = argv.slice(1);
 const GIFS = argv[0] === '--gifs';
 if (GIFS) argv[0] = undefined;
 const media = path.resolve(argv[0] || path.join(ROOT, '.stage', 'datalog-preview'));
@@ -88,6 +92,7 @@ function press(key) {
 {
     const rec = UI.shotRec(Recorder), long = Object.keys(INFO).filter((k) => UI.popupOver(rec, INFO[k]) > 0).map((k) => k + ' (' + Math.round(UI.popupOver(rec, INFO[k])) + ' px too long)');
     if (long.length) throw new Error('info text too long for its popup: ' + long.join(', '));
+    if (POPUPS) { console.log('%d info texts fit their popups', Object.keys(INFO).length); process.exit(0); }
 }
 
 /* ---------- GIF frames: how they are made, and the two pages with a GIF of their own ---------- */
