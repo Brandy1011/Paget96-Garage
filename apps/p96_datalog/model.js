@@ -36,6 +36,7 @@ const { CoolDown } = require('./cooldown');
 const WR = require('./warnings');
 const { ShiftArrow } = require('./shiftarrow');
 const BR = require('./brakes');
+const ST = require('./steering');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -437,6 +438,12 @@ class Model {
         s.feed(t, { speed: v.speed, yaw: v.yaw, gLat: v.gLat, steer: v.steer, wheels: v.wheelsRaw, yawAt: yawAt });
         v.slip = s.now ? s.now.angle : null;
         v.wheels = s.wheels(v.wheelsRaw);
+        // the Steering page (T278): its numbers from the same values, and the peaks of this start (the demo's apart)
+        const sk = this.isDemo() ? 'steerDemo' : 'steerReal';
+        if (!this[sk]) this[sk] = new ST.Steering();
+        this.steerNow = ST.steerView(v, s);
+        this[sk].feed(this.steerNow);
+        this.steerPeak = this[sk].peak;
         if (num(v.gLong) !== null || num(v.gLat) !== null) this.gTrail.push([num(v.gLat) || 0, num(v.gLong) || 0]);
         while (this.gTrail.length > 30) this.gTrail.shift();
         // the G meter's peak hold (T356): the most forward or braking, sideways and total g since the last reset (a tap)

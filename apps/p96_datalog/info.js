@@ -225,13 +225,28 @@ const INFO = {
             'car\'s wheel sensors. Where the car sends its own torque split and marks it valid, the share of the torque ' +
             'at each axle shows on the axle, in %. A car that does not send it is asked its transfer case instead: the torque ' +
             'it sends to the front axle shows in Nm (no %: the total is not known) or "clutch open" with all ' +
-            'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.\n\n' +
-            'A car that sends no wheel speeds is asked its brake unit for them instead (on DSC_G30N and IB_G05 only): a ' +
-            'wheel whose sensor reads weak says weak, one with no usable reading shows --. On IB_G05 a wheel turns red with ' +
-            '"braked" while the car brakes by itself (brake pressure in the system with your foot off the pedal): the wheels ' +
-            'that spun in the last 2 s, else all four. These reads come from other drivers\' notes and have not been checked ' +
-            'on a car of ours.',
+            'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.',
         note: 'The split is the car\'s own figure, not worked out by the app. It has not been checked on a car yet.',
+    },
+    steerWheel: {
+        label: 'Steering', title: 'The steering wheel and the front wheels', draw: HW.driftArt,
+        text: 'How far the steering wheel is turned, from the car\'s own steering angle, and what that makes at the front ' +
+            'wheels: the wheel\'s angle divided by the steering ratio. The ratio is learned on this car in gentle corners ' +
+            '(from the turn rate and the speed); until then a usual BMW ratio of 1:15.5 is used and the page says so.',
+        note: 'Nothing is read for this page: the values the car sends anyway, as the Drift page has them.',
+    },
+    steerTurn: {
+        label: 'Steering', title: 'Turning as steered?', draw: HW.driftArt,
+        text: 'How fast the car turns (its yaw rate, degrees a second) against the turn the steering asks for: what a gripping ' +
+            'car turns at this speed with the front wheels where they are, normal understeer included. Under 80 % of it is ' +
+            'understeer (the front slides wide), over 120 % oversteer (the rear steps out). Told from 20 km/h on and only ' +
+            'while the steering asks for 3 degrees a second or more.\n\nThe first few gentle corners teach the app which way ' +
+            'each signal counts; until then the turn is not shown.',
+        note: 'An estimate from a simple model of a mid size car. Only on closed roads or a track.',
+    },
+    steerG: {
+        label: 'Steering', title: 'Sideways g', draw: HW.driftArt,
+        text: 'The sideways g from the car\'s own sensor, and the highest each way and the fastest turn since the app started.',
     },
     inclinePitch: {
         label: 'Incline', title: 'How steeply the nose points', draw: A.inclineArt,
@@ -359,9 +374,7 @@ const INFO = {
             'the speed falls through the start speed: the time, the distance and the hardest braking in g. A stop where the speed ' +
             'rises again on the way down is not counted.\n\nThe road\'s grade comes from the car\'s acceleration sensor, with the same stop ' +
             'on a flat road beside it. Uphill the hill brakes too: past the Downhill runs limit, such a stop is no best.\n\n' +
-            'While this view is on the screen and your foot is off the accelerator, Datalog reads the brake pressure from the ' +
-            'DSC (reads only) and the highest of the stop shows beside it, in your pressure unit. A DSC that does not give it ' +
-            'shows none; this read is from other drivers\' notes, not yet checked on a car of ours.',
+            'With this view open and your foot off the accelerator, the DSC\'s brake pressure is read: the highest of a stop shows beside it.',
         note: 'From the car’s speed, so a late speed sample changes it a little. Only on closed roads or a strip.' },
     myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
         text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
@@ -496,6 +509,8 @@ const TOPICS = [
             'while xDrive is normal, each wheel\'s speed, and whether the DSC says xDrive is normal or off. Where the car sends ' +
             'its own torque split (BasicDataSet, marked valid by its qualifier), the share at each axle shows in %; ' +
             'where it does not, the transfer case\'s torque to the front axle shows in Nm while the page is open; neither is checked on a car yet.\n\n' +
+            'A car that sends no wheel speeds gets them from its brake unit (DSC_G30N and IB_G05 only); on IB_G05 a wheel the ' +
+            'car brakes by itself turns red. Not checked on a car yet either.\n\n' +
             'The page is there only when the car\'s transfer case answers, so a rear-wheel drive car never shows it.' },
     { title: 'Incline', needs: 'incline', draw: A.inclineArt, note: 'Reads only: this page never changes the car.',
         text: 'Incline shows how steeply the car stands: pitch from the side (nose up or down, and the grade in %) and roll ' +

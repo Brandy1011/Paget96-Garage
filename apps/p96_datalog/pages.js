@@ -43,9 +43,9 @@ const SB = need('./garage_shiftband', '../../lib/shiftband');
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
 // Warm-up second, under Now (owner, Q7 and Q8, 2026-12-02)
-const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Dyno', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
-    // Incline (T447) only once the menu has an icon of its own for it (ICON_OF in lib/ui.js, lane A's)
-    .filter((n) => n !== 'Incline' || UI.iconFor(n) !== 'list');
+const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
+    // Incline (T447) and Steering (T278) only once the menu has an icon of its own for each (ICON_OF in lib/ui.js, lane A's)
+    .filter((n) => (n !== 'Incline' && n !== 'Steering') || UI.iconFor(n) !== 'list');
 /** Warm-up needs a combustion engine that reports its engine oil, its gearbox oil or its coolant. */
 function hasWarmup(m) {
     const p = m.car ? m.car() : null;
@@ -74,6 +74,8 @@ function tabsFor(m) {
         Laps: () => m.has('position'), 'Lap times': () => m.has('position'),
         // Drift (T75): the yaw rate, the sideways g and the steering wheel
         Drift: () => m.has('slip'),
+        // Steering (T278): the steering wheel at least; the turn and the g come once the car sends them
+        Steering: () => m.has('steer'),
         // Fuel mix (I49): a petrol engine; never a diesel, an electric car or one whose fuel is not known yet
         'Fuel mix': () => hasPetrol(m),
         // xDrive (owner 2026-12-10): only a car whose transfer case answered (xdview.js); never a rear wheel drive car
@@ -1121,6 +1123,45 @@ function pageTyres(cv, m) {
         .forEach((ln, i) => ltext(cv, ln, x + 20, ny + 112 + i * 25, 17, C.dim));
 }
 
+/* ---------- Steering (T278, I209): the steering wheel, the front wheels, the turn against the steering, sideways g ---------- */
+
+const RAD = Math.PI / 180;
+function pageSteering(cv, m, t) {
+    const s = m.steerNow || { wheel: null, road: null, ratio: 15.5, learned: false, ready: false, turn: null, asked: null, how: null, g: null };
+    const pk = m.steerPeak || { left: 0, right: 0, turn: 0 };
+    const lw = UI.pw(700), hh = UI.hh(), cx = L + lw / 2;
+    UI.card(cv, L, T, lw, hh, 'Steering wheel', { info: INFO.steerWheel });
+    // the wheel, turned as the driver has it (+ left: turned to the left, counter-clockwise on the screen), below the numbers
+    const rr = Math.max(40, Math.min(lw * 0.2, (hh - 220) / 2)), cy = T + 150 + rr, a = isNum(s.wheel) ? UI.glide('dlstw', s.wheel) : 0;
+    const rot = (deg, r) => ({ x: cx + r * Math.sin((-a + deg) * RAD), y: cy - r * Math.cos((-a + deg) * RAD) });
+    const ring = isNum(s.wheel) ? C.soft : C.dim;
+    cv.arc(cx, cy, rr - 5, rr + 5, 0, 360, ring);
+    [90, 270, 180].forEach((d) => { const p = rot(d, rr - 4), q = rot(d, 18); cv.line(q.x, q.y, p.x, p.y, 6, ring); });
+    cv.circle(cx, cy, 20, ring);
+    const top = rot(0, rr); cv.circle(top.x, top.y, 7, C.accent);      // the top of the wheel
+    cv.text(isNum(s.wheel) ? Math.abs(Math.round(s.wheel)) + '°' : '--', L + 24, T + 92, 52, C.text, { font: 'num', literal: true });
+    ltext(cv, !isNum(s.wheel) ? 'the car sends no steering angle' : Math.abs(s.wheel) < 2 ? 'straight' : (s.wheel > 0 ? 'left' : 'right'), L + 24, T + 124, 18, C.dim, 'label', lw * 0.4);
+    rtext(cv, isNum(s.road) ? Math.abs(s.road).toFixed(1) + '°' : '--', L + lw - 24, T + 92, 36, C.text, 'bold');
+    rtext(cv, 'front wheels', L + lw - 24, T + 124, 18, C.dim, 'label');
+    cv.text('ratio 1:' + s.ratio.toFixed(1) + (s.learned ? ', learned on this car' : ', usual for a BMW until learned in gentle corners'),
+        cx, T + hh - 14, 15, C.dim, { font: 'label', align: 'center', literal: true });
+    // right top: how fast the car turns against what the steering asks for
+    const x = L + lw + 14, w = R - x, h1 = Math.round(hh * 0.5);
+    UI.card(cv, x, T, w, h1, 'Turn rate', { info: INFO.steerTurn });
+    const col = s.how === 'understeer' ? C.amber : s.how === 'oversteer' ? C.red : s.how ? C.green : C.dim;
+    const tw = cv.text(isNum(s.turn) ? Math.abs(s.turn).toFixed(1) : '--', x + 20, T + 92, 44, C.text, { font: 'num', literal: true });
+    cv.text('°/s', x + 30 + tw, T + 90, 20, C.dim, { font: 'label', literal: true });
+    ltext(cv, isNum(s.asked) && isNum(s.turn) ? 'the steering asks ' + Math.abs(s.asked).toFixed(1) + ' °/s' : s.ready ? 'drive to see it' : 'learning the car in a few gentle corners', x + 20, T + 124, 17, C.dim, 'label', w - 40);
+    ltext(cv, s.how === 'understeer' ? 'Understeer: turns less than steered' : s.how === 'oversteer' ? 'Oversteer: turns more than steered'
+        : s.how ? 'Turns as steered' : '--', x + 20, T + h1 - 26, 22, col, 'bold', w - 40);
+    // right bottom: the sideways g, and the peaks of this start
+    const y2 = T + h1 + 14, h2 = UI.bottom() - y2;
+    UI.card(cv, x, y2, w, h2, 'Sideways g', { info: INFO.steerG });
+    cv.text(isNum(s.g) ? Math.abs(s.g).toFixed(2) : '--', x + 20, y2 + 92, 44, C.text, { font: 'num', literal: true });
+    rtext(cv, isNum(s.g) && Math.abs(s.g) >= 0.02 ? (s.g > 0 ? 'to the left' : 'to the right') : 'g', x + w - 20, y2 + 88, 18, C.dim, 'label');
+    ltext(cv, 'Highest this start: left ' + pk.left.toFixed(2) + ' g, right ' + pk.right.toFixed(2) + ' g, turn ' + pk.turn.toFixed(0) + ' °/s', x + 20, y2 + h2 - 26, 16, C.dim, 'label', w - 40);
+}
+
 /* ---------- Incline (T447, I394): pitch and roll from the airbag unit's sensor, reads only (incline.js) ---------- */
 
 const IN = require('./incline');
@@ -1859,7 +1900,7 @@ function dscWarning(m) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Dyno: pageDyno, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
+const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
 
 /** Draw one frame of what model.ui shows. t: seconds (the animations). */
 function draw(cv, m, t) {
