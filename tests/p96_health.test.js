@@ -790,8 +790,13 @@ test('the info memory is cleared with 31 01 0F 06, only on the ticked units', as
     const link = new HealthLink(fake, { info() {}, warn() {}, error() {} }, { engineStopped: () => true });
     await link.init();
     link.setShown(true);
+    // the fake never answers: every send goes the real way (check, grant, transport) but waits 50 ms, not 8 s, so
+    // two silent units no longer take 32 s, past the 15 s grant and this test's own limit, on a loaded machine (F447)
+    const send = link._send.bind(link);
+    link._send = (kind, a, sid, data, opts, grant) => send(kind, a, sid, data, Object.assign({}, opts, { timeoutMs: 50 }), grant);
     const g = link.grant('clear', { confirmed: true, reportSaved: true });
-    await Promise.race([link.clearFaults(g, [0x40, 0x18], 'info'), new Promise((r) => setTimeout(() => r('timeout'), 30000))]);
+    const res = await link.clearFaults(g, [0x40, 0x18], 'info');
+    assert.deepStrictEqual(res.failed.map((f) => f.why), ['no answer', 'no answer'], JSON.stringify(res));
     const clears = sent.filter((q) => q[1] !== 0x10);
     assert.ok(clears.length > 0 && clears.every((q) => q[1] === 0x31 && q[2] === 0x01 && q[3] === 0x0F && q[4] === 0x06), JSON.stringify(sent));
     assert.ok(sent.every((q) => q[0] === 0x40 || q[0] === 0x18), 'only the ticked units');
