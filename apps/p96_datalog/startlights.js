@@ -5,8 +5,12 @@
  * Start lights for a standing start: five red lights come on one after another, stay on for a time nobody knows, then
  * all turn green. Measured from the green: when the driver pressed the accelerator (you) and when the car moved.
  *
+ * Or a drag strip's tree (T478, I418): three ambers, 0.5 s apart with the green 0.5 s after the last (Sportsman), or all
+ * three at once with the green 0.4 s later (Pro). A tree's times are fixed, as on the strip; the reds' hold is not.
+ *
  *   const s = new StartLights({ rand });
- *   s.arm(t)                  the car stands READY: the lights start
+ *   s.arm(t, kind)            the car stands READY: the lights start; kind 'reds' (default), 'sport' or 'pro'
+ *   s.n, s.kind               how many lights this start shows (5 reds, 3 ambers), and which kind
  *   s.tick(t, ready, pedal)   every 50 ms; ready: the run timer is armed; pedal in % or undefined
  *   s.drawn(t)                the first frame that shows the green (the time counts from what the driver could see)
  *   s.launch(t)               the car moved at t -> the response in seconds, null when the lights were not used
@@ -15,33 +19,42 @@
  *
  * Node 8. Only times, no car and no screen in here.
  */
-const N = 5, FIRST_MS = 700, STEP_MS = 800, HOLD_MIN = 900, HOLD_MAX = 2800, WAIT_MS = 8000;
+// the lights go out (missed) 30 s after the green without a start (I418)
+const N = 5, FIRST_MS = 700, STEP_MS = 800, HOLD_MIN = 900, HOLD_MAX = 2800, WAIT_MS = 30000;
+const TREE = { sport: { step: 500, green: 500 }, pro: { step: 0, green: 400 } }, AMBERS = 3;
+const KINDS = ['reds', 'sport', 'pro'];
 const PRESSED = 12;          // % accelerator that counts as pressed
 const DRAW_LATE_MS = 400;    // a green drawn later than this was not on the screen: the planned time counts
 
 class StartLights {
-    constructor(o) { this.rand = (o && o.rand) || Math.random; this.cancel(); this.result = null; }
+    constructor(o) { this.rand = (o && o.rand) || Math.random; this.kind = 'reds'; this.n = N; this.cancel(); this.result = null; }
     cancel() { this.phase = 'off'; this.lit = 0; this.greenAt = null; this.pedalAt = null; this.preload = false; this.seen = false; }
     get busy() { return this.phase === 'count' || this.phase === 'hold' || this.phase === 'go'; }
-    arm(t) {
+    arm(t, kind) {
         this.cancel();
         this.result = null;
         this.phase = 'count'; this.t0 = t;
-        this.holdFrom = t + FIRST_MS + (N - 1) * STEP_MS;
-        this.green = this.holdFrom + HOLD_MIN + this.rand() * (HOLD_MAX - HOLD_MIN);
+        this.kind = TREE[kind] ? kind : 'reds';
+        const tr = TREE[this.kind];
+        this.n = tr ? AMBERS : N;
+        this.step = tr ? tr.step : STEP_MS;
+        this.holdFrom = t + FIRST_MS + (this.n - 1) * this.step;
+        this.green = this.holdFrom + (tr ? tr.green : HOLD_MIN + this.rand() * (HOLD_MAX - HOLD_MIN));
     }
     tick(t, ready, pedal) {
         if (!this.busy) return;
         if (!ready) { this.cancel(); return; }        // (a launch was already taken by launch())
         if (t >= this.green) {
             if (this.phase !== 'go') {
-                this.phase = 'go'; this.lit = N; this.greenAt = this.green;
+                this.phase = 'go'; this.lit = this.n; this.greenAt = this.green;
                 this.preload = typeof pedal === 'number' && pedal >= PRESSED;      // already on the gas (launch control)
             } else if (!this.preload && this.pedalAt === null && typeof pedal === 'number' && pedal >= PRESSED) this.pedalAt = t;
             if (t - this.green > WAIT_MS) { this.phase = 'missed'; this.lit = 0; }
             return;
         }
-        this.lit = Math.max(0, Math.min(N, 1 + Math.floor((t - this.t0 - FIRST_MS) / STEP_MS)));
+        // all at once on a Pro tree (no step): every amber from the first one's time
+        const k = t - this.t0 - FIRST_MS;
+        this.lit = k < 0 ? 0 : this.step > 0 ? Math.min(this.n, 1 + Math.floor(k / this.step)) : this.n;
         this.phase = t >= this.holdFrom ? 'hold' : 'count';
     }
     drawn(t) {
@@ -60,4 +73,4 @@ class StartLights {
     }
 }
 
-module.exports = { StartLights, N, PRESSED };
+module.exports = { StartLights, N, PRESSED, WAIT_MS, TREE, KINDS };

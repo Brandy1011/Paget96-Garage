@@ -547,6 +547,9 @@ const APP_ROWS = [
     { key: 'lapMap', label: 'Map under the track', hint: 'The roads round a learned track, from the OpenStreetMap pack the HUD keeps for its speed limit', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
     // the Cockpit's G tile: speeding up on top (the car's own way) or braking on top, where the weight goes (T554, I462)
     { key: 'gTop', label: 'G meter', hint: 'Which way the dot moves up on the Cockpit\'s G tile', type: 'choice', default: 'accel', options: [['accel', 'Speeding up on top'], ['brake', 'Braking on top']] },
+    // the Runs page's start lights (T478, startlights.js): five reds with a hold nobody knows, or a drag strip's tree
+    { key: 'lightsKind', label: 'Start lights', hint: 'Five reds, or a drag strip tree: Sportsman 0.5 s between the ambers, Pro all three and green 0.4 s later', type: 'choice', default: 'reds',
+        options: [['reds', 'Five reds'], ['sport', 'Sportsman tree'], ['pro', 'Pro tree']] },
     // the yellow band of the Cockpit's rev bar (T543, I451): the shared row of lib/shiftband.js, as the HUD has it
     SB.ROW,
     // the driver's own warnings (T590, warnings.js): Off until a limit is set

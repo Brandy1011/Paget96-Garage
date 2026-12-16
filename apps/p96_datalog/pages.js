@@ -780,7 +780,7 @@ function pageRuns(cv, m) {
     // the start lights, offered while the car stands READY; while they run they take the list's place
     if (log.state === 'ready' && lt.phase === 'off') {
         const bw = Math.ceil(cv.textWidth('Start lights', 17, { font: 'label' })) + 48;
-        UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, 'Start lights', () => lt.arm(Date.now()), { key: 'dllights' });
+        UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, 'Start lights', () => lt.arm(Date.now(), m.setting('lightsKind')), { key: 'dllights' });
     }
     if (lt.phase !== 'off') { DR.lightsCard(cv, m, x, T, w, UI.hh(), { info: INFO.startLights }); return; }
     // the right card shows the runs or the brake tests (T116); a button above the card's corner switches
