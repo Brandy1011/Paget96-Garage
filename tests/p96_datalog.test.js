@@ -797,6 +797,27 @@ test('gearbox oil: only a value known to be real, as the HUD and Health take it 
     assert.strictEqual(g.sure(2000), 21, 'moved: the broadcast');
 });
 
+test('a manual G8x\'s gear from the cluster\'s display data, declared in app.json (T613)', () => {
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    const m = /new Car\(carCtx, (\[[^\]]*\])/.exec(src);
+    assert(m, 'Datalog makes its Car with a list of groups');
+    const groups = JSON.parse(m[1].replace(/'/g, '"'));
+    assert(groups.indexOf('clusterDisplay') >= 0 && groups.indexOf('clusterGear') >= 0, 'both cluster groups watched: ' + m[1]);
+    const sig = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).signals;
+    const dds = sig['de.bmw.infotainment.displaydataserver.DisplayDataServer'];
+    assert(dds && /r/.test(dds.functionalLibraryData) && dds._optional, 'app.json declares DisplayDataServer functionalLibraryData, optional');
+    // the same groups on a car that sends only the display data: its gear is the cluster's
+    const Car = require(path.join(ROOT, 'kit', 'runtime', 'car'));
+    const h = {};
+    const ctx = { log: { info() {}, warn() {} }, spec: {}, settings: { get: () => 'off' }, signals: { watch: (i, n, f) => { Object.assign(h, f); return Promise.resolve({ available: true }); } } };
+    const car = new Car(ctx, groups);
+    for (let i = 0; i < 40; i++) { h.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 3000 * 4 }); h.statusCarSpeed2({ speedVehicleCentreOfGravity: 30 * 64 }); }
+    h.functionalLibraryData({ currentGear: 102 });
+    h.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 3000 * 4 });
+    assert.strictEqual(car.data().gear, 3, 'third gear from the display data');
+    assert.strictEqual(car.data().gearFrom, 'cluster');
+});
+
 test('Log: a tap on a run row opens the run, not the card\'s info', () => {
     const { Model } = require(path.join(APP, 'model'));
     const P = require(path.join(APP, 'pages'));

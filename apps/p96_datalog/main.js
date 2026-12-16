@@ -102,7 +102,7 @@ mgu.run({
         };
         const carCtx = Object.create(ctx);
         carCtx.settings = UI.demoSettings(settings);
-        car = new Car(carCtx, ['rpm', 'speed', 'accel', 'temps', 'torque', 'gear', 'clusterGear'], extra);
+        car = new Car(carCtx, ['rpm', 'speed', 'accel', 'temps', 'torque', 'gear', 'clusterGear', 'clusterDisplay'], extra);
         // what the car sends on its own (lib/bus.js); sideways and forward g come with the car object (accel), the outside
         // air with the watch above, so they are not watched twice (F111: each needs its app.json signals entry)
         const bus = Bus.start(ctx, log, ['pedal', 'boost', 'steer']);

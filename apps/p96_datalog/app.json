@@ -2,7 +2,7 @@
   "id": "p96_datalog",
   "title": "Datalog",
   "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
-  "version": "1.3.176",
+  "version": "1.3.177",
   "vendor": "Paget96",
   "author": "Danijel Markov (Paget96)",
   "loggingId": "P96D",
@@ -71,6 +71,10 @@
       "_optional": "the gear the cluster shows (a manual has no other), the four wheel speeds",
       "dataDisplayGearboxSecure": "s",
       "ActualValueRPMWheel": "s"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "the gear the cluster shows on a manual G8x, when the value above has none",
+      "functionalLibraryData": "rs"
     },
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "the engaged gear (dyno pulls in one gear)",
