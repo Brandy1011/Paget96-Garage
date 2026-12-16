@@ -171,7 +171,7 @@ mgu.run({
          */
         const dmeVals = new Live.Values(), dmeUnits = new Live.Units();
         const PLAIN = ['intake', 'charge', 'manifold', 'kPa', 'egt', 'pedal', 'wastegate', 'wgDuty', 'knock', 'lambda', 'rail', 'wastegate2',
-            'coolantTarget', 'thermostat', 'fan', 'fanRpm', 'fuelRate'];
+            'coolantTarget', 'thermostat', 'fan', 'fanRpm', 'fuelRate', 'fuelLow', 'timing'];
         const AS = { torque: 'torqueDme', boostTargetAbs: 'boostTarget', charge2: 'boost2' };
         m.oldKeys = {};
         function applyDme(now) {

@@ -88,6 +88,23 @@ const QUALITY = {
 const QUALITY_MS = 60000;
 /** The fuel rate (OBD PID 5E, T107) once a second: it moves with the throttle, but one more read a second is enough for a readout. */
 const RATE_MS = 1000;
+/**
+ * Two standard OBD values (T119, I106), asked once a second, each only when the engine unit lists it in OBD 01 00
+ * (never guessed): the fuel pressure on the low side, before the high pressure pump (PID 0A, 3 kPa a step, gauge, in
+ * bar here), and the ignition timing advance (PID 0E, half a degree a step from -64°, before top dead centre).
+ */
+const EXTRA = {
+    fuelLow: { pid: 0x0A, parse: (a) => a * 0.03, min: 0, max: 7.65 },
+    timing: { pid: 0x0E, parse: (a) => a / 2 - 64, min: -64, max: 63.5 },
+};
+const EXTRA_MS = 1000;
+/** 41 <pid> A: the EXTRA value name, or null for anything else or out of its range. */
+function parseExtra(name, r) {
+    const e = EXTRA[name];
+    if (!e || !r || r[0] !== 0x41 || r[1] !== e.pid || r.length < 3) return null;
+    const x = e.parse(r[2]);
+    return x >= e.min && x <= e.max ? x : null;
+}
 /** What counts as a reading (outside it: no data, e.g. an unset sensor or FFFF with the engine off). */
 const RANGE = { intake: [-40, 90], charge: [-40, 140], manifold: [0.1, 4.5], kPa: [50, 115], boostTargetAbs: [0.3, 4.5], egt: [-40, 1200], torque: [-300, 1500], pedal: [0, 100.5], wastegate: [0, 100], wgDuty: [0, 100],
     knock: [-30, 30], lambda: [0.5, 2.5], rail: [1, 3000], coolantTarget: [40, 130], thermostat: [0, 100], fan: [0, 100], fanRpm: [0, 5000] };
@@ -223,6 +240,13 @@ class DmeReader {
                 if (!this.on || gen !== this.gen) return;
                 if (fr != null) v.fuelRate = fr;
             }
+            // the low side fuel pressure and the ignition timing (T119) once a second, only the ones the unit lists
+            if (this.extra !== false && Date.now() >= (this.nextExtra || 0) && this.link.physical && this.units.answering(ECU, Date.now())) {
+                this.nextExtra = Date.now() + EXTRA_MS;
+                const x = await this.readExtra();
+                if (!this.on || gen !== this.gen) return;
+                Object.assign(v, x);
+            }
             // the fuel quality (T190, T607) once a minute, petrol engines only: it changes only at a fill
             if (this.quality !== false && this.o.petrol && this.o.petrol() && Date.now() >= (this.nextQ || 0) && this.units.answering(ECU, Date.now())) {
                 this.nextQ = Date.now() + QUALITY_MS;
@@ -318,6 +342,32 @@ class DmeReader {
             }
             return FM.parseFuelRate(await obd(0x5E));
         } catch (e) { return null; }
+    }
+
+    /**
+     * The EXTRA values (T119): first OBD 01 00 (which of them does the unit list?), then each listed one. this.extra:
+     * null not known yet, the listed names, or false (none listed, or refused: never asked again). Not counted in the
+     * unit's answers (lib/live.js), as the fuel rate. Returns { fuelLow bar, timing ° } with what came.
+     */
+    async readExtra() {
+        const obd = (pid) => this.link.physical(ECU, 0x01, [pid], 1500, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01));
+        const v = {};
+        try {
+            if (this.extra == null) {
+                const r = await obd(0x00);
+                if (r && r[0] === 0x7F) { this.extra = false; return v; }
+                if (FM.pidListed(r, 0x00, 0x0A) == null) { if ((this.extraTries = (this.extraTries || 0) + 1) >= SINGLE_TRIES) this.extra = false; return v; }
+                const listed = Object.keys(EXTRA).filter((k) => FM.pidListed(r, 0x00, EXTRA[k].pid) === true);
+                this.extra = listed.length ? listed : false;
+                if (this.o.log && listed.length) this.o.log.info('dme: the engine unit reports ' + listed.join(', ') + ' (OBD)');
+            }
+            for (const k of this.extra || []) {
+                if (!this.on) break;
+                const x = parseExtra(k, await obd(EXTRA[k].pid));
+                if (x != null) v[k] = x;
+            }
+        } catch (e) { /* a missed read: the next second asks again */ }
+        return v;
     }
 
     /**
@@ -417,4 +467,4 @@ class Bank2Reader {
     }
 }
 
-module.exports = { DmeReader, Bank2Reader, DIDS, OBD, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, DIDS, OBD, EXTRA, parseExtra, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };

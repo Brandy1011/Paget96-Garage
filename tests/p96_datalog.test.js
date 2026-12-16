@@ -345,7 +345,8 @@ test('engine unit: reads only, values scaled, nothing after stop()', async () =>
     const link = fakeLink(true), got = [];
     const dme = new DmeReader(link, { gapMs: 5, onValues: (v) => got.push(v) });
     dme.start();
-    await until(() => link.sent.length > 8);         // room for every request in turn, also on a busy machine
+    // room for every request in turn (the OBD reads come between them), also on a busy machine
+    await until(() => link.sent.length > 8 && link.sent.some((q) => q.length === 2 + 2 * 3) && link.sent.some((q) => q.length === 2 + 2 * 8));
     dme.stop();
     const n = link.sent.length;
     await wait(60);
@@ -463,8 +464,8 @@ test('steering and sideways g that stopped coming are no value once quiet throug
 
 test('cockpit sets: Set 1 keeps the layout of the car\'s own; add, order, rename, tiles that fit, kept in a file', () => {
     const CKS = require(path.join(APP, 'cockpit'));
-    assert.strictEqual(CKS.TILES.length, 24);
-    assert.strictEqual(new Set(CKS.TILES.map((t) => t.art || t.icon)).size, 24, 'every tile its own picture');
+    assert.strictEqual(CKS.TILES.length, 26);
+    assert.strictEqual(new Set(CKS.TILES.map((t) => t.art || t.icon)).size, 26, 'every tile its own picture');
     assert.deepStrictEqual(CKS.layout(CKS.READY[0].tiles).map((p) => p.key + p.c + p.r).join(' '), 'tyres00 alt10 pedal20 steer30 g11 boost31');
     const file = path.join(os.tmpdir(), 'ck' + Date.now() + '.json');
     const S = new CKS.Sets(file);

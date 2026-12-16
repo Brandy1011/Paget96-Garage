@@ -322,6 +322,9 @@ function tileSpec(m, key) {
         lambda: () => ({ value: v.lambda, decimals: 2, caption: 'lambda' }),
         knock: () => ({ value: v.knock, decimals: 1, unit: '°', caption: 'knock retard' }),
         rail: () => ({ value: v.rail, unit: ' bar', caption: 'fuel pressure' }),
+        // T119: OBD 0A and 0E, in the driver's pressure unit and degrees before top dead centre
+        fuelLow: () => ({ value: U.press(v.fuelLow), decimals: U.pressD, unit: ' ' + U.pressU, caption: 'low side fuel pressure' }),
+        timing: () => ({ value: v.timing, decimals: 1, unit: '°', caption: 'ignition timing' }),
         // the fuel use (T107, T225): per distance above 5 km/h, per hour beside it; standing, per hour only
         fuelRate: () => {
             const lh = isNum(v.fuelRate) ? v.fuelRate : null, d = FM.per100(lh, v.speed), gal = 3.785411784;
