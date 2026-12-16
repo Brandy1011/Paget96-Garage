@@ -439,6 +439,11 @@ test('a diesel: its own identifiers, four byte counters, nothing of the petrol l
     assert.strictEqual(M.lastBurnt(24.1, 1), '24.1 g to 1.0 g of soot');
     assert.strictEqual(M.lastBurnt(3, 5), '', 'a rise is no burn');
     assert.strictEqual(M.lastBurnt(24.1, null), '');
+    // the filter's life left as the unit counts it (I243): raw x 10 km; 0 and all ones are none; a petrol unit is not asked
+    assert.strictEqual(M.decode(D.filterLeftKm[0], [0x62, 0x4C, 0x78, 0x3A, 0x98]), 150000);
+    assert.strictEqual(M.decode(D.filterLeftKm[0], [0x62, 0x4C, 0x78, 0x00, 0x00]), null);
+    assert.strictEqual(M.decode(D.filterLeftKm[0], [0x62, 0x4C, 0x78, 0xFF, 0xFF]), null);
+    assert.ok(!M.CATALOG.filterLeftKm);
     assert.strictEqual(M.untilByAverage(312, 680), 370);
     assert.strictEqual(M.untilByAverage(900, 680), 0);
     assert.strictEqual(M.untilByAverage(null, 680), null);

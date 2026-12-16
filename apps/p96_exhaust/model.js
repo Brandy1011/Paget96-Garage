@@ -70,6 +70,9 @@ const CATALOG_DIESEL = {
     // unsure on DDE 7 and 9). Shown with the car's own Last one only (lastBurnt)
     lastSootFrom: [{ did: 0x4B52, t: 'u16', k: 0.01, o: -327.67, min: 0, max: 200 }],
     lastSootTo: [{ did: 0x4B53, t: 'u16', k: 0.01, o: -327.67, min: 0, max: 200 }],
+    // the filter's life left as the engine unit counts it, km (raw x 10; I243, unsure on DDE 7 and 9). 0 is taken as a
+    // unit that does not keep it, all ones as a filler. Shown on the ash card in place of the app's own estimate
+    filterLeftKm: [{ did: 0x4C78, t: 'u16', k: 10, min: 10, max: 600000 }],
 };
 /** The car's own figures of its last regeneration as 'a g to b g of soot', or '' when they are not both there or burnt nothing. */
 const lastBurnt = (from, to) => (from != null && to != null && from > to ? from.toFixed(1) + ' g to ' + to.toFixed(1) + ' g of soot' : '');

@@ -686,8 +686,11 @@ function ashCard(cv, S, rx, ry, rw, rh) {
     cv.text(af ? Math.round(af.now) + ' g now' : '--', tx, ry + 84, 24, C.text, { font: 'bold', literal: true });
     if (af) UI.bar(cv, tx, ry + 98, tw, 8, Math.min(1, af.now / M.ASH_FULL), af.now >= M.ASH_FULL * 0.75 ? 'warm' : 'ok', 'ex|ashbar');
     if (af && af.per1000 != null) UI.fitText(cv, '+' + (af.per1000 / U.dist(1)).toFixed(1) + ' g per 1 000 ' + U.distU, tx, ry + 128, 14, C.dim, { literal: true }, tw);
-    cv.text('Full of ash in', tx, ry + 154, 14, C.dim, { literal: true });
-    UI.fitText(cv, af && af.kmLeft != null ? 'about ' + dist(af.kmLeft) : 'not known yet', tx, ry + 178, 20, af && af.kmLeft != null ? C.green : C.dim, { font: 'bold', literal: true }, tw);
+    // a diesel's engine unit counts the filter's life left itself (4C78): that wins over the app's own line
+    const byCar = (S.v || {}).filterLeftKm;
+    cv.text(byCar != null ? 'Filter life left, counted by the car' : 'Full of ash in', tx, ry + 154, 14, C.dim, { literal: true });
+    const left = byCar != null ? 'about ' + dist(byCar) : af && af.kmLeft != null ? 'about ' + dist(af.kmLeft) : 'not known yet';
+    UI.fitText(cv, left, tx, ry + 178, 20, byCar != null || (af && af.kmLeft != null) ? C.green : C.dim, { font: 'bold', literal: true }, tw);
 }
 
 /* ---------- Cold start ---------- */

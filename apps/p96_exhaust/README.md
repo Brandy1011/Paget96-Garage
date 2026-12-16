@@ -75,7 +75,8 @@ engine unit's model), the exhaust camshaft and the engine load; and the flap's s
 identifiers of its own: there Exhaust asks for the soot, ash, load and temperature of the filter, the regeneration's
 status and its km counters, the standard engine load, and the pressure across the filter where the car does not
 answer the standard OBD request for it (read on one G05 40d only). The soot the unit kept from the start and the end of
-its last regeneration goes with the car's own Last one on the Filter page (read on the same car only).
+its last regeneration goes with the car's own Last one on the Filter page, and the filter life left that the unit counts
+takes the place of the app's own estimate on the ash card (both read on the same car only).
 
 ## Limits
 
