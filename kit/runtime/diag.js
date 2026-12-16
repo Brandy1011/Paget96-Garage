@@ -60,7 +60,7 @@ class Diag extends EventEmitter {
         try {
             this.p = await this.signals.proxy(IFACE, INSTANCE);
             await this.signals.on(this.p, 'sendTasuResponse', (v) => this._onResponse(v), this.log);
-            await this.signals.onAvailable(this.p, (a) => { this.available = a; this.emit('available', a); });
+            await this.signals.onAvailable(this.p, (a) => { this.available = a; this.emit('available', a); }, this.log);
             this.log.info('TASU proxy ready (available=' + this.available + ')');
         } catch (e) {
             this.error = String(e);

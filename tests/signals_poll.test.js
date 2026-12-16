@@ -223,6 +223,16 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
             assert.deepStrictEqual(signals.found(IFACE), [], 'no file: nothing found');
         } finally { try { fs.unlinkSync(f); } catch (e) { /* gone */ } }
     });
-    console.log('9 tests, ' + failed + ' failed');
+    await test('a throw in an onAvailable handler is logged and goes no further (F289)', async () => {
+        let cb = null;
+        const warned = [];
+        const p = { subscribeToAvailability(fn) { cb = fn; }, isAvailable: () => true };
+        const seen = [];
+        await signals.onAvailable(p, (a) => { seen.push(a); throw new Error('app broke'); }, { warn: (m) => warned.push(m) });
+        assert.doesNotThrow(() => cb(false));
+        assert.deepStrictEqual(seen, [true, false]);
+        assert.strictEqual(warned.length, 2, warned.join('; '));
+    });
+    console.log('10 tests, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })();

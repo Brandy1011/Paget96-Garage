@@ -268,10 +268,14 @@ function on(p, name, fn, log) {
     return nativeTick(() => p.subscribe({ name, onReceive: (v) => { try { fn(v); } catch (e) { if (log) log.warn(name + ': ' + e); } } }), true);
 }
 
-/** Availability of a proxy's provider; fn(bool) on every change. */
-function onAvailable(p, fn) {
-    return nativeTick(() => { try { return p.subscribeToAvailability((a) => fn(!!a)); } catch (e) { return null; } }, true)
-        .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
+/**
+ * Availability of a proxy's provider; fn(bool) on every change. A throw in fn is logged (log given) and goes no
+ * further: from the binding's own callback it would end the app (F289).
+ */
+function onAvailable(p, fn, log) {
+    const tell = (a) => { try { fn(!!a); } catch (e) { if (log) log.warn('availability: ' + e); } };
+    return nativeTick(() => { try { return p.subscribeToAvailability(tell); } catch (e) { return null; } }, true)
+        .then(() => { if (p.isAvailable && p.isAvailable()) tell(true); });
 }
 
 module.exports = { MAX_WATCHES, MAX_ON, watch, watching, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, found, watchFound,
