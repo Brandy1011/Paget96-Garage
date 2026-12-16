@@ -2,7 +2,7 @@
   "id": "p96_electric",
   "title": "Electric",
   "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
-  "version": "0.1.133",
+  "version": "0.1.134",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGV1",

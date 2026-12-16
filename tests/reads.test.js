@@ -355,6 +355,113 @@ test('F249: a loop that throws still answers every waiting read (no spinner left
     r.stop();
 });
 
+/** A unit that answers at most max identifiers in one request and says "reply too long" (7F 22 14) to more. */
+function capped(link, max) {
+    const many = link.readMany;
+    link.readMany = (unit, x) => { if (x.length > max) { link.sent.push({ unit: unit, ids: x.slice() }); return later([0x7F, 0x22, 0x14]); } return many.call(link, unit, x); };
+}
+
+test('T451: "reply too long" makes the shared requests smaller, 6 then 3, and big again after STEP_BACK_MS', async () => {
+    let clock = 1000;
+    const list = ids(8), link = car({ 0x12: { ids: data(list) } });
+    capped(link, 3);
+    const r = new Reads.Reader(link, { gapMs: 0, periodMs: 0, now: () => clock });
+    await r.read(0x12, list);                                   // lengths learned one by one
+    link.sent.length = 0;
+    let got = await r.read(0x12, list);
+    assert.deepStrictEqual(link.sent[0].ids.length, 8, 'the first shared request is the big one');
+    assert.ok(list.every((id) => got[id]), 'the refused ones came one by one in the same round');
+    link.sent.length = 0;
+    await r.read(0x12, list);
+    assert.strictEqual(link.sent[0].ids.length, 6, 'then 6');
+    link.sent.length = 0;
+    got = await r.read(0x12, list);
+    assert.deepStrictEqual(link.sent.map((s) => s.ids.length), [3, 3, 2], 'then 3, which the unit takes');
+    assert.ok(list.every((id) => got[id]));
+    clock += Reads.STEP_BACK_MS;
+    link.sent.length = 0;
+    await r.read(0x12, list);
+    assert.strictEqual(link.sent[0].ids.length, 8, 'big again after 2 min');
+    r.stop();
+});
+
+test('T451: two shared requests in a row without an answer make the next ones smaller', async () => {
+    const list = ids(8), link = car({ 0x12: { ids: data(list) } }), many = link.readMany;
+    const r = new Reads.Reader(link, { gapMs: 0, periodMs: 0 });
+    await r.read(0x12, list);
+    await r.read(0x12, list);
+    link.readMany = (unit, x) => { link.sent.push({ unit: unit, ids: x.slice() }); return later(null); };
+    await r.read(0x12, list);
+    await r.read(0x12, list);
+    link.readMany = many; link.sent.length = 0;
+    await r.read(0x12, list);
+    assert.deepStrictEqual(link.sent.map((s) => s.ids.length), [6, 2]);
+    r.stop();
+});
+
+test('T451: with focus, the open tab is read at full rate and the rest every BACKGROUND_MS', async () => {
+    let clock = 1000;
+    const a = ids(2), b = ids(2, 0x4400), link = car({ 0x12: { ids: Object.assign(data(a), data(b)) } });
+    const r = new Reads.Reader(link, { gapMs: 0, periodMs: 0, now: () => clock });
+    const askedB = () => link.sent.filter((s) => s.ids.some((id) => b.indexOf(id) >= 0)).length;
+    r.focus('tab');
+    r.want('tab', 0x12, a);
+    r.want('other', 0x12, b);
+    await until(() => link.sent.length >= 30);
+    const n = askedB();
+    assert.ok(n >= 2 && n <= 3, 'the other tab read once (its lengths learned): ' + n);
+    assert.ok(link.sent.length - n >= 27, 'the open tab all the time');
+    clock += Reads.BACKGROUND_MS;
+    const m = link.sent.length;
+    await until(() => link.sent.length >= m + 30);
+    assert.strictEqual(askedB(), n + 1, 'the other tab again after 8 s, in one shared request');
+    r.focus('other');                                           // the other tab opened: read at once and at full rate
+    const k = link.sent.length;
+    await until(() => link.sent.length >= k + 20);
+    assert.ok(askedB() >= n + 10, 'the newly open tab at full rate');
+    r.focus(null);
+    r.stop();
+});
+
+test('T451: a want may ask its own pace (everyMs), and saying it again keeps its place in time', async () => {
+    let clock = 1000;
+    const a = ids(2), link = car({ 0x12: { ids: data(a) } });
+    const r = new Reads.Reader(link, { gapMs: 0, periodMs: 0, now: () => clock });
+    r.want('slow', 0x12, a, { everyMs: 500 });
+    await until(() => link.sent.length >= 2);
+    await new Promise((res) => setTimeout(res, 20));
+    assert.strictEqual(link.sent.length, 2, 'one round (two lengths learned), then nothing until due');
+    r.want('slow', 0x12, a, { everyMs: 500 });
+    await new Promise((res) => setTimeout(res, 20));
+    assert.strictEqual(link.sent.length, 2, 'the same want again is not read sooner');
+    clock += 500;
+    await until(() => link.sent.length >= 3);
+    await new Promise((res) => setTimeout(res, 20));
+    assert.deepStrictEqual(link.sent.slice(2).map((s) => s.ids.length), [2], 'due: one shared request');
+    r.stop();
+});
+
+test('T451: a slow link stretches the periods in proportion, at most MAX_STRETCH times', async () => {
+    let clock = 1000;
+    const a = ids(1), link = car({ 0x12: { ids: data(a) } }), read = link.read;
+    let late = 0;
+    link.read = (unit, id) => { clock += late; return read.call(link, unit, id); };
+    const r = new Reads.Reader(link, { gapMs: 0, periodMs: 100, now: () => clock });
+    assert.strictEqual(r.stretch(), 1, 'nothing measured: no stretch');
+    await r.read(0x12, a);
+    assert.strictEqual(r.stretch(), 1, 'a quick link: none');
+    late = Reads.NORMAL_MS * 2;
+    for (let i = 0; i < 30; i++) await r.read(0x12, a);
+    assert.ok(Math.abs(r.stretch() - 2) < 0.05, 'twice as slow: periods twice as long: ' + r.stretch());
+    late = Reads.NORMAL_MS * 20;
+    for (let i = 0; i < 30; i++) await r.read(0x12, a);
+    assert.strictEqual(r.stretch(), Reads.MAX_STRETCH, 'never more than MAX_STRETCH');
+    r.want('page', 0x12, a, { everyMs: 1000 });
+    await until(() => r.wants.page.due > 0);
+    assert.ok(r.wants.page.due - clock >= 1000 * Reads.MAX_STRETCH - Reads.NORMAL_MS * 20, 'a slow need stretched too');
+    r.stop();
+});
+
 (async () => {
     for (const [name, fn] of tests) {
         try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n')[0]); }

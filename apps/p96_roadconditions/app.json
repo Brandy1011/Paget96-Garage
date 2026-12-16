@@ -2,7 +2,7 @@
   "id": "p96_roadconditions",
   "title": "Road Conditions",
   "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
-  "version": "1.0.72",
+  "version": "1.0.73",
   "vendor": "custom",
   "loggingId": "PGR1",
   "iconGlyph": "temp",
