@@ -131,10 +131,12 @@ mgu.run({
         const tyreP = Bus.tyreBar, tyreT = Bus.tyreTemp;
         const ty = L.tyres;
         let tpms = null, tyresSub = null;
+        // a struct that comes as null, nothing or not an object leaves the last tyre values as they are (F438)
+        const obj = (v) => v !== null && typeof v === 'object';
         ctx.signals.watch('de.bmw.infotainment.vehicle.TPMS', '1', {
-            statusTyrePressure: (v) => { ty.p = { FL: tyreP(v.actualValuePressureTyreFLH), FR: tyreP(v.actualValuePressureTyreFRH), RL: tyreP(v.actualValuePressureTyreRLH), RR: tyreP(v.actualValuePressureTyreRRH) }; },
-            statusTyreTemperature: (v) => { ty.t = { FL: tyreT(v.actualValueTemperatureTyreFLH), FR: tyreT(v.actualValueTemperatureTyreFRH), RL: tyreT(v.actualValueTemperatureTyreRLH), RR: tyreT(v.actualValueTemperatureTyreRRH) }; },
-            statusTargetTyrePressure: (v) => { ty.target = { FL: tyreP(v.targetPressureTyreFLH), FR: tyreP(v.targetPressureTyreFRH), RL: tyreP(v.targetPressureTyreRLH), RR: tyreP(v.targetPressureTyreRRH) }; },
+            statusTyrePressure: (v) => { if (!obj(v)) return; ty.p = { FL: tyreP(v.actualValuePressureTyreFLH), FR: tyreP(v.actualValuePressureTyreFRH), RL: tyreP(v.actualValuePressureTyreRLH), RR: tyreP(v.actualValuePressureTyreRRH) }; },
+            statusTyreTemperature: (v) => { if (!obj(v)) return; ty.t = { FL: tyreT(v.actualValueTemperatureTyreFLH), FR: tyreT(v.actualValueTemperatureTyreFRH), RL: tyreT(v.actualValueTemperatureTyreRLH), RR: tyreT(v.actualValueTemperatureTyreRRH) }; },
+            statusTargetTyrePressure: (v) => { if (!obj(v)) return; ty.target = { FL: tyreP(v.targetPressureTyreFLH), FR: tyreP(v.targetPressureTyreFRH), RL: tyreP(v.targetPressureTyreRLH), RR: tyreP(v.targetPressureTyreRRH) }; },
         }, log, { pollMs: 10000 }).then((s) => { tpms = s.error ? null : s; tyresSub = !s.error; log.info('signal TPMS ' + (s.error ? 'error: ' + s.error : 'subscribed')); });
 
         /* ---------- DSC and DTC from the Drift page (T138, stability.js): only its buttons send, nothing by itself ---------- */
