@@ -46,6 +46,43 @@ test('tyres: pressure by its size, temperature by the car\'s own temperature uni
     Bus.setUnits({ unitOfMeasurementAirPressure: 'PSI', unitOfMeasurementTemperature: 'F' }); near(Bus.tyreTemp(126), 30);
     // no unit sent: a car in psi is taken for one in °F, as before
     Bus.setUnits(null); Bus.tyreBar(350); near(Bus.tyreTemp(126), 30);
-    Bus.tyreBar(24); near(Bus.tyreTemp(70), 30);
+    Bus.tyreBar(24); Bus.tyreBar(24); Bus.tyreBar(24); near(Bus.tyreTemp(70), 30);
+});
+
+test('tyres: one nearly flat tyre does not switch the unit, three tyres do; a bigger unit is believed at once (I366)', () => {
+    const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' want ' + b);
+    Bus.setUnits(null);
+    near(Bus.tyreBar(350), 35 / 14.5038);
+    near(Bus.tyreBar(50), 5 / 14.5038);          // 5 psi, a flat, not 5 bar
+    near(Bus.tyreBar(340), 34 / 14.5038);        // a tyre in psi again: the count starts over
+    near(Bus.tyreBar(24), 2.4 / 14.5038); near(Bus.tyreBar(24), 2.4 / 14.5038);
+    near(Bus.tyreBar(24), 2.4);                  // the third tyre in a row in bar's size: bar now
+    near(Bus.tyreBar(25), 2.5);
+    near(Bus.tyreBar(350), 35 / 14.5038);        // psi's size is bigger: believed at once
+    // kPa: a flat at 50 kPa is not 50 psi
+    Bus.setUnits(null); near(Bus.tyreBar(2400), 2.4); near(Bus.tyreBar(500), 0.5);
+    // the car's own word is the unit believed first; a nearly flat tyre is read in it
+    Bus.setUnits({ unitOfMeasurementAirPressure: 3 }); near(Bus.tyreBar(50), 5 / 14.5038);
+    Bus.setUnits({ unitOfMeasurementAirPressure: 1 }); near(Bus.tyreBar(3), 0.3);
+    Bus.setUnits({ unitOfMeasurementAirPressure: 1 }); near(Bus.tyreBar(2400), 2.4);   // a word that does not fit the sizes
+    Bus.setUnits(null);
+});
+
+test('tyres: asked for the car\'s units, the first guess is not kept for up to 8 s', () => {
+    const near = (a, b) => assert(Math.abs(a - b) < 0.01, a + ' want ' + b);
+    const real = Date.now; let now = 1e6;
+    Date.now = () => now;
+    try {
+        Bus.setUnits(null);
+        Bus.start({ signals: { watch: () => Promise.resolve({}) } }, null, ['boost']);
+        near(Bus.tyreBar(50), 5);                 // still waiting: read by its size, not kept
+        assert.strictEqual(Bus.unit.fam, null);
+        Bus.setUnits({ unitOfMeasurementAirPressure: 3 });
+        near(Bus.tyreBar(50), 5 / 14.5038);       // the car named psi
+        Bus.setUnits(null);
+        now += 8001;
+        near(Bus.tyreBar(350), 35 / 14.5038);     // no word in 8 s: the size is kept
+        assert.strictEqual(Bus.unit.fam, 'PSI');
+    } finally { Date.now = real; Bus.unit.askedAt = 0; Bus.setUnits(null); }
 });
 process.exit(failed ? 1 : 0);
