@@ -115,6 +115,7 @@ async function one(id) {
         widget: { loop: (fps, fn) => { widgetFn = fn; }, set() {}, onTap() {} },
         controller: { grab() {}, onInput() {} },
         sheet: () => false, theme: () => ({}),
+        initialized: Promise.resolve(true),      // the kit's promise (mgu.js): the app is registered
     }, { get: (t, k) => (k in t ? t[k] : typeof k === 'symbol' || k === 'then' ? undefined : () => undefined) });
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
