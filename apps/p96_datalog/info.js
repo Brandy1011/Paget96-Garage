@@ -103,9 +103,12 @@ const INFO = {
     },
     lastRun: {
         label: 'Last run', title: 'Times and splits', draw: A.splitsArt,
-        text: 'The time over the run length, the moments on the way, the trap speed (the speed at the line) and your ' +
-            'reaction. In the Log, thin lines on the speed mark the gear changes.\n\n' +
-            'Times come from the car\'s own speed, worked out between samples.',
+        text: 'The time over the run length, the moments on the way, the trap speed (the mean speed over the last 20 m, 66 ft, ' +
+            'to the line, as a drag strip times it) and your reaction. In the Log, thin lines on the speed mark the gear changes.\n\n' +
+            'Times come from the car\'s own speed, worked out between samples. Timing says how exact: plus or minus a quarter of ' +
+            'the gap between speed samples at the launch and at the line. When the car\'s first speed is higher than it could ' +
+            'reach in that gap, its speed signal starts late and the time may read up to 0.16 s short. A run whose speed ' +
+            'stops coming for 3 s ends there.',
         note: 'Green line: the time in standard air (SAE J1349). Road: the slope the acceleration sensor felt, with the ' +
             'time on a flat road. Wheelspin: an estimate, the wheels\' speed against that acceleration.',
     },

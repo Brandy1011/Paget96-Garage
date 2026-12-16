@@ -676,6 +676,8 @@ function splitRows(run, U, fit) {
     const trap = run && run.trap ? run.trap[fk] : null;
     rows.push(['Trap speed', isNum(trap) ? fix(U.speed(trap), 1) + ' ' + U.speedU : '--']);
     if (run && isNum(run.vmax)) rows.push(['Top speed', fix(U.speed(run.vmax), 1) + ' ' + U.speedU]);
+    // how exact the time is (T423): the plus-minus from the speed's gaps, and a speed signal that starts late
+    if (run && isNum(run.pm)) rows.push(['Timing', '± ' + secs(run.pm) + ' s' + (run.short ? ', may read up to 0.16 s short' : '')]);
     if (run && isNum(run.spin)) rows.push(['Wheelspin', run.spin >= 10 ? 'about ' + run.spin + ' % in the first 3 s' : 'little or none']);
     rows.push(['Reaction', run && isNum(run.reaction) ? secs(run.reaction) + ' s' : '--']);
     if (run && isNum(run.response)) rows.push(['Off the lights', Math.round(run.response * 1000) + ' ms']);
@@ -689,6 +691,8 @@ function splitRows(run, U, fit) {
         };
         pair('Trap speed', 'Top speed', 'Trap, top speed');
         pair('Reaction', 'Off the lights', 'Reaction, off the lights');
+        // still short of room: the timing row goes first (the run's file keeps it)
+        if (rows.length > fit) { const i = rows.findIndex((r) => r[0] === 'Timing'); if (i >= 0) rows.splice(i, 1); }
     }
     return rows;
 }

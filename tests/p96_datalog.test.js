@@ -69,11 +69,49 @@ test('a 402 m run at 5 m/s²: every split, the trap speed and the reaction', () 
     near(r['60-100'], (40 / 3.6) / 5, 0.01, '60-100');
     near(r.d201, tDist(M.MILE_8, 5), 0.01, '201 m');
     near(r.d402, tDist(M.MILE_4, 5), 0.01, '402 m');
-    near(done[0].trap.d402, (v0 + 5 * tDist(M.MILE_4, 5)) * 3.6, 0.3, 'trap km/h');
+    // the trap (T423): the mean over the last 66 ft; the speed at the line beside it
+    const tA = tDist(M.MILE_4 - 20.1168, 5), tB = tDist(M.MILE_4, 5);
+    near(done[0].trap.d402, (20.1168 / (tB - tA)) * 3.6, 0.3, 'trap km/h');
+    near(done[0].line.d402, (v0 + 5 * tB) * 3.6, 0.3, 'speed at the line');
+    assert(done[0].trap.d402 < done[0].line.d402, 'the trap is under the speed at the line while speeding up');
+    near(done[0].pm, 0.025, 0.001, 'plus-minus: a quarter of 50 ms at the launch and at the line');
+    assert.strictEqual(done[0].short, false, 'a 50 ms speed is no late signal');
     near(done[0].reaction, 0.4, 0.06, 'reaction');
     near(done[0].cf, 1, 0.0005, 'standard air at the launch');
     assert(done[0].trace.length > 50, 'a trace every 0.2 s');
     near(column(done[0], 't')[1], 0.2, 0.06, 'trace step');
+});
+
+test('T423: a speed that starts late says so, the plus-minus never under 0.01 s, 3 s of no speed ends a run', () => {
+    // the car sends 0 until it passes 3 km/h, every 20 ms: the first speed is more than 1 g reaches in 20 ms
+    const a = [];
+    const la = new RunLog({ length: () => 402, onDone: (r) => a.push(r) });
+    let t = 100000;
+    for (; t < 102000; t += 20) { la.sample(t, { speed: 0, rpm: 800 }); la.idle(t); }
+    const tl = t;
+    for (; t < tl + 30000; t += 20) {
+        const kmh = 5 * ((t - tl) / 1000) * 3.6;
+        la.sample(t, { speed: kmh < 3 ? 0 : kmh, rpm: 3000 }); la.idle(t);
+        if (la.state !== 'run' && t - tl > 3000) break;
+    }
+    assert.strictEqual(a.length, 1, 'one run');
+    assert(a[0].v0 >= 3 && a[0].short === true, 'late signal: ' + a[0].v0 + ' ' + a[0].short);
+    near(a[0].pm, 0.01, 0.0001, 'a quarter of 20 ms twice is 0.01 s, the floor');
+    // the speed stops at 300 m: 3 s later the run ends with 201 m kept, no 402 m
+    const b = [];
+    const lb = new RunLog({ length: () => 402, onDone: (r) => b.push(r) });
+    t = 200000;
+    for (; t < 202000; t += 50) { lb.sample(t, { speed: 0, rpm: 800 }); lb.idle(t); }
+    const t2 = t;
+    for (; t < t2 + 20000; t += 50) {
+        const s = (t - t2) / 1000;
+        if (2.5 * s * s < 300) lb.sample(t, { speed: 5 * s * 3.6, rpm: 3000 });
+        lb.idle(t);
+        if (lb.state !== 'run' && s > 1) break;
+    }
+    assert.strictEqual(b.length, 1, 'the quiet run is saved with what it reached');
+    assert(typeof b[0].result.d201 === 'number' && b[0].result.d402 === undefined, 'no 402 m');
+    assert(t - t2 < 15000, 'ended by the silence, not the 40 s limit');
 });
 
 test('the timing does not depend on how often the car sends speed', () => {
