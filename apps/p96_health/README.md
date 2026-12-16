@@ -77,6 +77,13 @@ unit's remote start request (22 E410), the engine unit's remote start history (2
 bear on it. ADVERTISED is not proof a remote start works. After the first round the heating is read every 5 s while
 the page is shown. Read only, 22 reads and nothing else; layouts from public descriptions of G-series units, not yet
 checked on one of our cars.
+Compare is a developer page, off by default (Settings, Developer page). Signal Hunter listens to the broadcasts Health
+always watches: after Start the first 10 s count as noise, then a tap on Mark lists the fields that changed from 25 s
+before to 15 s after it, the noise left out; nothing is asked for it. While it runs, the body controller's two light
+bus module lists (22 DA5F, 22 E3D1) are read every 4 s and shown raw. Learn asks the body controller and the seat
+modules (0x40, 0x6D to 0x6F) for every identifier in 4000 to 4FFF and D000 to EFFF, eight a request, keeps those that
+answer, and goes on where it stopped (D071 is never asked); two snapshots with a thing ON and two with it OFF list the
+identifiers constant within each group and different between them. Service 22 only.
 The Self check page, last, runs twelve checks when you tap Check, all done within 8 s: the internet uplink, the name
 lookup and a secure connection to our own pages, the clock, the diagnostic link, the control units of the last scan,
 the car's signals, Health's saved data and its folder, the storage wear, the free memory and the screen. Each row says

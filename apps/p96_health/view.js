@@ -31,7 +31,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car', 'Compare'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -1513,6 +1513,7 @@ const APP_ROWS = [
     E.LIMIT_ROWS.railMax,
     // the one Units choice of every Garage app (lib/units.js, T52)
     UNITS.ROW,
+    { key: 'devPage', label: 'Developer page', hint: 'Compare: what a switch in the car changes, read only', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
     { key: 'intervals', label: 'Our intervals', hint: 'Oil, plugs, air filter, gearbox oil, coolant', type: 'choice', default: 'strict', options: [['strict', 'Strict'], ['car', 'As the car']] },
 ];
 
@@ -1586,9 +1587,75 @@ function comfortPage(cv, S, V, A) {
     });
 }
 
+/* ---------- Compare (T201, T308): the developer page, read only, hunter.js ---------- */
+
+/** A button drawn as Self check's: its label, dim and without a target when off. */
+function smallButton(cv, x, y, label, on, fn, key) {
+    const bw = Math.ceil(cv.textWidth(label, 17, { font: 'bold' })) + 40;
+    ctlFace(cv, x, y, bw, 42, 'ctl');
+    cv.text(label, x + bw / 2, y + 28, 17, on ? C.accent : C.dim, { font: 'bold', align: 'center', literal: true });
+    if (on && fn && cv.target) cv.target(x, y, bw, 42, fn, key, 20);
+    return bw;
+}
+const shortVal = (v) => (v === null ? 'null' : typeof v === 'string' ? v : String(v));
+function comparePage(cv, S, V, A) {
+    const h = S.hunter || {}, hh = UI.hh(), gap = 14, live = !S.demo;
+    const w1 = Math.floor((X1 - X0 - gap) * 0.55), x2 = X0 + w1 + gap, w2 = X1 - x2;
+    // Signal Hunter: Start or Stop, Mark, what changed around the mark
+    UI.card(cv, X0, TOP, w1, hh, 'Signal Hunter', { info: info('hunter') });
+    let bx = X0 + 20;
+    bx += smallButton(cv, bx, TOP + 52, h.running ? 'Stop' : 'Start', live, A.hunterRun, 'hunterrun') + 12;
+    smallButton(cv, bx, TOP + 52, 'Mark', live && h.running && !h.quiet, A.hunterMark, 'huntermark');
+    const st = !h.running ? 'Tap Start, keep still 10 s, do something in the car, then tap Mark.'
+        : h.quiet ? 'Keep still: learning the noise, ' + h.quietLeft + ' s'
+            : h.fields + ' fields, ' + h.noise + ' change by themselves' + (h.marks ? ', ' + h.marks + ' marks' : '');
+    UI.fitText(cv, st, X0 + 20, TOP + 122, 15, C.soft, { literal: true }, w1 - 40);
+    let y = TOP + 156;
+    const ch = h.changes;
+    if (ch) {
+        cv.text(ch.list.length ? 'Changed around the last mark' + (ch.waiting ? ', still watching' : '') : ch.waiting ? 'Nothing yet, still watching' : 'Nothing changed around the mark', X0 + 20, y, 15, C.dim, { font: 'bold', literal: true });
+        y += 26;
+        ch.list.forEach((c) => {
+            if (y > TOP + hh - 16) return;
+            const at = (c.at >= 0 ? '+' : '') + (c.at / 1000).toFixed(1) + ' s';
+            UI.fitText(cv, c.key, X0 + 20, y, 14, C.text, { literal: true }, w1 - 330);
+            UI.fitText(cv, shortVal(c.from) + ' to ' + shortVal(c.to), X0 + w1 - 300, y, 14, C.amber, { literal: true }, 220);
+            cv.text(at, X0 + w1 - 20, y, 13, C.dim, { align: 'right', literal: true });
+            y += 21;
+        });
+        if (ch.more && y <= TOP + hh - 16) cv.text('and ' + ch.more + ' more', X0 + 20, y, 13, C.dim, { literal: true });
+    }
+    // the body controller finder: LIN modules, Learn, snapshots ON and OFF
+    UI.card(cv, x2, TOP, w2, hh, 'Body controller', { info: info('finder') });
+    bx = x2 + 20;
+    bx += smallButton(cv, bx, TOP + 52, h.learning ? 'Pause learn' : h.learnDone ? 'Learn again' : 'Learn', live && h.running, A.learn, 'learn') + 10;
+    bx += smallButton(cv, bx, TOP + 52, 'ON', live && h.running && h.at != null, () => A.snap('on'), 'snapon') + 10;
+    bx += smallButton(cv, bx, TOP + 52, 'OFF', live && h.running && h.at != null, () => A.snap('off'), 'snapoff') + 10;
+    smallButton(cv, bx, TOP + 52, 'Clear', live && (h.snaps.on || h.snaps.off), A.snapClear, 'snapclear');
+    UI.fitText(cv, 'Learn ' + Math.round((h.learn || 0) * 100) + ' %, ' + (h.learned || 0) + ' found' + (h.absent && h.absent.length ? ', no answer from ' + h.absent.map(hexAddr).join(', ') : '')
+        + '. Snapshots ON ' + h.snaps.on + ' of 2, OFF ' + h.snaps.off + ' of 2', x2 + 20, TOP + 122, 14, C.soft, { literal: true }, w2 - 40);
+    y = TOP + 156;
+    Object.keys(h.lin || {}).filter((k) => /^40:(DA5F|E3D1)$/.test(k)).forEach((k) => {
+        UI.fitText(cv, k + '  ' + h.lin[k], x2 + 20, y, 13, C.dim, { literal: true }, w2 - 40);
+        y += 20;
+    });
+    y += 8;
+    if (h.found) {
+        cv.text(h.found.length ? 'Differs between ON and OFF' : 'Nothing differs between ON and OFF', x2 + 20, y, 15, C.dim, { font: 'bold', literal: true });
+        y += 24;
+        h.found.forEach((f) => {
+            if (y > TOP + hh - 30) return;
+            cv.text(f.key, x2 + 20, y, 14, C.text, { font: 'bold', literal: true });
+            UI.fitText(cv, 'ON ' + f.on, x2 + 120, y, 13, C.amber, { literal: true }, w2 - 140);
+            UI.fitText(cv, 'OFF ' + f.off, x2 + 120, y + 18, 13, C.soft, { literal: true }, w2 - 140);
+            y += 42;
+        });
+    } else cv.text('Two snapshots with it ON, two with it OFF, then the difference shows here.', x2 + 20, y, 14, C.dim, { literal: true });
+}
+
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage, comparePage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

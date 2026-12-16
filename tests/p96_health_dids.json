@@ -62,6 +62,8 @@
     {"did": "44D3", "unit": "0x12", "name": "odometer at the 3rd DPF regeneration", "file": "comfort.js"},
     {"did": "44D4", "unit": "0x12", "name": "odometer at the 4th DPF regeneration", "file": "comfort.js"},
     {"did": "44D5", "unit": "0x12", "name": "odometer at the 5th DPF regeneration", "file": "comfort.js"},
+    {"did": "DA5F", "unit": "0x40", "name": "LIN bus 1 ambient light modules, shown raw on the developer page (I233)", "file": "hunter.js"},
+    {"did": "E3D1", "unit": "0x40", "name": "LIN bus 2 ambient light modules, shown raw on the developer page (I233)", "file": "hunter.js"},
 
     {"did": "F150", "unit": "0x0F", "name": "rear differential variant", "file": "mdiff.js"},
     {"did": "4013", "unit": "0x0F", "name": "GSD_F90 state", "file": "mdiff.js"},

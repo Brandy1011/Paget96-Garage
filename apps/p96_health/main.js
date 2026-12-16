@@ -64,7 +64,8 @@ const BODY = 0x40;                     // the body unit (BDC), the second VIN (I
 const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
 const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
 const ZF = require('./zf8hp');            // the ZF 8HP gearbox (T202), read only
-const CF = require('./comfort');          // seat and wheel heating, DPF, remote start (T380, T376), read only
+const CF = require('./comfort');
+const HT = require('./hunter');           // Compare, the developer page (T201, T308), read only          // seat and wheel heating, DPF, remote start (T380, T376), read only
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -293,6 +294,15 @@ mgu.run({
         ];
         // re-read as often: the car sends its speed only when it changes, so at a steady speed the km went uncounted (F315)
         const POLL = {}; POLL[TPMS] = 10000; POLL[CDS] = 2000; POLL[VEH] = 1000;
+        // every field Health listens to also goes to the Signal Hunter, only while it runs (T201)
+        const hunt = new HT.Hunter();
+        bg.forEach((b) => {
+            const svc = b[0].split('.').pop();
+            Object.keys(b[1]).forEach((k) => {
+                const f = b[1][k];
+                b[1][k] = function (x) { if (hunt.running) { try { hunt.feed(svc + '.' + k, x, Date.now()); } catch (e) { log.warn('hunter: ' + e); } } return f.apply(this, arguments); };
+            });
+        });
         Promise.all(bg.map((b) => ctx.signals.watch(b[0], '1', b[1], log, POLL[b[0]] ? { pollMs: POLL[b[0]] } : undefined)))
             .then((all) => log.info('signals: ' + all.map((s) => s.iface.split('.').pop() + (s.error ? ' (' + s.error + ')' : '')).join(', ')))
             .catch((e) => log.warn('signals: ' + e));
@@ -885,6 +895,51 @@ mgu.run({
             } catch (e) { log.warn('comfort: ' + e); } finally { comfort.busy = false; changed(); }
         }
 
+        /*
+         * ---------- Compare (T201, T308): the developer page, off by default. Only while its page is shown and running:
+         * the body controller's LIN modules and what Learn found every 4 s; Learn one batch at a time. Read only: 22
+         * through Health's read path, nothing else. ----------
+         */
+        const finder = { got: null, at: null, snaps: { on: [], off: [] }, learning: false, busy: false };
+        let finderTimer = null;
+        const devOn = () => settings.get('devPage') === 'on';
+        function watchFinder() {
+            const on = shown && devOn() && V.page === M.HUNTER_PAGE && hunt.running;
+            if (on && !finderTimer) { finderTimer = setInterval(safe('finder', finderRound), HT.POLL_MS); finderRound(); }
+            if (!on && finderTimer) { clearInterval(finderTimer); finderTimer = null; finder.learning = false; }
+        }
+        async function finderRound() {
+            if (useDemo() || !shown || finder.busy || reading) return;
+            finder.busy = true;
+            try {
+                await getLink();
+                for (const p of HT.pollPlan(P.learn)) {
+                    if (!shown) return;
+                    const got = await reader.read(p.unit, p.dids);
+                    finder.got = CF.merge(finder.got, p.unit, got);
+                }
+                finder.at = Date.now();
+                // Learn: a few batches each round, so the reads above keep their pace
+                for (let i = 0; finder.learning && i < 4 && shown; i++) {
+                    const st = P.learn || (P.learn = HT.newLearn()), b = HT.learnNext(st);
+                    if (!b) { finder.learning = false; save(); break; }
+                    const r = await link.readMany(b.unit, b.ids);
+                    let singles = null;
+                    if (r && r[0] === 0x62) { singles = {}; for (const d of b.ids) singles[d] = await link.read(b.unit, d); }
+                    HT.learnBatch(st, b, r === undefined ? null : r, singles);
+                }
+                if (finder.learning) save();
+            } catch (e) { log.warn('finder: ' + e); } finally { finder.busy = false; changed(); }
+        }
+        const hunterView = (now) => {
+            const mk = hunt.marks.length ? hunt.marks[hunt.marks.length - 1] : null;
+            return { running: hunt.running, quiet: hunt.quiet(now), quietLeft: hunt.running ? Math.max(0, Math.ceil((hunt.start + HT.QUIET_MS - now) / 1000)) : 0,
+                fields: hunt.fields(), noise: hunt.noiseCount(), mark: mk, marks: hunt.marks.length, changes: mk != null ? hunt.changes(mk, now) : null,
+                lin: HT.snapshot(finder.got), at: finder.at, learning: finder.learning, learn: HT.learnProgress(P.learn), learned: HT.learnedCount(P.learn),
+                learnDone: !!(P.learn && P.learn.done), absent: P.learn ? P.learn.absent.slice() : [],
+                snaps: { on: finder.snaps.on.length, off: finder.snaps.off.length }, found: HT.compare(finder.snaps) };
+        };
+
         /* ---------- Head unit: every 10 s while its page is shown, the second reading a second after the first ---------- */
         let huTimer = null, huFirst = null, huNone = false, freeMb = null, freeAt = 0;
         function watchHeadUnit() {
@@ -1039,6 +1094,7 @@ mgu.run({
                 S = Object.assign({}, demo, { demo: true, live: false, eng: DEMO.engineValues(now, demoCar()), dc: DEMO.driveCheck(now, demoCar(), UN.of(settings.get('units'))), misfires: DEMO.misfires(now, demoCar()), events: DEMO.events(now, demoCar()) });
                 S.used = demo.used;
                 S.comfort = CF.demo();
+                S.hunter = HT.demo(now); S.dev = devOn();
             } else {
                 const coolantLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /coolant|kuehlm|kühlm/i);
                 const washerLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /washer|wasch/i);
@@ -1052,6 +1108,7 @@ mgu.run({
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
+                    hunter: hunterView(now), dev: devOn(),
                     comfort: Object.assign(CF.summary(comfort.got, live.units, comfort.wheel), { at: comfort.at, busy: comfort.busy, on: comfort.on }),
                     mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, zf: live.zf && now - live.zfAt < 10000 ? live.zf : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
@@ -1124,7 +1181,12 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); watchComfort(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); watchComfort(); watchFinder(); changed(); },
+            hunterRun: () => { if (hunt.running) hunt.stop(); else { hunt.run(Date.now()); finder.snaps = { on: [], off: [] }; } watchFinder(); changed(); },
+            hunterMark: () => { hunt.mark(Date.now()); changed(); },
+            learn: () => { if (useDemo()) return; finder.learning = !finder.learning; if (finder.learning && P.learn && P.learn.done) P.learn = HT.newLearn(); changed(); },
+            snap: (k) => { const s = HT.snapshot(finder.got); if (!Object.keys(s).length) return; const l = finder.snaps[k]; l.push(s); if (l.length > 2) l.shift(); changed(); },
+            snapClear: () => { finder.snaps = { on: [], off: [] }; changed(); },
             comfortRead: () => { if (useDemo()) return; comfort.on = true; comfort.first = true; if (comfortTimer) readComfort(); else watchComfort(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
@@ -1583,6 +1645,7 @@ mgu.run({
             watchMdiff();
             watchZf();
             watchComfort();
+            watchFinder();
             clearInterval(engineTimer); engineTimer = null;
             if (on) {
                 getLink().then(() => {
