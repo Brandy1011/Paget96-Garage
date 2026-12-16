@@ -18,6 +18,8 @@ download against the size and sha256 listed here.
   so it is byte for byte what the Store's own tools are.
 - Offers: the apps still being built (app.json "draft") are listed as offers with a status, so a car sees what is
   coming as Pending; they carry no download until they leave draft.
+- Texts: an app's title and description in other languages, from tools/catalog_texts/<language>.json, so the Store
+  shows them in the car's language (catalog_texts).
 - --publish: the release `catalog` (tag `catalog`) is created if missing; the packages are uploaded
   first and catalog.json last, and every component keeps its previous version beside the new one, so a
   car mid-update still finds what its catalog named. Needs `gh` signed in with write access.
@@ -242,6 +244,38 @@ def with_highest(components, before):
     return components
 
 
+TEXTS = os.path.join(ROOT, 'tools', 'catalog_texts')
+TITLE_MAX, DESCRIPTION_MAX = 80, 1000
+
+
+def catalog_texts(ids, folder=TEXTS):
+    """An app's title and description in other languages, from tools/catalog_texts/<language>.json ({"<app id>":
+    {"title", "description"}}): the Store shows them in the car's language, falling back to English (mgu-store #163,
+    #166, updater 0.8.23; I122). The updater refuses a blank, untrimmed or too long value, so this refuses them first, and
+    an id no app has (a renamed app left behind). Returns {app id: {language: {"title", "description"}}}."""
+    res = {}
+    if not os.path.isdir(folder):
+        return res
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.json'):
+            continue
+        lang = name[:-5]
+        if not (2 <= len(lang) <= 8 and all(p.isalnum() for p in lang.split('-'))):
+            sys.exit('tools/catalog_texts/%s: not a language code' % name)
+        for app_id, t in json.load(open(os.path.join(folder, name), encoding='utf-8')).items():
+            if app_id not in ids:
+                sys.exit('tools/catalog_texts/%s: no app %s' % (name, app_id))
+            if not isinstance(t, dict) or set(t) != {'title', 'description'}:
+                sys.exit('tools/catalog_texts/%s: %s needs a title and a description, nothing else' % (name, app_id))
+            for key, most in (('title', TITLE_MAX), ('description', DESCRIPTION_MAX)):
+                v = t[key]
+                if not isinstance(v, str) or not v.strip() or v != v.strip() or len(v) > most:
+                    sys.exit('tools/catalog_texts/%s: %s %s must be a trimmed text of 1 to %d characters'
+                             % (name, app_id, key, most))
+            res.setdefault(app_id, {})[lang] = {'title': t['title'], 'description': t['description']}
+    return res
+
+
 def build(mgu_store, out, before=None):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -253,6 +287,7 @@ def build(mgu_store, out, before=None):
     if comp.get('mguProvides'):
         r['mguProvides'] = comp['mguProvides']
     components.append(dict(entry(rpath, {}), **r))
+    texts = catalog_texts({s['id'] for s in specs()})
     for app in apps():
         path = build_app(app, out, mgu_store)
         icon_src = os.path.join(ROOT, 'apps', app['id'], 'icon.png')
@@ -264,6 +299,8 @@ def build(mgu_store, out, before=None):
              'description': app.get('description', ''), 'author': app.get('author', 'Danijel Markov (Paget96)'),
              'icon': icon, 'iconSha256': sha256(os.path.join(out, icon)), 'uninstallable': True, 'build': 'unit',
              'mguHmi': hmi(app), 'requires': app.get('requires', {})}
+        if texts.get(app['id']):
+            e['texts'] = texts[app['id']]
         components.append(dict(entry(path, {}), **e))
     # every app linked and started the way the head unit does it, before anything is published
     subprocess.run(['node', os.path.join(ROOT, 'tools', 'check_package.js'), mgu_store]
@@ -324,7 +361,7 @@ def publish(out):
 # What a car sees of a component; the packages themselves are rebuilt with new timestamps each time, so their sha256
 # never matches the live one and cannot tell whether anything changed.
 SEEN = ('kind', 'version', 'highest', 'title', 'description', 'author', 'mguHmi', 'requires', 'uninstallable', 'mguProvides',
-        'status', 'build')
+        'status', 'build', 'texts')
 
 
 def summary(cat):

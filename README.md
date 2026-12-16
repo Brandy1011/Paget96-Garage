@@ -114,6 +114,8 @@ A branch of this repository works too; then the Store builds each app on the hea
 Every push to `main` rebuilds and publishes the catalog when an app's version or texts changed (the release workflow runs
 `python tools/publish_catalog.py --mgu-store <checkout of mgu-store> --publish --if-changed`).
 Apps still being built are listed there as offers: the Store shows them as Pending, with no download until they are ready.
+An app's title and description in other languages come from `tools/catalog_texts/<language>.json` (Russian today); a
+Store that knows them shows them in the car's language, others show the English.
 
 **Usage statistics.** Every app's Settings has Statistics, Share usage statistics, Off by default. Its note says what
 would be counted (which Garage apps are installed, their versions, iDrive 7 or 8; never the VIN, location, driving data
