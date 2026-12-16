@@ -33,6 +33,17 @@ const f = { look: 'theme', speed: 87, speedUnit: 'km/h', limit: { value: 90 }, r
 });
 console.log('ok   p96_hud panel: every region draws, opaque, BMW\'s places left dark');
 
+// F243 (T323): pure black from y 636 down on the panel, the faint glow behind the dials too
+['theme', 'tiles'].forEach((look) => Object.keys(D.REGIONS).forEach((n) => {
+    const r = D.REGIONS[n], cv = D.draw(n, new Canvas(r.w, r.h), Object.assign({}, f, { look: look, speed: 250, rpm: 6900 }));
+    for (let y = Math.max(0, D.FLOOR_Y - r.y); y < r.h; y++) for (let x = 0; x < r.w; x++) {
+        const i = (y * r.w + x) * 4;
+        assert.ok(cv.d[i] + cv.d[i + 1] + cv.d[i + 2] === 0, look + ' ' + n + ': black at ' + (r.x + x) + ',' + (r.y + y));
+    }
+}));
+assert.strictEqual(D.FLOOR_Y, 636);
+console.log('ok   p96_hud panel: nothing of ours below y 636');
+
 // nothing small: every text at least 24 px and every line at least 3 px (owner 2026-12-10)
 {
     const sizes = [], widths = [];

@@ -167,9 +167,14 @@ function centre(cv, f) {
     if (f.look === 'tiles') centreTiles(cv, f); else centreTheme(cv, f);
 }
 
+// F243 (T323): the cluster draws its own boxes and the warning strip low on the panel; nothing of ours, not even the faint
+// glow behind a dial, goes below y 636 (text ends by 650 that way too)
+const FLOOR_Y = 636;
 function draw(name, cv, f) {
     if (name === 'left') left(cv, f); else if (name === 'right') right(cv, f); else centre(cv, f);
+    const r = REGIONS[name] || REGIONS.centre, from = Math.max(0, FLOOR_Y - r.y);
+    if (from < cv.h) cv.fillRect(0, from, cv.w, cv.h - from, BLACK);
     return cv;
 }
 
-module.exports = { draw, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE };
+module.exports = { draw, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };
