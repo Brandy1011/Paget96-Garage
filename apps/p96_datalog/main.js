@@ -115,6 +115,9 @@ mgu.run({
             if (d.demo) return;
             L.speedT = Date.now();
             m.lapSpeed(d.speed);
+            // the engine starting: units that slept with it off are asked again at once (kit readonly-diag engine(), T419)
+            if (link) link.engine(d.rpm);
+            if (xdLink) xdLink.engine(d.rpm);
             L.speed = d.speed; L.rpm = d.rpm; L.gear = d.gear; L.gearGuessed = !!d.gearGuessed; L.stage = d.stage; L.oil = d.oil; L.coolant = d.coolant; L.gLong = d.gLong; L.gLat = d.gLat; L.gLatT = car.at.gLat;
             // what the car sends on its own fills what the car object or the engine unit's reads did not bring (F109)
             const b = (k) => bus.get(k), num = (x) => typeof x === 'number';

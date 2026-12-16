@@ -59,6 +59,9 @@ class XdLink {
     }
     get available() { const p = PRIVATE.get(this); return !!(p.ro.available && p.diag.available); }
 
+    /** The engine speed: an engine start probes the units held as silent at once (kit readonly-diag.js, T419). */
+    engine(rpm) { PRIVATE.get(this).ro.engine(rpm); }
+
     /** One read (22 <did>): the reply bytes, or null. */
     read(target, did, timeoutMs) { return PRIVATE.get(this).ro.read(target, did, timeoutMs || 2500); }
 
