@@ -40,6 +40,7 @@ const Ind = require('./indicator');
 const MH = require('./modehud');
 const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
+const { PullWatch } = require('./power');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -51,7 +52,7 @@ mgu.run({
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now(), t0 = now();
-        const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear', 'clusterGear', 'accel', 'torque']);
+        const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear', 'clusterGear', 'accel', 'torque', 'pedal']);
         const usingDemo = () => UI.demoOn(val('demo'));
         // the timers below, guarded (F286): an error in one would end the app, and a crash wipes its data folder
         const guard = new Guard(log);
@@ -128,11 +129,17 @@ mgu.run({
         const warm = new Cold.Warm();
         // a large engine warning while the coolant or the oil is too hot (warn.js, T87)
         const engineWarn = new EngineWarn();
+        // a full pull with clearly less torque than earlier this drive (power.js, T588)
+        const pullWatch = new PullWatch();
         const launchTarget = () => (UNITS.of(val('units')).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
             engineWarn.feed(tMs, { rpm: d.rpm, coolant: d.coolant, oil: d.oil });
+            if (val('powerMark') !== false) {
+                const g = Cold.guard(rev(), { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, 'petrol');
+                pullWatch.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, torque: d.torque, warm: g.cold === null });
+            }
             warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
             if (val('launchTime') !== false) launch.feed(tMs, d.speed, launchTarget());
@@ -206,7 +213,7 @@ mgu.run({
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
             // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
-            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
@@ -220,6 +227,7 @@ mgu.run({
                 // in D with the letter on and no gear (standing, or the car between gears past the hold): the letter alone
                 gear: d.stage && d.stage !== 'D' ? d.stage : gr > 0 ? gr : letter ? null : gr === -1 ? 'R' : gr === 0 ? 'N' : null,
                 letter: letter, tyre: tyreOf(), launch: launchOf(t), warn: val('engineWarn') !== false ? engineWarn.view(t) : null,
+                power: val('powerMark') !== false ? pullWatch.view(t) : null,
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),

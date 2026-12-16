@@ -52,6 +52,8 @@ const APP_ROWS = [
     { key: 'launchTime', label: 'Launch time', hint: '0 to 100 km/h (0 to 60 mph) on the HUD for 5 s after a start from standing', type: 'bool', default: true },
     // T87: a large warning while the coolant or the engine oil is too hot (warn.js), over every layout
     { key: 'engineWarn', label: 'Engine warnings', hint: 'Large on the HUD while the coolant or the oil is too hot', type: 'bool', default: true },
+    // T588: a full pull with clearly less torque than an earlier one this drive, same gear and revs (power.js)
+    { key: 'powerMark', label: 'Less power mark', hint: 'On a full pull with clearly less torque than earlier this drive, same gear and revs', type: 'bool', default: true },
     // T196, T367: oil and water only while cold, warming or hot; the outside air at 3 °C and under
     { key: 'hudTemps', label: 'Temperatures', hint: 'Oil and water on the HUD: always, or only while cold, warming or hot', type: 'choice', default: 'always', options: [['always', 'Always'], ['matter', 'When they matter'], ['warm', 'Until warm']] },
     // T197: a small tyre picture only when one is off the car's own target pressure

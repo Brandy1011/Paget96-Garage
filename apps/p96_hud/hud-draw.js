@@ -31,6 +31,7 @@
  *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213),
  *       lightStyle: 'segments' | 'stages' (the Track layout's shift lights, T433), blink4: the 4 Hz flash at the limit,
  *       launch: null | { label, time, delta } (the launch time for 5 s, over every layout, launch.js, T118),
+ *       power: null | { pct } (less torque than earlier this drive on a full pull, power.js, T588),
  *       warn: null | { title, value, unit, advice, flash } (a large engine warning over everything, warn.js, T87) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
@@ -127,6 +128,8 @@ function tach(cv, x, y, w, h, f) {
 /** While it warms: why the shift point and the red zone are lowered, in a word (lib/warmup.js shift, I54). */
 function coldWord(cv, x, y, f, align) {
     if (f.cold && f.cold.word) T(cv, f.cold.word, x, y, 18, P.mid, { font: 'bold', align: align || 'left' });
+    // in the same place (a pull is only judged warm): less torque than earlier this drive (power.js, T588)
+    else if (f.power && isNum(f.power.pct)) T(cv, 'LESS POWER -' + f.power.pct + ' %', x, y, 18, P.mid, { font: 'bold', align: align || 'left' });
 }
 /** The revs as a number: big digits with "rpm" under them. */
 function rpmText(cv, x, y, f, align) {

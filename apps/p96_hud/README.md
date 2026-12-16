@@ -48,6 +48,11 @@ with the value and what to do, the title flashing slowly; our own limits, not BM
 steadily 5 s, gone after 2 s under the limit less 3 °C (5 °C for the oil); two take turns every 2 s; a value the car
 stopped sending for 3 s warns of nothing. Knock, fuel pressure, mixture and boost are not read yet, so they never show.
 
+Less power mark (settings, on by default): on a full pull (the pedal at 95 % or more, the engine warm, 2000 rpm or
+more) the HUD says LESS POWER with the percent when the engine gives over 15 % less torque for a second than an earlier
+pull of this drive gave in the same gear at the same revs; shown under the revs during the pull and 3 s after. Only the
+car's own pedal, gear, revs and torque; why it gives less is not said yet. Not tried on a car yet.
+
 Temperatures (settings): oil and water on the Drive layout always (the default), only while they need attention (cold in
 blue, warming in yellow, hot in red, and the outside air in blue at 3 °C and under), or until warm (once warm a value stays
 away for the rest of the drive unless it gets hot). Low tyre (settings, on by default): a small picture of the car with the

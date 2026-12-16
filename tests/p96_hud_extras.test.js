@@ -262,6 +262,34 @@ assert.strictEqual(P.DEFAULTS.launchTime, true);
     console.log('ok   p96_hud engine warnings (T87)');
 }
 
+// less power than earlier this drive on a full pull (T588): same gear and revs, earlier pulls only, warm and full pedal
+{
+    const PW = require('../apps/p96_hud/power');
+    const p = new PW.PullWatch();
+    let t = 0;
+    const pull = (gear, nm, pedal, warm) => { for (let rpm = 2500; rpm <= 6000; rpm += 50) { p.feed(t, { pedal, gear, rpm, torque: nm, warm }); t += 50; } p.feed(t, { pedal: 10, gear, rpm: 3000, torque: 50, warm }); t += 50; };
+    pull(3, 500, 100, true);
+    assert.strictEqual(p.view(t), null, 'the first pull has nothing to be compared with');
+    pull(3, 480, 100, true);
+    assert.strictEqual(p.view(t), null, '4 percent less: no mark');
+    // 30 % less in the same gear: the mark, held 3 s after the pull
+    let seen = null;
+    for (let rpm = 2500; rpm <= 6000; rpm += 50) { p.feed(t, { pedal: 100, gear: 3, rpm, torque: 350, warm: true }); seen = seen || p.view(t); t += 50; }
+    assert.ok(seen && seen.pct === 30, 'less torque marked during the pull: ' + JSON.stringify(seen));
+    p.feed(t, { pedal: 0, gear: 3, rpm: 2000, torque: 0, warm: true });
+    assert.ok(p.view(t + 2000), 'held after the pull');
+    assert.strictEqual(p.view(t + PW.HOLD_MS + 100), null, 'then gone');
+    // another gear, a part pedal or a cold engine is never compared
+    t += 10000;
+    pull(4, 300, 100, true); pull(3, 300, 80, true); pull(3, 300, 100, false);
+    assert.strictEqual(p.view(t), null, 'other gear, part pedal, cold: no mark');
+    const f = Object.assign(D.frameAt(1200), { power: { pct: 18 }, cold: null });
+    H.LAYOUTS.forEach((layout) => { const c = new Canvas(H.IW, H.IH); H.draw(c, Object.assign({}, f, { layout })); });
+    assert.strictEqual(P.DEFAULTS.powerMark, true);
+    assert.ok(require('../apps/p96_hud/app.json').signals['de.bmw.powertrain.AcceleratorPedal'], 'the pedal is listed');
+    console.log('ok   p96_hud less power mark (T588)');
+}
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);
