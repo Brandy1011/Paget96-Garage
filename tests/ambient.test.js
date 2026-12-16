@@ -16,6 +16,10 @@ const lum = (q) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.9
 const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 const hex = (c) => (Array.isArray(c) ? c : [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 
+// a folder of its own for the apps' /tmp notes: with other tests running, the real /tmp holds what their Lights showed, and for
+// 30 s every page here took that colour instead of the light's (failed "red" now and then on a busy PC)
+process.env.P96_TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'p96amb-'));
+process.on('exit', () => { try { fs.rmSync(process.env.P96_TMP, { recursive: true, force: true }); } catch (e) { /* left in the system temp */ } });
 const set = { theme: 'dark', followAmbient: true, carPaintCode: 'x' }, cb = {};
 let changed = null;
 const real = [global.setInterval, global.setTimeout];
