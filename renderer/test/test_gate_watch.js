@@ -57,8 +57,10 @@ startGate({ someip, interfaceConfig: { instances: { I1: 1, I2: 2 } }, appsDir: r
     write: (s) => lines.push(s.trim()), log: (s) => logs.push(s) });
 const lastOf = (word) => lines.filter((l) => l.split(' ')[0] === word).pop() || word;   // nothing sent yet: none
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/* until cond holds, at most ms (a busy machine runs the 20 ms retries late), then settle a little longer */
+const until = (cond, ms) => (cond() || ms <= 0 ? wait(40) : wait(10).then(() => until(cond, ms - 10)));
 
-wait(120).then(() => {
+until(() => builds >= 4 && logs.some((l) => /I1: watched/.test(l)), 3000).then(() => {
     assert.strictEqual(lastOf('foreground'), 'foreground', 'nothing in front before any instance is available');
     assert.strictEqual(builds, 4, `I1 tried three times, I2 once: ${builds}`);
     assert.strictEqual(logs.filter((l) => /I1: not offered/.test(l)).length, 1, 'a failing proxy is logged once');

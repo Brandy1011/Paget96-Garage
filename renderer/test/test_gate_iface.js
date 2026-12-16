@@ -38,5 +38,27 @@ mk(c, 'oap-z', ID7);
 assert.strictEqual(findInterface(c), null, 'outside a src-gen folder: not taken');
 assert.strictEqual(findInterface(path.join(c, 'missing')), null, 'no library root: none');
 
-[a, b, c].forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
-console.log('test_gate_iface: 5 checks pass');
+/* No description under the library root (I_21w04, MainApp 8.1.1): the copy in an app's someipInterfaces folder,
+ * one level deep at most, the app manager's folder (oap_12201) first (mgu-store #85, #92, #101). */
+const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-iface-'));
+const lib = path.join(d, 'lib'), apps = path.join(d, 'oap');
+mk(lib, 'oap-mainapp/lib', 'x.json');
+assert.strictEqual(findInterface(lib, apps), null, 'no copies either: none');
+mk(apps, 'oap_12345/data', ID7);
+mk(apps, 'oap_12345/someipInterfaces/a/b', ID7);
+mk(apps, 'not_an_app/someipInterfaces', ID7);
+assert.strictEqual(findInterface(lib, apps), null, 'outside someipInterfaces, too deep or not an app folder: not taken');
+mk(apps, 'oap_12345/someipInterfaces/someip', ID8);
+assert.strictEqual(findInterface(lib, apps), path.join(apps, 'oap_12345/someipInterfaces/someip', ID8), 'an app\'s copy');
+mk(apps, 'oap_12201/someipInterfaces', ID7);
+assert.strictEqual(findInterface(lib, apps), path.join(apps, 'oap_12201/someipInterfaces', ID7), 'the app manager\'s copy first');
+mk(lib, 'oap-mainapp21/src-gen/someip', ID8);
+assert.strictEqual(findInterface(lib, apps), path.join(lib, 'oap-mainapp21/src-gen/someip', ID8), 'the library one before any copy');
+assert.strictEqual(findInterface(path.join(d, 'missing'), apps), path.join(apps, 'oap_12201/someipInterfaces', ID7),
+    'no library root: the copies still');
+const apps2 = path.join(d, 'oap2');
+fs.mkdirSync(path.join(apps2, 'oap_10000/someipInterfaces', ID7), { recursive: true });
+assert.strictEqual(findInterface(path.join(d, 'missing'), apps2), null, 'a folder with the name is not a description');
+
+[a, b, c, d].forEach((x) => fs.rmSync(x, { recursive: true, force: true }));
+console.log('test_gate_iface: 12 checks pass');

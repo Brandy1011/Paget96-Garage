@@ -63,13 +63,22 @@ const DEFAULTS = {
 
 /* The interface description: where the app manager keeps it, else (another app manager build, MainApp
  * 6.5.5's single bundle has no src-gen of its own) the first such file in a src-gen folder of a package
- * under /usr/lib, two levels deep at most; null without one. */
-function findInterface(root) {
-    const known = INTERFACES.find((f) => fs.existsSync(f));
+ * under /usr/lib, two levels deep at most, else (firmware with none at all, I_21w04 with MainApp 8.1.1)
+ * the copy the app installer puts in an app's folder, <apps>/oap_<uid>/someipInterfaces, one level deep
+ * at most, the app manager's own folder first; null without one. */
+function findInterface(root, apps) {
+    const known = root ? null : INTERFACES.find((f) => fs.existsSync(f));
     if (known) {
         return known;
     }
     const want = /^de_bmw_infotainment_hmi_remote2?_RemoteHmiApplication2?\.json$/;
+    const isFile = (f) => {
+        try {
+            return fs.statSync(f).isFile();
+        } catch (e) {
+            return false;
+        }
+    };
     const look = (dir, depth) => {
         let names = [];
         try {
@@ -77,7 +86,7 @@ function findInterface(root) {
         } catch (e) {
             return null;
         }
-        const hit = names.find((n) => want.test(n));
+        const hit = names.find((n) => want.test(n) && isFile(path.join(dir, n)));
         if (hit) {
             return path.join(dir, hit);
         }
@@ -96,10 +105,24 @@ function findInterface(root) {
     try {
         pkgs = fs.readdirSync(root || '/usr/lib');
     } catch (e) {
-        return null;
+        // no library root: the apps' copies may still be there
     }
     for (const p of pkgs) {
         const found = look(path.join(root || '/usr/lib', p, 'src-gen'), 2);
+        if (found) {
+            return found;
+        }
+    }
+    const appsDir = apps || DEFAULTS.apps;
+    let folders = [];
+    try {
+        folders = fs.readdirSync(appsDir).filter((n) => /^oap_\d+$/.test(n)).sort((x, y) =>
+            (x === 'oap_12201' ? -1 : y === 'oap_12201' ? 1 : x.localeCompare(y)));
+    } catch (e) {
+        return null;
+    }
+    for (const f of folders) {
+        const found = look(path.join(appsDir, f, 'someipInterfaces'), 1);
         if (found) {
             return found;
         }
@@ -351,7 +374,7 @@ if (require.main === module) {
     process.stdin.on('end', () => process.exit(0));
     process.stdin.resume();
     const log = (s) => process.stderr.write(`foreground gate: ${s}\n`);
-    const iface = opt.interface || findInterface();
+    const iface = opt.interface || findInterface(null, opt.apps);
     let interfaceConfig = null;
     try {
         interfaceConfig = JSON.parse(fs.readFileSync(iface, 'utf8'));
