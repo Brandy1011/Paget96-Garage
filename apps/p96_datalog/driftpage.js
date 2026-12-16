@@ -119,7 +119,8 @@ function lightsCard(cv, m, x, y, w, h, o) {
     const ty = ly + r + 74, res = l.result, mid = (t, yy, s, c, f) => cv.text(t, cx, yy, s, c, { font: f || 'label', align: 'center', literal: true });
     if (l.phase === 'done' && res) {
         mid(Math.round(res.total * 1000) + ' ms', ty, 58, C.text, 'num');
-        mid(res.you === null ? 'from green until the car moved' : 'you ' + Math.round(res.you * 1000) + ' ms, the car ' + Math.round(res.car * 1000) + ' ms', ty + 34, 18, C.soft);
+        mid((res.you === null ? (res.foot ? 'from green to the first foot' : 'from green until the car moved') : 'you ' + Math.round(res.you * 1000) + ' ms, the car ' + Math.round(res.car * 1000) + ' ms') +
+            (res.foot && res.you !== null ? ', to the first foot' : ''), ty + 34, 18, C.soft);
     } else {
         mid(LIGHT_WORDS[l.phase] || '', ty, l.phase === 'go' ? 58 : 34, l.phase === 'go' ? C.green : l.phase === 'early' ? C.red : C.text, 'bold');
         if (l.phase === 'early' && res) mid(Math.round(res.early * 1000) + ' ms before green', ty + 34, 18, C.soft);

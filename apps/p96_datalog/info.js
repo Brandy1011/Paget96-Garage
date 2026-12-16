@@ -113,7 +113,8 @@ const INFO = {
         label: 'Start lights', title: 'How fast do you leave?', draw: D.lightsArt,
         text: 'With the car READY tap Start lights. Five red lights come on one after another and stay on for a time that is ' +
             'different every time, then all turn green.\n\nThe response is the time from green until the car moves, split into you ' +
-            '(green to the accelerator) and the car (accelerator to moving). Moving before green is too early.\n\nSettings, Start ' +
+            '(green to the accelerator) and the car (accelerator to moving). Moving one foot (30 cm) or 5 km/h before green is too ' +
+            'early; a creep less than that, back to a stop, is not, and after a creep the time is to the first foot, as on a strip.\n\nSettings, Start ' +
             'lights, also has a drag strip tree: Sportsman, three ambers 0.5 s apart and green 0.5 s after the last; Pro, all ' +
             'three at once and green 0.4 s later.',
         note: 'It does not count into the run\'s time. Only on a closed road or a strip.',

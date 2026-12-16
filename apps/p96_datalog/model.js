@@ -85,7 +85,19 @@ class Model {
             file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_runs.json') : null,
             length: () => this.setting('runLength'), rollout: () => this.setting('rollout') === true, window: () => this.ownWindow(), air: () => this.v, log: this.o.log, onLaunch: (t) => (this.isDemo() ? null : this.lights.launch(t)),
         });
-        this.lights = new StartLights();
+        // the start lights; each start's 40 ms log, the last 20, in a file (T478); the demo's are not kept
+        const startsFile = this.o.dataDir ? path.join(this.o.dataDir, 'datalog_starts.json') : null;
+        let starts = [];
+        try { if (startsFile) starts = JSON.parse(fs.readFileSync(startsFile, 'utf8')).starts || []; } catch (e) { /* first start */ }
+        this.lights = new StartLights({
+            starts: starts,
+            keep: () => !this.isDemo(),
+            save: (list) => {
+                if (!startsFile) return;
+                try { fs.writeFileSync(startsFile, JSON.stringify({ v: 1, starts: list })); }
+                catch (e) { if (this.o.log) this.o.log.warn('starts: ' + e.message); }
+            },
+        });
         this.realDyno = new PullLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_dyno.json') : null, air: () => this.v, log: this.o.log, hybrid: () => !!this.car().hybrid });
         this.demoDyno = null;
         // brake tests, 100 or 200 to 0 (T116): found in any stop, kept in a file; the demo its own, in memory
@@ -356,7 +368,9 @@ class Model {
             this.real.idle(t);
             this.clipRec.feed(t, v);
         }
-        this.lights.tick(t, this.log().state === 'ready', this.v.pedal);
+        // a creep before the green is too early only from one foot or 5 km/h (T478): the run's distance and the speed
+        const lv = this.log().live();
+        this.lights.tick(t, this.log().state === 'ready', this.v.pedal, { dist: lv.dist, speed: this.v.speed });
         // a word for each upshift (T282): the shift point and the limit of the moment, the same as the rev bar's
         const ug = demo ? 'upDemo' : 'upReal';
         if (!this[ug]) this[ug] = new M.UpshiftGrade();
