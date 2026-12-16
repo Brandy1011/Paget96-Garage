@@ -936,6 +936,7 @@ mgu.run({
             else S.checkedText = lastScanAt ? 'checked ' + (now - lastScanAt < 60000 ? 'just now' : Math.round((now - lastScanAt) / 60000) + ' min ago') : reading ? 'checking...' : 'not checked yet';
             S.faultMsg = faultMsg; S.faultMsgColor = faultMsgColor; S.serviceMsg = serviceMsg; S.serviceMsgColor = serviceMsgColor;
             S.savedText = savedText;
+            S.tyreSets = M.tyreSetsOf(P.tyreSets);                        // your own, the same with the demo on (T231)
             S.downBecause = d ? 'the rear left tyre and the stored charge air fault.' : '';
             if (!d && S.score.value != null && S.units) dailyScore(S.score.value);
             return S;
@@ -1040,6 +1041,7 @@ mgu.run({
             },
             askReset: (it) => askReset(it),
             askDone: (o) => askDone(o),
+            askTyreSets: () => askTyreSets(),
             togglePart: (p) => {
                 const on = P.parts.indexOf(p) >= 0;
                 P.parts = P.parts.filter((x) => x !== p); P.partsOff = P.partsOff.filter((x) => x !== p);
@@ -1237,8 +1239,18 @@ mgu.run({
                     // what the maintenance log holds for it (T231)
                     const before = M.doneLine(P.doneLog, o.key, settings.get('units'));
                     if (before) UI.fitText(cv, before, x, y + 280, 15, UI.C.dim, { literal: true }, w);
+                    // the km Health counts, last seen: no speed for 90 s while the engine runs (I171, T231)
+                    const now = Date.now(), stale = useDemo() || def.unit !== 'km' ? null : M.kmStale(live.speedAt, now, engineStopped());
+                    if (stale != null) UI.fitText(cv, live.speedAt ? 'Km last counted at ' + UI.T.hhmm(live.speedAt) + ': no speed from the car since.' : 'No speed from the car yet: the km are not counted.',
+                        x, y + (before ? 304 : 280), 15, UI.C.amber, { literal: true }, w);
                 },
                 buttons: byEngine ? [{ label: 'Close', kind: 'primary', run: closeDialog }] : [{ label: 'Close', run: closeDialog }, { label: 'Done today', kind: 'primary', run: () => {
+                    // a km count that stopped while the engine runs is not written into the log (I171, T231)
+                    const stale = useDemo() || def.unit !== 'km' ? null : M.kmStale(live.speedAt, Date.now(), engineStopped());
+                    if (stale != null) {
+                        return okDialog('Not saved', 'The km count is behind', (live.speedAt ? 'Health has had no speed from the car for ' + Math.round(stale / 60000) + ' min'
+                            : 'Health has had no speed from the car since it started') + ' while the engine runs, so its km may be short. Mark it done again once the car sends its speed, or with the engine off.', 'warm');
+                    }
                     P.done[o.key] = { km: P.km, engKm: P.engKm, t: Date.now() };
                     P.doneLog = M.logDone(P.doneLog, { key: o.key, km: P.km, t: Date.now() });
                     if (demo) demo.used[o.key] = 0;
@@ -1246,6 +1258,27 @@ mgu.run({
                     closeDialog();
                 } }] };
             openDialog(dlg);
+        }
+
+        /*
+         * Your tyre sets (I171, T231): summer, winter, all-season, each with its pressure and size per axle, and which
+         * one is on the car. Kept in health.json, never sent to the car.
+         */
+        let tyreSel = null;
+        function askTyreSets() {
+            const ts0 = M.tyreSetsOf(P.tyreSets);
+            tyreSel = ts0.on || tyreSel || M.TYRE_SETS[0][0];
+            const put = (ts) => { P.tyreSets = ts; save(); changed(); };
+            const step = (axle, f, dir) => put(M.tyreStep(P.tyreSets, tyreSel, axle, f, dir));
+            const h = {
+                sel: () => tyreSel,
+                pick: (k) => { tyreSel = k; changed(); },
+                step: step,
+                onCar: (on) => { const t = M.tyreSetsOf(P.tyreSets); t.on = on ? tyreSel : null; put(t); },
+            };
+            openDialog({ label: 'Tyre sets', title: 'Your tyre sets', h: 470,
+                body: VIEW.tyreSetsBody(() => P.tyreSets, () => settings.get('units'), h),
+                buttons: [{ label: 'Close', kind: 'primary', run: closeDialog }] });
         }
 
         /* ---------- reminders (I11): once a day per item, when Health is opened; and the widget ---------- */

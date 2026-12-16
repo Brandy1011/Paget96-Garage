@@ -512,6 +512,74 @@ function doneLine(log, key, units) {
     return 'Done before: ' + dayMonthYear(last.t) + (typeof last.km === 'number' ? ' at ' + distText(last.km, units) : '')
         + (mine.length > 1 ? ', ' + mine.length + ' times in all.' : '.');
 }
+/*
+ * The km Health counts may lag (I171, T231): the car sends its speed every second while it is polled, so no speed for
+ * KM_STALE_MS while the engine runs means the count stopped. Returns how long ago the last speed came (ms), or null when
+ * the count is fresh or the car stands with the engine off (then the km cannot have changed).
+ */
+const KM_STALE_MS = 90000;
+function kmStale(speedAt, now, engineOff) {
+    if (engineOff) return null;
+    if (!speedAt) return now;            // never had a speed while the engine runs: nothing counted yet
+    return now - speedAt >= KM_STALE_MS ? now - speedAt : null;
+}
+
+/*
+ * Tyre sets of your own (I171, T231): summer, winter and all-season, each with a pressure and a size per axle. Kept
+ * in health.json only, never sent to the car. A field never set is null; its first step starts from TYRE_FIELDS' start.
+ */
+const TYRE_SETS = [['summer', 'Summer'], ['winter', 'Winter'], ['allseason', 'All-season']];
+const TYRE_FIELDS = {
+    p: { min: 1.5, max: 4.0, step: 0.05, start: 2.4 },     // bar
+    w: { min: 135, max: 355, step: 10, start: 225 },       // mm
+    a: { min: 25, max: 85, step: 5, start: 45 },           // profile, % of the width
+    r: { min: 13, max: 23, step: 1, start: 18 },           // rim, inches
+};
+const TYRE_AXLES = ['front', 'rear'];
+function tyreSetsOf(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const on = TYRE_SETS.some((s) => s[0] === src.on) ? src.on : null;
+    const sets = {};
+    TYRE_SETS.forEach((s) => {
+        const a = src.sets && src.sets[s[0]] && typeof src.sets[s[0]] === 'object' ? src.sets[s[0]] : {};
+        sets[s[0]] = {};
+        TYRE_AXLES.forEach((ax) => {
+            const b = a[ax] && typeof a[ax] === 'object' ? a[ax] : {}, o = sets[s[0]][ax] = {};
+            Object.keys(TYRE_FIELDS).forEach((f) => {
+                const d = TYRE_FIELDS[f], v = b[f];
+                o[f] = typeof v === 'number' && isFinite(v) && v >= d.min - 1e-9 && v <= d.max + 1e-9 ? v : null;
+            });
+        });
+    });
+    return { on: on, sets: sets };
+}
+/** One step of one field (set, axle, field, dir +1 or -1): a field never set takes its start value first. */
+function tyreStep(ts, set, axle, field, dir) {
+    const out = tyreSetsOf(ts), d = TYRE_FIELDS[field], o = out.sets[set] && out.sets[set][axle];
+    if (!o || !d) return out;
+    const v = o[field] == null ? d.start : Math.round((o[field] + dir * d.step) * 100) / 100;
+    o[field] = Math.max(d.min, Math.min(d.max, v));
+    return out;
+}
+/** "225/45 R18" for one axle, or null while any part of the size is not set. */
+function tyreSizeText(ax) {
+    return ax && ax.w != null && ax.a != null && ax.r != null ? ax.w + '/' + ax.a + ' R' + ax.r : null;
+}
+/** One line for a set: "Summer: 225/45 R18 front, 255/40 R18 rear, 2.4 / 2.6 bar", or "Summer: not set yet". */
+function tyreSetText(ts, set, units) {
+    const t = tyreSetsOf(ts), s = t.sets[set], name = (TYRE_SETS.filter((x) => x[0] === set)[0] || [set, set])[1];
+    if (!s) return name + ': not set yet';
+    const u = UN.of(units), sf = tyreSizeText(s.front), sr = tyreSizeText(s.rear);
+    const parts = [];
+    if (sf && sr && sf === sr) parts.push(sf + ' all round');
+    else { if (sf) parts.push(sf + ' front'); if (sr) parts.push(sr + ' rear'); }
+    const pt = (b) => u.press(b).toFixed(u.pressD);
+    if (s.front.p != null && s.rear.p != null) parts.push(pt(s.front.p) + ' / ' + pt(s.rear.p) + ' ' + u.pressU);
+    else if (s.front.p != null) parts.push(pt(s.front.p) + ' ' + u.pressU + ' front');
+    else if (s.rear.p != null) parts.push(pt(s.rear.p) + ' ' + u.pressU + ' rear');
+    return name + ': ' + (parts.length ? parts.join(', ') : 'not set yet');
+}
+
 /** "3 Mar 2026" in the car's own time, as dayMonth. */
 function dayMonthYear(t) { return dayMonth(t) + ' ' + CT.carTime(t).getFullYear(); }
 /** After your interval has passed, a reminder each REMIND_KM km until the work is marked done (owner 2026-12-04 03:18). */
@@ -1146,6 +1214,7 @@ module.exports = {
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf,
+    kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
     CBS, RESETTABLE, parseWay, parseDue, dueMonth, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,

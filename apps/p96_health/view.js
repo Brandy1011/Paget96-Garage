@@ -7,7 +7,7 @@
  *
  *   S  model state, built by main.js (live) or demo.js: units, log, battery, cbs, pressures, ...
  *   V  { page, mode: 'main' | 'help' | 'settings', mem, unit, first, detail, histSel, dialog, helpSel, values }
- *   A  { tab, mem, unit, scroll, detail, back, save, askClear, askReset, askDone, togglePart, addPart, help, settings,
+ *   A  { tab, mem, unit, scroll, detail, back, save, askClear, askReset, askDone, askTyreSets, togglePart, addPart, help, settings,
  *        setting, helpTopic }
  *
  * Data colours are fixed (green ok, amber warm, red bad, blue info, orange data); only the chrome follows the ambient
@@ -798,13 +798,47 @@ function tyres(cv, S, V, A, t) {
         const o = M.WHEELS.filter((q) => q !== w).map((q) => cold[q] && cold[q][i] ? cold[q][i][1] : null).filter((x) => x != null);
         return o.length ? u.press(o.reduce((a, b) => a + b, 0) / o.length) : null;
     });
-    UI.chart(cv, rx, TOP, rw, 268, [
+    // your tyre sets (I171, T231): the one on the car, a tap opens all three
+    const ts = S.tyreSets || {}, onSet = ts.on ? (M.TYRE_SETS.filter((s) => s[0] === ts.on)[0] || [])[1] : null;
+    UI.rowTile(cv, rx, TOP + 214, rw, TILE_H, { icon: 'tyre', title: onSet ? onSet + ' tyres on the car' : 'Your tyre sets',
+        sub: onSet ? M.tyreSetText(ts, ts.on, (S.values || {}).units).replace(/^[^:]*: /, '') : 'Tap to keep summer, winter and all-season sets',
+        key: 'tyresets', onPress: () => A.askTyreSets() });
+    UI.chart(cv, rx, TOP, rw, 200, [
         { name: M.WHEEL_NAMES[w].toLowerCase(), color: ty.leak === w || ty.low === w ? 'warm' : 'ok', values: mine.length ? mine : [null, null] },
         { name: 'the other three', color: '#8c94a0', values: others.length ? others : [null, null] },
     ], { label: M.WHEEL_NAMES[w] + ', last 4 weeks', info: info('trend'), yTicks: 3, yUnit: u.pressU, xLabels: ['-4 w', '-3 w', '-2 w', '-1 w', 'now'], fill: false, legend: 'right' });
     UI.card(cv, rx, TOP + 282, rw, 110, 'What it means', { info: info('tyres') });
     cv.text(ty.text || 'Waiting for the tyre pressure sensors', rx + 20, TOP + 348, 19, col(ty.color === 'ok' ? 'ok' : ty.color || 'dim'), { font: 'bold', literal: true });
     cv.text(ty.hint || '', rx + 20, TOP + 376, 16, C.dim, { literal: true });
+}
+
+/**
+ * The body of the tyre sets dialog (I171, T231): the set picked, a pressure and a size per axle, whether it is on the
+ * car. get(): the stored record, units(): the Units setting, h: { sel(), pick(k), step(axle, field, dir), onCar(on) }.
+ */
+function tyreSetsBody(get, units, h) {
+    const cols = [['p', 'Pressure', 200], ['w', 'Width, mm', 150], ['a', 'Profile, %', 140], ['r', 'Rim, inch', 140]];
+    return (cv, x, y, w) => {
+        const ts = M.tyreSetsOf(get()), sel = h.sel(), s = ts.sets[sel], u = UNITS.of(units()), R = x + w, right = [];
+        let r0 = R;
+        for (let i = cols.length - 1; i >= 0; i--) { right[i] = r0; r0 -= cols[i][2] + 12; }
+        cv.text('Set', x, y + 28, 18, C.text, { font: 'bold', literal: true });
+        UI.segmented(cv, R, y + 22, M.TYRE_SETS, sel, h.pick, 'p96health|tyreset');
+        cols.forEach((c, i) => cv.text(c[1], right[i] - c[2] / 2, y + 74, 15, C.dim, { align: 'center', literal: true }));
+        M.TYRE_AXLES.forEach((ax, j) => {
+            const cy = y + 110 + j * 56, o = s[ax];
+            cv.text(ax === 'front' ? 'Front axle' : 'Rear axle', x, cy + 7, 18, C.text, { font: 'bold', literal: true });
+            cols.forEach((c, i) => {
+                const f = c[0], v = o[f];
+                const text = v == null ? '--' : f === 'p' ? u.press(v).toFixed(u.pressD) + ' ' + u.pressU : f === 'r' ? 'R' + v : String(v);
+                UI.stepper(cv, right[i], cy, null, { text: text, w: c[2], key: 'ts|' + ax + '|' + f,
+                    onMinus: () => h.step(ax, f, -1), onPlus: () => h.step(ax, f, 1) });
+            });
+        });
+        cv.text('On the car now', x, y + 222, 18, C.text, { font: 'bold', literal: true });
+        UI.toggle(cv, R, y + 216, ts.on === sel, h.onCar, 'p96health|tyreon');
+        UI.fitText(cv, 'Your own record for the season change, never sent to the car.', x, y + 268, 15, C.dim, { literal: true }, w - 240);
+    };
 }
 
 /* ---------- Fluids ---------- */
@@ -1277,4 +1311,4 @@ function draw(cv, S, V, A, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, clearDialog, clearedText, info, helpTopics, MEMS };
+module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, tyreSetsBody,clearDialog, clearedText, info, helpTopics, MEMS };

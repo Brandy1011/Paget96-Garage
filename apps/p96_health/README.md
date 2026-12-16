@@ -57,6 +57,9 @@ oil and spark plugs. While the Faults page is shown, the engine unit's OBD readi
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
+Your tyre sets (summer, winter, all-season, each with a pressure and a size per axle, and which is on the car) are kept
+by Health on the head unit, from the Tyres page; they are never sent to the car. Your intervals' "Done today" is not
+saved while the engine runs and the car has sent no speed for 90 s, as the km Health counts would be short.
 After each scan the Faults page says what is new, back, failed again or gone since the previous scan; a unit that
 did not answer both times is left out, so its faults never look gone.
 
