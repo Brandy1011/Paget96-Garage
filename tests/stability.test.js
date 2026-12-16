@@ -5,7 +5,7 @@
 const assert = require('assert');
 const path = require('path');
 const ROOT = path.join(__dirname, '..'), APP = path.join(ROOT, 'apps', 'p96_datalog');
-const { Stability, SETTING, request, check, modeOf } = require(path.join(APP, 'stability'));
+const { Stability, SETTING, request, check, modeOf, line, RESULTS } = require(path.join(APP, 'stability'));
 const { Model, APP_ROWS } = require(path.join(APP, 'model'));
 const { Recorder } = require(path.join(ROOT, 'kit', 'runtime', 'record'));
 const spec = require(path.join(APP, 'app.json'));
@@ -80,6 +80,21 @@ test('refused, or no link: said, nothing thrown', async () => {
     const r = rig({ refuse: true }).car('DSC_EIN').press('dtc'); await new Promise((f) => setImmediate(f));
     assert(/DSC button/.test(r.s.msg.text)); assert.strictEqual(r.s.ask, null);
     const q = rig({ nolink: true }).car('DSC_EIN').press('dtc'); assert(/DSC button/.test(q.s.msg.text));
+});
+test('every write leaves pasteable log lines: an attempt number and one result class each (T270)', async () => {
+    const logged = [], log = { info: (s) => logged.push(s), warn: (s) => logged.push(s) };
+    const mk = (o) => { const r = rig(o); r.s.o.log = log; return r; };
+    const r = mk().car('DSC_EIN').press('dtc'); await new Promise((f) => setImmediate(f)); r.car('TRAKTIONSMODUS_EIN');
+    mk({ refuse: true }).car('DSC_EIN').press('dtc'); await new Promise((f) => setImmediate(f));
+    mk({ nolink: true }).car('DSC_EIN').press('dtc');
+    mk().car('DSC_EIN').press('dtc').wait(4500);
+    const q = mk().car('DSC_EIN'); q.speed = 20; q.press('dtc');
+    const res = logged.filter((s) => /^dsc #\d+ /.test(s)).map((s) => s.replace(/^dsc #\d+ ([a-z-]+).*$/, '$1'));
+    assert.deepStrictEqual(res, ['asked', 'taken', 'followed', 'asked', 'refused', 'asked', 'no-link', 'asked', 'no-answer', 'blocked']);
+    res.forEach((x) => assert(x === 'asked' || RESULTS.indexOf(x) >= 0, x));
+    assert(logged.indexOf('dsc #1 asked: TRAKTIONSMODUS_EINSCHALTEN, it was on') >= 0, logged.join('\n'));
+    assert.strictEqual(line(3, 'taken'), 'dsc #3 taken');
+    assert(!logged.some((s) => /\d{1,3}\.\d{4,}|WBA|WBS|VIN/i.test(s)), 'no position and no VIN');
 });
 test('the demo: the buttons work, nothing is sent', () => {
     const r = rig(); r.demo = true; r.press('dtc'); assert.strictEqual(r.s.mode, 'dtc'); r.press('off').press('off'); assert.strictEqual(r.s.mode, 'off'); assert.deepStrictEqual(r.sent, []);
