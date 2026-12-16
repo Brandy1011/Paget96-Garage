@@ -28,6 +28,7 @@ const Limiter = require('./limiter');
 const Cold = require('./cold');
 const CM = require('./coldmark');
 const TM = require('./turnmark');
+const CE = require('./centre');
 const { ShownSpeed } = require('./shownspeed');
 const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
@@ -347,10 +348,10 @@ mgu.run({
         let redAttack = false;     // the red line reached on our cluster page, with hysteresis (T317)
         const slamState = { gear: null, until: 0 };     // the one shot flash between two numbered gears (T317)
         /** What the cluster shows now (panel-draw.js), from the car's values only: an unknown value is left out. */
-        function panelFrame(t) {
-            const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = UNITS.of(val('units'));
-            const mode = driveMode.now(), cls = modeClass(mode), ty = freshTyres(outer.tyres, Date.now()), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
-            const tiles = [
+        /** The cluster's values as tiles in the driver's units (our cluster page, Cluster Centre): an unknown one is null. */
+        function tilesOf(d, U) {
+            const n = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+            return [
                 { label: 'Oil', value: U.temp(n(d.oil)), unit: U.tempU, kind: 'arc', k: n(d.oil) === null ? null : (d.oil - 20) / 110, warn: n(d.oil) !== null && d.oil >= 130 },
                 { label: 'Coolant', value: U.temp(n(d.coolant)), unit: U.tempU, kind: 'arc', k: n(d.coolant) === null ? null : (d.coolant - 20) / 100, warn: n(d.coolant) !== null && d.coolant >= 115 },
                 { label: 'Gearbox', value: U.temp(n(outer.gearbox)), unit: U.tempU, kind: 'arc', k: n(outer.gearbox) === null ? null : (outer.gearbox - 20) / 110, warn: n(outer.gearbox) !== null && outer.gearbox >= 125 },
@@ -359,6 +360,11 @@ mgu.run({
                 { label: 'Accel g', value: n(d.gLong), decimals: 2, unit: 'g', kind: 'bar', k: n(d.gLong) === null ? null : Math.abs(d.gLong) / 1.2 },
                 { label: 'Outside', value: U.temp(outer.outside), unit: U.tempU, kind: 'num' },
             ];
+        }
+        function panelFrame(t) {
+            const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = UNITS.of(val('units'));
+            const mode = driveMode.now(), cls = modeClass(mode), ty = freshTyres(outer.tyres, Date.now()), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
+            const tiles = tilesOf(d, U);
             return {
                 look: val('clusterLook') === 'tiles' ? 'tiles' : 'theme',
                 speed: n(f.speed) === null ? null : U.speed(f.speed), speedUnit: U.speedU, limit: f.limit && n(f.limit.limit) !== null && f.limit.limit !== 255 ? { value: Math.round(U.speed(f.limit.limit) / 5) * 5 } : null,
@@ -383,7 +389,7 @@ mgu.run({
             panel.show(on, on ? panelFrame(now()) : null);
         }, true), 1000 / 15);
         // the cold engine mark (T215): BMW's cluster, our oil, only while the HUD is off or shown (F214: the HUD wins)
-        const coldMark = new CM.ColdMark(log), turnMark = new TM.TurnMark(log);
+        const coldMark = new CM.ColdMark(log), turnMark = new TM.TurnMark(log), centre = new CE.Centre(log), centreTrend = new CE.Trend();
         let hudShownSeen = false;
         setInterval(guard.wrap('coldmark', () => {
             const d = car.data() || {}, U = UNITS.of(val('units'));
@@ -404,6 +410,18 @@ mgu.run({
             const t = turnSet && registered && !guard.tripped() && !usingDemo() && car.carPresent() ? turnNow() : null;
             const tOn = !!t && TM.wanted({ setting: turnSet, panel: panelOn(), held: glass.mode !== 'off' && !/^shown/.test(hudState), turn: t });
             turnMark.show(tOn, tOn ? t : null);
+            // Cluster Centre (T280): two or four temperatures with their last two minutes, the same rules
+            if (!car.carPresent()) { centre.reset(); centreTrend.clear(); }
+            if (glass.mode !== 'off' && !/^shown/.test(hudState) && (hudShownSeen || centre.says() === 'shown')) centre.hudLost();
+            const cn = Number(val('clusterCentre')) || 0;
+            let cells = null;
+            if (cn > 0 && registered && !guard.tripped() && !usingDemo() && car.carPresent()) {
+                const tiles = tilesOf(d, U);
+                tiles.forEach((x) => centreTrend.feed(x.label, x.value, Date.now()));
+                cells = CE.cellsOf(tiles, cn, centreTrend);
+            }
+            const cOn = !!cells && CE.wanted({ setting: cn, panel: panelOn(), held: glass.mode !== 'off' && !/^shown/.test(hudState), cells: cells });
+            centre.show(cOn, cOn ? { cells: cells } : null);
         }, true), 1000);
 
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false };
@@ -470,7 +488,7 @@ mgu.run({
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.centre = centre.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)

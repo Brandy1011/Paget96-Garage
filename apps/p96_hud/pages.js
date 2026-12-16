@@ -43,6 +43,8 @@ const APP_ROWS = [
     { key: 'clusterCold', label: 'Cold engine mark', hint: 'A blue thermometer and the oil temperature on BMW\'s cluster while the engine runs and the oil is under 90 °C. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // T437: the next turn on a card low in BMW's cluster, over the map; the HUD comes first (F214)
     { key: 'clusterTurn', label: 'Turn on cluster', hint: 'The next turn, its distance and the road on a card low in the middle of BMW\'s cluster while a route runs. Shown while the HUD is off or on the glass', type: 'bool', default: false },
+    // T280: temperatures with their last two minutes in the middle of BMW's cluster; the HUD comes first (F214)
+    { key: 'clusterCentre', label: 'Cluster Centre', hint: 'Oil, coolant, gearbox oil and outside temperature with a line of their last two minutes, in the middle of BMW\'s cluster (set it to Map view). Shown while the HUD is off or on the glass', type: 'choice', default: 0, options: [[0, 'Off'], [2, 'Two values'], [4, 'Four values']] },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
     // T433: the Track layout's lights as today's segments, or ten lamps in stages (blue building, green to shift, red at the limit)
@@ -228,6 +230,15 @@ function pageHud(cv, f, st, act) {
             : m === 'wait' ? ['Turn on cluster: waiting for the car\'s display (two minutes after it is up)', C.amber]
             : m === 'shown' ? ['Turn on cluster: the next turn is on the cluster', C.green]
             : ['Turn on cluster: shown while a route runs', C.dim];
+        UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
+    } else if (Number(s.clusterCentre) > 0 && s.clusterCold !== true) {
+        // Cluster Centre on BMW's cluster (centre.js, T280)
+        const m = String(st.centre || 'off');
+        const cl = m === 'held: HUD' ? ['Cluster Centre: off for this drive, the HUD comes first', C.dim]
+            : m === 'blocked' ? ['Cluster Centre: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
+            : m === 'wait' ? ['Cluster Centre: waiting for the car\'s display (two minutes after it is up)', C.amber]
+            : m === 'shown' ? ['Cluster Centre: on the cluster. Set the cluster\'s middle to Map view to see it whole', C.green]
+            : ['Cluster Centre: shown once the car sends a temperature', C.dim];
         UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
     } else if (s.clusterCold === true) {
         // the cold engine mark on BMW's cluster (coldmark.js, T215)
