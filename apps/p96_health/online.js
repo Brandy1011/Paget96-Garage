@@ -72,13 +72,17 @@ function failWords(e) {
     return code;
 }
 
-/** One GET of https://HOST + p through the lease's DNS: the body as text, or an Error with a reason a person reads. */
-function get(p, dnsServers, loose) {
+/**
+ * One GET of https://HOST + p through the lease's DNS: the body as text (null for a 404), or an Error with a reason a
+ * person reads. waitMs: the most it waits (the Self check's shorter one, T497), else WAIT_MS.
+ */
+function get(p, dnsServers, loose, waitMs) {
+    const WAIT = waitMs || WAIT_MS;
     return new Promise((resolve, reject) => {
         const lookup = lookupVia(dnsServers);
         let done = false;
         const end = (e, v) => { if (done) return; done = true; clearTimeout(t); if (e) reject(e); else resolve(v); };
-        const req = https.get({ host: HOST, path: p, lookup: lookup, servername: HOST, rejectUnauthorized: !loose, timeout: WAIT_MS,
+        const req = https.get({ host: HOST, path: p, lookup: lookup, servername: HOST, rejectUnauthorized: !loose, timeout: WAIT,
             headers: { 'User-Agent': 'Paget96-Garage-Health', Accept: 'application/json' } }, (res) => {
             if (loose) {
                 const s = res.socket, c = s && s.getPeerCertificate && s.getPeerCertificate();
@@ -92,7 +96,7 @@ function get(p, dnsServers, loose) {
             res.on('end', () => end(null, Buffer.concat(parts).toString('utf8')));
             res.on('error', end);
         });
-        const t = setTimeout(() => { req.abort(); end(new Error('no answer in time')); }, WAIT_MS);
+        const t = setTimeout(() => { req.abort(); end(new Error('no answer in time')); }, WAIT);
         req.on('error', (e) => end(e));
     });
 }
@@ -187,4 +191,4 @@ async function fetchTexts(dataDir, units, o) {
     return { got: got, missing: missing, error: error, texts: texts };
 }
 
-module.exports = { lease, fetchTexts, load, clean, codeKey, lookupVia, failWords, datesOnly, HOST, BASE, CLOCK_FLOOR };
+module.exports = { lease, get, fetchTexts, load, clean, codeKey, lookupVia, failWords, datesOnly, HOST, BASE, CLOCK_FLOOR };

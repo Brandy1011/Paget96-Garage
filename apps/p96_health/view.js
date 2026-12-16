@@ -29,7 +29,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -743,6 +743,37 @@ function headUnit(cv, S) {
     });
 }
 
+/* ---------- Self check (T497): twelve rows to photograph instead of SSH, on a tap ---------- */
+
+const CHECK_COL = { ok: 'ok', warm: 'warm', bad: 'bad', not: 'dim' };
+const CHECK_WORD = { ok: 'OK', warm: 'CHECK', bad: 'FAILED', not: 'NOT CHECKED' };
+function selfCheckPage(cv, S, V, A) {
+    const c = S.check || {}, hh = UI.hh(), rows = c.rows || [];
+    UI.card(cv, X0, TOP, X1 - X0, hh, 'Self check', { info: info('selfcheck') });
+    // the button, top right: Check, or Checking while it runs
+    const label = c.running ? 'Checking...' : c.rows ? 'Check again' : 'Check', bw = Math.ceil(cv.textWidth(label, 18, { font: 'bold' })) + 48;
+    const bx = X1 - 20 - bw, by = TOP + 14;
+    ctlFace(cv, bx, by, bw, 44, 'ctl');
+    cv.text(label, bx + bw / 2, by + 29, 18, c.running ? C.dim : C.accent, { font: 'bold', align: 'center', literal: true });
+    if (cv.target && !c.running) cv.target(bx, by, bw, 44, A.selfCheck, 'selfcheck', 24);
+    const sub = c.at ? 'Checked ' + M.dateText(c.at) + ', ' + UI.T.hhmm(c.at) + '. Take a photo of this page for support.'
+        : 'Twelve checks of the head unit, the car link and the internet, in about 8 s. The internet ones ask only our own pages, nothing about the car.';
+    UI.fitText(cv, sub, X0 + 20, TOP + 74, 15, C.dim, { literal: true }, X1 - X0 - 60 - bw);
+    if (!rows.length) {
+        cv.text(c.running ? 'Checking...' : 'Tap Check to run it.', X0 + 20, TOP + 130, 18, C.dim, { literal: true });
+        return;
+    }
+    // two columns of six; a row: its state's dot, its name, its word, and what was found under it
+    const half = Math.ceil(rows.length / 2), cw = Math.floor((X1 - X0 - 60) / 2), step = Math.max(44, Math.floor((hh - 112) / half));
+    rows.forEach((r, i) => {
+        const x = X0 + 20 + (i < half ? 0 : cw + 20), y = TOP + 116 + (i % half) * step, k = col(CHECK_COL[r.state] || 'dim');
+        cv.circle(x + 6, y - 6, 6, k);
+        cv.text(r.name, x + 22, y, 17, C.text, { font: 'bold', literal: true });
+        cv.text(CHECK_WORD[r.state] || '', x + cw - 4, y, 13, k, { font: 'bold', spacing: 1, align: 'right', literal: true });
+        UI.fitText(cv, r.text, x + 22, y + 21, 14, r.state === 'not' ? C.dim : C.soft, { literal: true }, cw - 30);
+    });
+}
+
 /* ---------- Service ---------- */
 
 function service(cv, S, V, A, t) {
@@ -1375,7 +1406,7 @@ function appRowsFor(S) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

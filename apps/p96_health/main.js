@@ -66,6 +66,7 @@ const Keep = require('./keep');            // health.json with a .bak, a damaged
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
+const SC = require('./selfcheck');        // twelve rows to photograph instead of SSH (T497)
 const { Guard } = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // its own timers, guarded (T656)
 
 const PT = 'de.bmw.powertrain.Powertrain', VI = 'de.bmw.infrastructure.VehicleInformation', DDS = ClusterGear.DISPLAY_IFACE;
@@ -159,9 +160,9 @@ mgu.run({
          * was 0. The car sends no new engine speed while the engine stands, so "within 5 s" said "running or not known" to an
          * engine that was off (owner 2026-12-09 04:33: "motor ugasen, i dalje pokazuje da ugasim motor").
          */
-        let carState = null;
+        let carState = null, sigAt = 0;     // sigAt: when the car last sent a value (the Self check, T497)
         const engineStopped = () => !(live.speed > 0.5) && (carState != null && carState <= 7 ? !(live.rpm > 0 && Date.now() - live.rpmAt < 3000) : live.rpm === 0);
-        const stateNow = (v) => { const n = Sleep.stateOf(v); if (n !== null) carState = n; };
+        const stateNow = (v) => { sigAt = Date.now(); const n = Sleep.stateOf(v); if (n !== null) carState = n; };
         ctx.signals.watch('de.bmw.infrastructure.VehicleCondition', '1', { VehicleCondition: stateNow, vehicleConditionNoCrc: stateNow }, log, { pollMs: 2000 }).catch(() => {});
 
         const link = new HealthLink(ctx.signals, log, { engineStopped: engineStopped });
@@ -170,7 +171,7 @@ mgu.run({
         const unitWatch = new Live.Units();            // which unit answers (lib/live.js, T51)
         const plaus = new PL.Plausible();              // each unit's timing and odd values (T55)
         const busc = new BC.BusCheck(P.busLearned);    // the car's own broadcasts against each other, no requests (T124)
-        bus.onChange((id, v) => { if (id === 'gLong') busc.feed('gLong', v, Date.now()); });
+        bus.onChange((id, v) => { sigAt = Date.now(); if (id === 'gLong') busc.feed('gLong', v, Date.now()); });
         const reader = new Reads.Reader({
             // a read while the screen is not shown is not sent (undefined): it never counts as a unit that does not answer
             read: (addr, did) => (link.shown ? link.read(addr, did) : Promise.resolve(undefined)),
@@ -796,6 +797,37 @@ mgu.run({
             huNone = headunit.read(Date.now()) === null;
             changed();
         }
+        /*
+         * Self check (T497): on a tap only, every row at once, done within 8 s. The internet rows ask our own pages, the
+         * host Describe faults asks, and send nothing about the car; the rest read what Health has or one small file.
+         */
+        const check = { rows: null, at: null, running: false };
+        let drawnAt = 0;
+        async function selfCheck() {
+            if (check.running) return;
+            check.running = true; changed();
+            try { await selfCheckRun(); } finally { check.running = false; changed(); }
+        }
+        async function selfCheckRun() {
+            const l = Online.lease(ctx.dataDir);
+            const dnsOf = () => new Promise((res, rej) => Uplink.lookupVia(l.dns, { allMs: SC.NET_MS })(Online.HOST, (e, a) => (e ? rej(new Error(Online.failWords(e))) : res(a))));
+            const facts = await SC.gather({
+                lease: () => l,
+                dns: () => (l ? dnsOf() : null),
+                tls: () => (l ? Online.get(Online.BASE + 'MANIFEST.json', l.dns, false, SC.NET_MS).then(() => true, (e) => { throw new Error(Online.failWords(e)); }) : null),
+                clock: () => ({ now: Date.now(), floor: Online.CLOCK_FLOOR }),
+                link: () => !!link.available,
+                units: () => (live.units ? live.units.length : null),
+                signals: () => (sigAt ? Date.now() - sigAt : null),
+                saved: () => { try { return Date.now() - fs.statSync(FILE).mtime.getTime(); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } },
+                dataBytes: () => fs.readdirSync(ctx.dataDir).reduce((n, f) => { try { const s = fs.statSync(path.join(ctx.dataDir, f)); return n + (s.isFile() ? s.size : 0); } catch (e) { return n; } }, 0),
+                storage: () => storageNow(),
+                freeMb: () => HU.HeadUnit.free(),
+                renderer: () => ({ kind: settings.get('renderer'), drawnMs: drawnAt ? Date.now() - drawnAt : null }),
+            }, { deadlineMs: SC.DEADLINE_MS });
+            check.rows = SC.rows(facts); check.at = Date.now();
+            log.info('self check: ' + SC.logLine(check.rows));
+        }
         /** The free memory for the Overview: one small file, at most every 10 s while the screen is shown. */
         function freeNow(now) {
             if (shown && Math.abs(now - freeAt) >= 10000) { freeAt = now; freeMb = HU.HeadUnit.free(); }
@@ -940,6 +972,7 @@ mgu.run({
             else S.checkedText = lastScanAt ? 'checked ' + (now - lastScanAt < 60000 ? 'just now' : Math.round((now - lastScanAt) / 60000) + ' min ago') : reading ? 'checking...' : 'not checked yet';
             S.faultMsg = faultMsg; S.faultMsgColor = faultMsgColor; S.serviceMsg = serviceMsg; S.serviceMsgColor = serviceMsgColor;
             S.savedText = savedText;
+            S.check = { rows: check.rows, at: check.at, running: check.running };   // the head unit's own, demo or not
             S.tyreSets = M.tyreSetsOf(P.tyreSets);                        // your own, the same with the demo on (T231)
             S.downBecause = d ? 'the rear left tyre and the stored charge air fault.' : '';
             if (!d && S.score.value != null && S.units) dailyScore(S.score.value);
@@ -985,6 +1018,7 @@ mgu.run({
         const A = {
             tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
+            selfCheck: safe('self check', selfCheck),
             misfires: (off) => { V.mfOff = off; changed(); },
             evSel: (i) => { V.evSel = i; changed(); },
             events: (off) => { V.evOff = off; V.evSel = off; changed(); },
@@ -1359,6 +1393,7 @@ mgu.run({
             drawnVersion = version;
             UI.frameDrawn(cv, sig, now);
             await ui.image('MAIN_GFX', cv);
+            drawnAt = Date.now();
         }
         if (ctx.onTab) ctx.onTab((i) => {
             const pages = M.pagesFor(S.caps, S), pick = UI.menuPick(pages, i);

@@ -57,6 +57,11 @@ oil and spark plugs. While the Faults page is shown, the engine unit's OBD readi
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
+The Self check page, last, runs twelve checks when you tap Check, all done within 8 s: the internet uplink, the name
+lookup and a secure connection to our own pages, the clock, the diagnostic link, the control units of the last scan,
+the car's signals, Health's saved data and its folder, the storage wear, the free memory and the screen. Each row says
+OK, CHECK, FAILED or NOT CHECKED with why, to photograph for support instead of logging in over SSH. On screen only;
+the internet checks ask our own pages, the same as Describe faults, and send nothing about the car.
 For people who reach the head unit over SSH, the Share page shows its own IPv4 addresses, the devices it already
 talks to on those networks (the kernel's own neighbour table, read as a file, no request sent, no hardware address
 shown) and the address range and mask a laptop needs; on screen only, never in the report or its QR code.

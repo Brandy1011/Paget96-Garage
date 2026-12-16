@@ -529,12 +529,12 @@ test('capabilities: found once, a miss never takes a yes back, pages follow them
     assert.strictEqual(M.found(c, 'tpms', false), false);
     assert.strictEqual(c.tpms, true);
     // the engine pages stay until the engine unit has answered (a tap on them must open them, owner 2026-11-27 12:01)
-    assert.deepStrictEqual(M.pagesFor({}, {}), [0, 8, 9, 10, 6, 7, 12]);
-    assert.deepStrictEqual(M.pagesFor({ faults: true, soc: true }, {}), [0, 1, 2, 8, 9, 10, 6, 7, 12]);
+    assert.deepStrictEqual(M.pagesFor({}, {}), [0, 8, 9, 10, 6, 7, 12, 13]);
+    assert.deepStrictEqual(M.pagesFor({ faults: true, soc: true }, {}), [0, 1, 2, 8, 9, 10, 6, 7, 12, 13]);
     const none = {}; M.ENGINE_CAPS.forEach((k) => { none[k] = false; });
-    assert.deepStrictEqual(M.pagesFor(none, {}), [0, 6, 7, 12]);
-    assert.deepStrictEqual(M.pagesFor({ knock: true }, { engine: { engine: false } }), [0, 6, 7, 12]);
-    assert.deepStrictEqual(M.pagesFor(M.ALL_CAPS, {}), [0, 1, 2, 11, 3, 4, 5, 8, 9, 10, 6, 7, 12]);
+    assert.deepStrictEqual(M.pagesFor(none, {}), [0, 6, 7, 12, 13]);
+    assert.deepStrictEqual(M.pagesFor({ knock: true }, { engine: { engine: false } }), [0, 6, 7, 12, 13]);
+    assert.deepStrictEqual(M.pagesFor(M.ALL_CAPS, {}), [0, 1, 2, 11, 3, 4, 5, 8, 9, 10, 6, 7, 12, 13]);
 });
 test('capabilities: what the car does not report is left out of items, score and report', () => {
     const s = DEMO.state(Date.now());
@@ -1136,6 +1136,21 @@ test('rear M differential (T448): only the known variants, no value is never a n
     const tc2 = textCanvas();
     VIEW.draw(tc2.cv, S, { page: 5, mode: 'main', values: {} }, A, 0);
     assert.ok(tc2.texts.indexOf('Reading from the rear differential...') >= 0);
+});
+test('Self check page (T497): a Check button before the first run, then twelve rows with their state words', () => {
+    const VIEW = require(path.join(APP, 'view')), SC = require(path.join(APP, 'selfcheck'));
+    const S = DEMO.state(Date.now());
+    S.demo = false; S.caps = M.ALL_CAPS;
+    M.derive(S, {}, () => '');
+    const A = new Proxy({}, { get: () => () => {} });
+    S.check = { rows: null, at: null, running: false };
+    const tc = textCanvas();
+    VIEW.draw(tc.cv, S, { page: M.SELFCHECK_PAGE, mode: 'main', values: {} }, A, 0);
+    ['Check', 'Tap Check to run it.'].forEach((s) => assert.ok(tc.texts.indexOf(s) >= 0, s + ' in ' + tc.texts.join(' | ')));
+    S.check = { rows: SC.rows({ link: { ok: true, value: true } }), at: Date.now(), running: false };
+    const tc2 = textCanvas();
+    VIEW.draw(tc2.cv, S, { page: M.SELFCHECK_PAGE, mode: 'main', values: {} }, A, 0);
+    ['Check again', 'Internet uplink', 'Diagnostic link', 'Screen', 'OK', 'NOT CHECKED', 'open'].forEach((s) => assert.ok(tc2.texts.indexOf(s) >= 0, s + ' in ' + tc2.texts.join(' | ')));
 });
 
 (async () => {

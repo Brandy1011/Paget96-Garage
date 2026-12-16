@@ -1132,7 +1132,7 @@ function found(caps, k, yes) {
 }
 /** The pages this car has something for (indexes into the tab list: Overview, Faults, Battery, Service, Tyres, Fluids, History, Share, Engine, Drive check, Misfires). */
 /** The Charging page's index in view.js TABS (added last, so the others keep theirs). */
-const CHARGING_PAGE = 11, HEADUNIT_PAGE = 12;
+const CHARGING_PAGE = 11, HEADUNIT_PAGE = 12, SELFCHECK_PAGE = 13;
 function pagesFor(caps, S) {
     const out = [0];
     if (has(caps, 'faults')) out.push(1);
@@ -1147,7 +1147,7 @@ function pagesFor(caps, S) {
     if (!engineNo && !(S && S.engine && S.engine.engine === false)) {
         out.push(8, 9, 10);   // Engine, Drive check, Events (what happened, one after the other)
     }
-    out.push(6, 7, HEADUNIT_PAGE);   // Head unit last: the screen's own computer, not the car
+    out.push(6, 7, HEADUNIT_PAGE, SELFCHECK_PAGE);   // Head unit and its Self check last: the screen's own computer, not the car
     return out;
 }
 
@@ -1289,7 +1289,7 @@ module.exports = {
     noValueDrop, noValueWords, NO_VALUE_MS,
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
-    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
+    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE,
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
