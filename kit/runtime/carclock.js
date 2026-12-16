@@ -20,7 +20,8 @@ const fs = require('fs');
 const path = require('path');
 
 const KOMBI = 'de.bmw.infotainment.KombiIF';
-const SHARED = '/tmp/mgu-car-tz.json';
+// '/tmp' on the head unit; on a Windows PC the system temp folder, not a folder at the drive's root (T649)
+const SHARED = path.join(process.platform === 'win32' ? require('os').tmpdir() : '/tmp', 'mgu-car-tz.json');
 const WATCH_MS = 120000;
 const DAY_MS = 86400000;
 const QUARTER_MS = 900000;

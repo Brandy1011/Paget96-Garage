@@ -17,7 +17,8 @@ const fs = require('fs');
 const path = require('path');
 
 const POLL_MS = 200, PREFIX = 'mgu-panic-';
-const dir = () => process.env.MGU_PANIC_DIR || '/tmp';
+// '/tmp' on the head unit; on a Windows PC (emulator, tests) the system temp folder, not a folder at the drive's root (T649)
+const dir = () => process.env.MGU_PANIC_DIR || (process.platform === 'win32' ? require('os').tmpdir() : '/tmp');
 
 /** The newest flag of any app: { on, at, by } (off when there is none). */
 function read() {

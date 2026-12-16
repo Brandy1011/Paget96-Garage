@@ -84,7 +84,8 @@ const RUN_TAG = Date.now().toString(36);
 // eMMC: /tmp is tmpfs (one mount for every process), and the HMI takes a frame from there as from the app's resource
 // folder, as long as it can read it (the folder and the files world-readable; mode 0770 gets RESOURCE_ERROR). Up to 4
 // rotating files an image, so this stays a few hundred KB. A head unit that refuses one: the resource folder again.
-const FRAME_DIR = path.join('/tmp', 'mgu-frames-' + SPEC.id + '-' + (process.getuid ? process.getuid() : 0));
+// On a Windows PC (emulator, pictures, tests) '/tmp' is a folder at the root of the drive: the system temp folder there (T649).
+const FRAME_DIR = path.join(process.platform === 'win32' ? require('os').tmpdir() : '/tmp', 'mgu-frames-' + SPEC.id + '-' + (process.getuid ? process.getuid() : 0));
 let frameRam = null;                    // null: not tried yet; true: frames in FRAME_DIR; false: in the resource folder
 // drop drawn frames left by earlier runs
 try { fs.readdirSync(RHMI_RES).filter((f) => /^dyn_/.test(f)).forEach((f) => { try { fs.unlinkSync(path.join(RHMI_RES, f)); } catch (e) {} }); } catch (e) {}
