@@ -16,7 +16,8 @@
  *     lib/drivemode.js); EnvironmentalInformation ExteriorTemperature
  *   the engine unit, 22 <DID> (several in one request, lib/reads.js) through the kit's read-only link, while the screen is shown (exlink.js):
  *     soot, ash, filter load and temperature, exhaust after the catalyst, exhaust camshaft, load (model.js CATALOG);
- *     with the screen closed only load and exhaust temperature, once a second, while a rule on them can decide a flap
+ *     with the screen closed and the engine running: the filter (soot, load, temperature) every 5 s, so a regeneration
+ *     on the road is seen; and load and exhaust temperature once a second, while a rule on them can decide a flap
  *
  * The one write (D21): the exhaust flap, 2F 60 FD on the engine unit (exlink.js check() lets nothing else through),
  * only when the flap control is armed in Settings (Simulated by default), on a button press, a change of what the
@@ -161,6 +162,7 @@ mgu.run({
                 if (M.keepDrive(P, drive)) save();
             }
             warmRec = null;
+            if (P.traces) save();
         }
         const bg = [
             [CDS, {
@@ -249,7 +251,7 @@ mgu.run({
             .then((all) => log.info('signals: ' + all.map((s) => s.iface.split('.').pop() + (s.error ? ' (' + s.error + ')' : '')).join(', ')))
             .catch((e) => log.warn('signals: ' + e));
 
-        /* ---------- the engine unit's values while the screen is shown (the rules' few in the background: bgTick) ---------- */
+        /* ---------- the engine unit's values while the screen is shown (the filter and the rules' few in the background: bgTick) ---------- */
         let shown = false, reading = false;
         const pick = {};                 // value -> the catalog entry that answered
         let catNow = null;
@@ -304,8 +306,9 @@ mgu.run({
         const engineSlow = () => ['ambient', 'fuelSince'].concat(M.INJ.slice(0, Math.min(6, Number(engineFacts().cylinders) || 6)));
         const enginePage = () => { try { return V.page === M.ENGINE && V.mode === 'main'; } catch (e) { return false; } };
         let slowAt = 0;
-        let engineNow = null;            // the engine of the last frame: the regeneration's temperatures follow its filter
-        const regen = new M.Regen(P.regens, () => E.filterFigures(engineNow), P.sinceKm);
+        // the regeneration's temperatures follow the car's own filter, with the screen never opened too
+        const realFigures = () => M.regenFigures(M.engineFor(engineFacts(), caps(), P.setup));
+        const regen = new M.Regen(P.regens, realFigures, P.sinceKm);
         async function readLoop() {
             if (reading) return;
             reading = true;
@@ -356,12 +359,23 @@ mgu.run({
                 await obd('catT1', 0x3C, E.parseCatTemp); await obd('catT2', 0x3D, E.parseCatTemp);
             }
         }
+        /** The regenerations kept once one ended. */
+        function keepRegens() {
+            if (!regen.changed) return;
+            regen.changed = false; P.regens = regen.history; save(); changed();
+            const r = P.regens[0];
+            if (r && !r.unseen) log.info('regeneration over: ' + r.mins + ' min, soot ' + r.sootBefore + ' to ' + r.sootAfter + ' g, highest ' + r.peak + ' °C' + (r.cut ? ', cut short' : ''));
+        }
         let lastSootAt = 0, lastLoadAt = 0, lastLoadKm = -1e9, lastAshKm = -1e9;
         function afterRead() {
-            const now = Date.now();
-            regen.feed(now, { pfTemp: fresh('pfTemp'), soot: fresh('soot'), load: fresh('load'), km: Math.round(P.km), odo: P.km,
+            const now = Date.now(), was = regen.cur, hidden = !shown;
+            // a car that refuses the filter's temperature: the exhaust's after the catalyst, which is what enters the filter
+            const pf = fresh('pfTemp') != null ? fresh('pfTemp') : caps().pfTemp === false ? fresh('egt') : null;
+            if (drive) P.traces = M.filterTrace(P.traces, drive.start, { pfTemp: pf, soot: fresh('soot') }, hidden, realFigures().hot);
+            regen.feed(now, { pfTemp: pf, soot: fresh('soot'), load: fresh('load'), km: Math.round(P.km), odo: P.km,
                 state: fresh('regenState'), sinceKm: fresh('sinceKm', 5000) });
-            if (regen.changed) { regen.changed = false; P.regens = regen.history; save(); }
+            if (regen.cur && !was) log.info('regeneration started: soot ' + regen.cur.sootBefore + ' g, filter ' + Math.round(regen.cur.peak) + ' °C' + (hidden ? ', screen closed' : ''));
+            keepRegens();
             // the counter is kept, so one that finished with the app closed is noticed at the next start
             if (regen.since != null && (P.sinceKm == null || Math.abs(P.sinceKm - regen.since) >= 1)) { P.sinceKm = regen.since; save(); }
             // the longest stretch between two the app saw, for the bar on the engine page (T453)
@@ -380,11 +394,11 @@ mgu.run({
             const cat = fresh('catO2', 60000);
             if (cat != null || fresh('egt') != null) P.setupFound = Object.assign(P.setupFound || {}, { cat: true });
             if (fresh('soot') != null) P.setupFound = Object.assign(P.setupFound || {}, { opf: true });
-            // the cold start's warm-up curve, every 5 s for 5 minutes (needs the screen: the exhaust is read only then)
+            // the cold start's warm-up curve, every 5 s for 5 minutes, with the screen closed too
             if (warmRec) {
                 const s = Math.round((now - warmRec.start) / 1000), egt = fresh('egt'), cl = fresh('coolant', 60000);
                 const lastS = warmRec.curve.length ? warmRec.curve[warmRec.curve.length - 1][0] : -5;
-                if (egt != null && s - lastS >= 5) warmRec.curve.push([s, Math.round(egt), cl == null ? null : Math.round(cl)]);
+                if (egt != null && s - lastS >= 4) warmRec.curve.push([s, Math.round(egt), cl == null ? null : Math.round(cl)]);
                 if (s > 300) {
                     if (warmRec.curve.length > 10) {
                         P.warm = warmRec.curve; P.warmWhen = 'Last cold start, ' + M.clock(warmRec.start); P.warmOutside = warmRec.outside;
@@ -504,20 +518,29 @@ mgu.run({
          * With the screen closed, AUTO keeps working (D25): the values a switched-on rule needs from the engine unit (load,
          * exhaust temperature; F34) are read about once a second, only while a real flap is in AUTO and the engine runs
          * (the rpm broadcast): a parked car is never asked, so it can sleep (F82).
+         *
+         * The filter is read too, every 5 s while the engine runs: a regeneration comes on the road, with the map or
+         * another app on the display, and before that none of those was seen (owner 2026-12-16).
          */
-        let bgBusy = false;
+        let bgBusy = false, watchAt = 0;
         async function bgTick() {
+            // the engine off for 2 minutes during one: kept now, the head unit may be off before the next drive
+            if (regen.idle(Date.now())) keepRegens();
             if (shown || reading || bgBusy) return;
             const auto = !useDemo() && caps().flap && fresh('rpm') > 0 && control.sides().some((s) => modeOf(s) === 'AUTO');
-            const keys = auto ? rules.diagKeys() : [];
-            link.setBackground(keys.length > 0);
+            const watch = useDemo() ? [] : M.watchKeys({ caps: caps(), fuel: engineFacts().fuel, running: fresh('rpm') > 0 });
+            const due = watch.length > 0 && Math.abs(Date.now() - watchAt) >= M.WATCH_MS - 500;      // (the tick is a second)
+            const keys = Array.from(new Set((auto ? rules.diagKeys() : []).concat(due ? watch : [])));
+            link.setBackground(keys.length > 0 || watch.length > 0);
             if (!keys.length) return;
+            if (due) watchAt = Date.now();
             bgBusy = true;
             try {
                 await getLink();
                 if (link.available && !shown) {
                     const got = await readValues(keys);
                     Object.keys(got).forEach((k) => { if (got[k] !== null) put(k, got[k]); });
+                    if (due && !shown) afterRead();
                 }
             } catch (e) { log.warn('background values: ' + e); }
             bgBusy = false;
@@ -566,7 +589,6 @@ mgu.run({
                     flapLog: P.flapLog, flapWeekLog: P.flapLog, setup: P.setup, setupFound: P.setupFound || {} };
             }
             if (!S.engine) S.engine = M.engineFor(engineFacts(), S.caps, S.setup);
-            engineNow = S.engine;
             S.fig = E.filterFigures(S.engine);
             S.until = M.untilNext(S.v.load, S.loadsKm, S.fig.mark);
             S.mark = S.fig.mark;
@@ -595,7 +617,8 @@ mgu.run({
 
         /* ---------- where the user is, and what the taps do ---------- */
         const V = { page: M.HOME, mode: 'main', side: 'both', ruleFirst: 0, dialog: null, helpSel: 0, edit: null, editPart: 'when', values: {} };
-        V.report = Report.forApp(ctx);   // Settings, Send a report (lib/report.js)
+        // Settings, Send a report (lib/report.js), with what the filter did on the last drives
+        V.report = Report.forApp(ctx, { details: () => M.traceLines(P.traces, P.regens, Date.now()) });
         let S = null;
         const openDialog = (d) => { V.dialog = { d: d, open: true }; changed(); };
         const closeDialog = () => { if (V.dialog) V.dialog.open = false; V.edit = null; changed(); };

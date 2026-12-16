@@ -413,6 +413,62 @@ test('regeneration: the engine switched off during one: cut short', () => {
     assert.strictEqual(reg.history.length, 1);
     assert.ok(reg.history[0].cut);
 });
+test('a petrol filter burns in slow stretches: seen, joined into one, never cut short for what it left (owner 2026-12-16)', () => {
+    const fig = M.regenFigures(M.engineFor({ fuel: 'petrol' }, { soot: true }, {})), t0 = Date.UTC(2026, 11, 16, 8);
+    assert.ok(fig.passive && fig.hot === 550 && !M.regenFigures(M.engineFor({ fuel: 'diesel' }, { soot: true }, {})).passive);
+    // every 5 s, as with the screen closed: 4.8 g, 0.02 g a minute off from minute 5 to 25, hot only at moments of it
+    const run = (reg, f, mins, from) => { for (let s = 0; s <= mins * 60; s += 5) reg.feed((from || t0) + s * 1000, f(s / 60)); };
+    const slow = (m) => { const soot = m < 5 ? 4.8 : m < 25 ? 4.8 - (m - 5) * 0.02 : 4.4; return { pfTemp: m > 5 && m < 25 ? (m % 4 < 1 ? 570 : 520) : 440, soot: soot, load: soot / 12 * 100, km: 10 }; };
+    const reg = new M.Regen([], fig);
+    run(reg, slow, 40);
+    assert.strictEqual(reg.history.length, 1, JSON.stringify(reg.history));
+    const r = reg.history[0];
+    assert.ok(!r.cut && r.partial && r.peak === 570 && Math.abs(r.sootBefore - 4.8) < 0.01 && Math.abs(r.sootAfter - 4.4) < 0.03, JSON.stringify(r));
+    assert.ok(r.mins >= 18 && r.mins <= 22, 'mins ' + r.mins);
+    assert.strictEqual(new M.Regen([]).feed(t0, slow(0)), null);
+    const old = new M.Regen([]);                  // the figures of before, without passive: this one was missed
+    run(old, slow, 40);
+    assert.strictEqual(old.history.length, 0);
+    // two stretches 8 minutes apart are one; a third an hour later is another
+    const two = new M.Regen([], fig);
+    run(two, (m) => ({ pfTemp: (m > 2 && m < 6) || (m > 14 && m < 18) ? 600 : 450, soot: m < 2 ? 6 : m < 6 ? 6 - (m - 2) * 0.1 : m < 14 ? 5.6 : m < 18 ? 5.6 - (m - 14) * 0.1 : 5.2, load: 45 }), 30);
+    assert.strictEqual(two.history.length, 1, JSON.stringify(two.history));
+    assert.ok(two.history[0].sootBefore === 6 && two.history[0].sootAfter < 5.25 && two.history[0].start <= t0 + 2 * MIN, JSON.stringify(two.history[0]));
+    run(two, (m) => ({ pfTemp: m > 2 && m < 6 ? 600 : 450, soot: m < 2 ? 5.4 : m < 6 ? 5.4 - (m - 2) * 0.1 : 5, load: 42 }), 20, t0 + 90 * MIN);
+    assert.strictEqual(two.history.length, 2);
+    // still none: a hot filter with a wobble, and soot that falls with the filter never hot
+    const none = new M.Regen([], fig);
+    run(none, (m) => ({ pfTemp: 640, soot: 4.8 + 0.05 * Math.sin(m * 3), load: 40 }), 40);
+    run(none, (m) => ({ pfTemp: 430, soot: 4.8 - m * 0.02, load: 40 }), 30, t0 + 60 * MIN);
+    assert.ok(none.history.length === 0 && none.cur === null, JSON.stringify(none.history));
+});
+test('a regeneration the engine was switched off in is kept without waiting for the next drive', () => {
+    const reg = new M.Regen([], M.regenFigures(null)), t0 = Date.UTC(2026, 11, 16, 8);
+    drive(reg, t0, 6, (m) => ({ pfTemp: 610, soot: 6 - m * 0.2, load: 50 }));
+    assert.ok(reg.cur && !reg.idle(t0 + 7 * MIN) && reg.cur, 'a minute is no switch off');
+    assert.ok(reg.idle(t0 + 9 * MIN) && reg.changed && reg.cur === null && reg.history[0].cut);
+    assert.ok(!reg.idle(t0 + 20 * MIN));
+});
+test('the filter watched with the screen closed: what is asked, and when nothing is (F82)', () => {
+    const on = (o) => M.watchKeys(Object.assign({ caps: {}, fuel: 'petrol', running: true }, o));
+    assert.deepStrictEqual(on({}), ['pfTemp', 'soot', 'load', 'egt']);
+    assert.deepStrictEqual(on({ running: false }), [], 'the engine off: the car can sleep');
+    assert.deepStrictEqual(on({ fuel: null }), [], 'the engine not known yet: which list is not known');
+    assert.deepStrictEqual(on({ fuel: null, caps: { soot: true } }).length, 4);
+    assert.deepStrictEqual(on({ caps: { soot: false } }), [], 'a car without a filter');
+    assert.deepStrictEqual(on({ fuel: 'diesel', caps: { soot: false, regenState: true } }).slice(4), ['regenState', 'sinceKm']);
+});
+test('Send a report: what the filter did on the last drives, no place and no VIN', () => {
+    const t0 = Date.UTC(2026, 11, 16, 8);
+    let L = null;
+    [[4.8, 300], [4.82, 560], [4.6, 600], [4.7, 500]].forEach((x) => { L = M.filterTrace(L, t0, { soot: x[0], pfTemp: x[1] }, true, 550); });
+    assert.ok(L.length === 1 && L[0].n === 4 && L[0].hidden === 4 && L[0].hot === 2 && L[0].max === 600 && Math.abs(L[0].fall - 0.22) < 0.001, JSON.stringify(L));
+    [1, 2, 3].forEach((k) => { L = M.filterTrace(L, t0 + k * 3600000, { soot: 5, pfTemp: null }, false, 550); });
+    assert.strictEqual(L.length, 3);
+    const txt = M.traceLines(L, [], t0 + 4 * 3600000);
+    assert.ok(txt.length === 4 && /soot 5\.00 to 5\.00 g, fell 0\.00, max -- C/.test(txt[0]) && /Regenerations kept: 0/.test(txt[3]), txt.join('|'));
+    assert.deepStrictEqual(M.traceLines(null, [], t0), []);
+});
 test('a diesel: its own identifiers, four byte counters, nothing of the petrol list', () => {
     const D = M.catalogFor('diesel');
     assert.strictEqual(M.catalogFor('petrol'), M.CATALOG);

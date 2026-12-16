@@ -69,7 +69,8 @@ you picked goes again when it is on. On a car with a controlled flap its positio
 
 From the car's broadcasts: engine speed, speed (Exhaust counts the km it sees),
 gear, drive mode (on M cars also M Drive's engine setting, whichever changed last), coolant and outside
-temperature. From the engine unit, only while Exhaust's screen is shown:
+temperature. From the engine unit while Exhaust's screen is shown (with it closed and the engine running, only the
+filter's soot, load and temperature and the exhaust temperature, every 5 s):
 soot, ash and the load of the particulate filter, its temperature, the exhaust temperature after the catalyst (the
 engine unit's model), the exhaust camshaft and the engine load; and the flap's state. A diesel's engine unit has
 identifiers of its own: there Exhaust asks for the soot, ash, load and temperature of the filter, the regeneration's
@@ -88,8 +89,14 @@ are read every 30 s, and every round while the page shows; none of them was trie
 ## Limits
 
 - On a petrol car a regeneration is seen from the outside (the filter hot and the soot falling): the car reports no
-  status Exhaust could find, and only regenerations while the app is open are seen. Such a regeneration ends when the
-  filter stays under its end temperature for 30 s, so a short dip does not split it in two. On a diesel Exhaust asks for the
+  status Exhaust could find. The filter is watched with the app closed too, every 5 s while the engine runs, so one on
+  the road is seen; one while the head unit is off or before Exhaust found the engine (opened once) is not. A petrol
+  filter burns by itself in stretches: Exhaust counts a fall of 0.15 g within 15 minutes with the filter at 550 °C or
+  more at some moment of it, joins stretches less than 15 minutes apart, and says "part of the soot burnt off" when more
+  than half of the load is left. These figures are first guesses, not checked against a drive yet. Where the car refuses
+  the filter's temperature, the exhaust's after the catalyst stands in. Such a regeneration ends when the
+  filter stays under its end temperature for 30 s, so a short dip does not split it in two. Send a report carries what
+  the filter did on the last three drives (soot, its largest fall, the highest temperature). On a diesel Exhaust asks for the
   engine unit's own status, the km since the last regeneration and the car's average between two, so one that
   finished with the app closed is listed too, without its figures. These diesel values were not tried on a car yet.
 - Where a diesel gives no average between two, the next regeneration is estimated from its soot: the soot its last one
@@ -106,7 +113,7 @@ are read every 30 s, and every round while the page shows; none of them was trie
   in km/h and °C inside; in Imperial the editor steps in whole mph and °F. The info texts still use km/h and °C.
 - Every rule works with the app closed. Rules on load and exhaust temperature then ask the engine unit about once a
   second (only while a flap is in AUTO and such a rule is on), so they react a little slower than with the app open.
-  The cold start warm-up curve is still recorded only while the app is open.
+  The cold start warm-up curve is recorded with the app closed too, once the app knows the engine.
 - The sound percentages illustrate each part; they are not a measurement. The app records your setup and never
   advises removing a catalyst or a filter.
 - Which engine unit drives the left flap on a car with two is not known yet: there is a setting for it.
@@ -155,7 +162,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 <table>
 <tr>
 <td width="400"><img src="../../docs/media/p96_exhaust/howto/home-and-the-menu.gif" width="400" alt="Home and the menu"></td>
-<td><b>1. Home and the menu</b><br><br>The app opens on Home: the flap with AUTO, OPEN and CLOSE, the car with its pipes, the exhaust temperature, the filter and the engine, then your rules and the flap's last change. All rules opens every rule, the flap log every change.<br><br>The menu on the left has every other page: the filter, Care, Cold start, Sound, Better sound, the exhaust path, History and Setup. Tap any value for what it shows. The exhaust values are read only while the app is open.</td>
+<td><b>1. Home and the menu</b><br><br>The app opens on Home: the flap with AUTO, OPEN and CLOSE, the car with its pipes, the exhaust temperature, the filter and the engine, then your rules and the flap's last change. All rules opens every rule, the flap log every change.<br><br>The menu on the left has every other page: the filter, Care, Cold start, Sound, Better sound, the exhaust path, History and Setup. Tap any value for what it shows. With the app closed only the filter is watched, and what your flap rules need.</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_exhaust/howto/a-favourite-button-for-the-flap.gif" width="400" alt="A favourite button for the flap"></td>
@@ -187,7 +194,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_exhaust/howto/what-the-car-must-report.gif" width="400" alt="What the car must report"></td>
-<td><b>9. What the car must report</b><br><br>Engine speed, speed, gear, coolant, the drive mode and the outside temperature come from the car's own broadcasts. Soot, ash, filter load and temperature, the exhaust temperature, the exhaust camshaft and the load come from the engine unit, only while the app is open.<br><br>A page or rule appears only when your car reports what it needs. The Flap page needs an electric flap the engine unit answers for; the app asks it when it first opens.</td>
+<td><b>9. What the car must report</b><br><br>Engine speed, speed, gear, coolant, the drive mode and the outside temperature come from the car's own broadcasts. Soot, ash, filter load and temperature, the exhaust temperature, the exhaust camshaft and the load come from the engine unit while the app is open. With it closed and the engine running, only the filter, the exhaust temperature and what your flap rules need are read.<br><br>A page or rule appears only when your car reports what it needs. The Flap page needs an electric flap the engine unit answers for; the app asks it when it first opens.</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/howto/demo-data.gif" width="400" alt="Demo data"></td>

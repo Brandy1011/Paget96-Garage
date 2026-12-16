@@ -9,7 +9,8 @@ process.env.GARAGE_MENU = 'off';   // these tests check the page's own tab bar a
  *
  *   - opening the app sends no flap command; with the control simulated, pressing buttons sends none either
  *   - armed: AUTO and a rule that holds send BMW's 2F 60 FD open, the hand back follows when it stops holding
- *   - the exhaust values are read only while the screen is shown
+ *   - the exhaust values are read only while the screen is shown; with it closed and the engine running only the filter,
+ *     every 5 s, so a regeneration on the road is seen, and nothing once the engine is off
  *   - every page draws without an error, live and in demo
  *
  *   node tests/p96_exhaust.smoke.js        (Node 8 or newer; takes about 15 s)
@@ -58,10 +59,12 @@ const watchers = {};
 const tasuHandlers = [];
 let flapPct = 50;
 let loadRaw = 96;             // 22 58 13, 0.75 % a step: 72 %
+let sootG = 9.1;
+const infos = [];             // the app's own log
 const hx = (n) => (n < 16 ? '0' : '') + n.toString(16).toUpperCase();
 const s16 = (v) => { const r = Math.round(v) & 0xFFFF; return [r >> 8, r & 0xFF]; };
 const DME_VALUES = {
-    0x5774: () => s16(9.1 / 0.001), 0x558B: () => s16(14 / 0.001), 0x558C: () => s16(380), 0x579B: () => s16((560 + 273.14) / 0.1),
+    0x5774: () => s16(sootG / 0.001), 0x558B: () => s16(14 / 0.001), 0x558C: () => s16(380), 0x579B: () => s16((560 + 273.14) / 0.1),
     0x5896: () => s16((640 + 273.14) / 0.1), 0x452C: () => s16(125), 0x5813: () => [loadRaw], 0x5433: () => s16(4000),
     0xF150: () => [0x0F, 0x26, 0xE8], 0x62FD: () => s16(flapPct * 100), 0x64FD: () => [0x01],
 };
@@ -99,7 +102,7 @@ const settings = { get: (k) => store[k], set: (k, v) => { store[k] = v; changes.
 let lastCv = null, visible = null, renderFn = null;
 const clicks = {};
 const ctx = {
-    log: { info() {}, warn() {}, error() {} }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
+    log: { info(s) { infos.push(String(s)); }, warn() {}, error() {} }, settings: settings, signals: signals, dataDir: path.join(dir, 'data'),
     spec: JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')),
     ui: { image: (n, cv) => { lastCv = cv; return Promise.resolve(); }, onClick: (b, f) => { clicks[b] = f; }, onVisible: (f) => { visible = f; }, isVisible: () => false },
     canvas: (w, h) => new Recorder(w, h),
@@ -211,19 +214,22 @@ const asks = (s, did) => new RegExp('^12 22(?: [0-9A-F]{2} [0-9A-F]{2})* (?:' + 
     // pressure, 01 3C, 3D the catalysts' temperatures (T33); reads)
     // (and the car's paint code, once: the vehicle order, read only, lib/paints.js detect())
     sent.forEach((s) => assert.ok(/^12 (22|2F) /.test(s) || /^12 01 (51|85|7A|7B|3C|3D)$/.test(s) || s === '12 06 A0' || /^(40|10|60) 22 3F 1[CD]$/.test(s) || /^(10|40) 22 3F 06$/.test(s), 'unexpected request ' + s));
-    // the screen left: no more exhaust value reads
+    // the screen left, the engine running: only the filter is read, about every 5 s, and a regeneration is seen (owner
+    // 2026-12-16: not one was detected; before, the filter was read only with the app's screen open)
     visible('MAIN', false);
     await sleep(1200);
-    const n = sent.filter((s) => asks(s, '57 74')).length;
-    for (let i = 0; i < 10; i++) { drive(2400); await sleep(100); }
-    assert.strictEqual(sent.filter((s) => asks(s, '57 74')).length, n, 'read with the screen hidden');
+    const soots = () => sent.filter((s) => asks(s, '57 74')).length, n = soots(), ashes = sent.filter((s) => asks(s, '55 8B')).length;
+    assert.ok(!infos.some((s) => /^regeneration started/.test(s)), 'a regeneration before the soot fell');
+    for (let i = 0; i < 130; i++) { drive(2400); if (i === 40) sootG = 8.8; await sleep(100); }
+    assert.ok(soots() - n >= 2 && soots() - n <= 4, 'the filter with the screen hidden: ' + (soots() - n) + ' reads in 13 s, not one every 5 s');
+    assert.strictEqual(sent.filter((s) => asks(s, '55 8B')).length, ashes, 'the ash read with the screen hidden');
+    assert.ok(infos.some((s) => /^regeneration started: soot 9\.1 g.*screen closed/.test(s)), 'the regeneration with the screen hidden was not seen: ' + infos.slice(-5).join(' | '));
     // but AUTO keeps working (D25, F34): the load the "Full throttle" rule needs is still asked, and it opens the flap
     const loads = sent.filter((s) => asks(s, '58 13')).length, sentHidden = flapSent().length;
     loadRaw = 128;                // 96 %
     for (let i = 0; i < 25; i++) { drive(2400); await sleep(100); }
     assert.ok(sent.filter((s) => asks(s, '58 13')).length > loads, 'load not read with the screen hidden');
     assert.ok(flapSent().slice(sentHidden).indexOf('12 2F 60 FD 03 03 E8') >= 0, 'Full throttle did not open the flap with the screen hidden: ' + flapSent().slice(sentHidden).join(' | '));
-    assert.strictEqual(sent.filter((s) => asks(s, '57 74')).length, n, 'soot read with the screen hidden');
     loadRaw = 40;                 // 30 %: the rule lets go, the car decides again
     for (let i = 0; i < 25; i++) { drive(2400); await sleep(100); }
     assert.strictEqual(flapSent()[flapSent().length - 1], '12 2F 60 FD 00', 'not handed back once the load fell');
@@ -249,6 +255,14 @@ const asks = (s, did) => new RegExp('^12 22(?: [0-9A-F]{2} [0-9A-F]{2})* (?:' + 
     settings.set('openAction', 'none');
     visible('MAIN', false);
     await sleep(300);
+    // the engine off, the screen closed: the engine unit is not asked, so the car can sleep (F82)
+    for (let i = 0; i < 12; i++) { drive(0); await sleep(100); }
+    {
+        const off = soots();
+        for (let i = 0; i < 65; i++) { drive(0); await sleep(100); }
+        assert.strictEqual(soots(), off, 'the filter read with the engine off');
+    }
+    drive(2400);
     // demo: every page draws
     settings.set('demo', 'on');
     for (let p = 0; p < 11; p++) { await tap('p96tab' + p); await frame(); }

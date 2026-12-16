@@ -623,7 +623,7 @@ function opf(cv, S, V, A, t) {
             cv.text(r.mins + ' min', cols[2], yy, 16, C.text, { literal: true });
             cv.text(deg(r.peak), cols[3], yy, 16, C.text, { literal: true });
         }
-        cv.text(r.unseen ? 'complete, with the app closed: noticed by the car\'s counter' : r.cut ? 'cut short: engine switched off, finished later' : 'complete', cols[0], yy + 20, 13, r.cut ? C.amber : C.green, { literal: true });
+        cv.text(r.unseen ? 'complete, with the app closed: noticed by the car\'s counter' : r.cut ? 'cut short: engine switched off, finished later' : r.partial ? 'part of the soot burnt off' : 'complete', cols[0], yy + 20, 13, r.cut ? C.amber : C.green, { literal: true });
         if (i < 4) rule(cv, tx + 20, yy + 32, tw - 40);
     });
     if (!(S.regens || []).length) cv.text('None seen yet: the app keeps every one it sees.', cols[0], TOP + 100, 16, C.dim, { literal: true });

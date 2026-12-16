@@ -78,7 +78,7 @@ const INFO = {
         text: 'With the filter full enough, the car lets the exhaust run hotter so the soot burns. On a petrol car the app sees it from the outside: the filter is above about 550 °C and the soot falls. A diesel that reports its own status and km since the last one is shown by those.\n\nWhile one runs, the soot of the last minutes gives how fast it burns. On a diesel the card also shows how far it is down to the soot it is taken to end near (6 g, in Settings) and about how long and how far that takes: an estimate.\n\nIt needs about 15 minutes of steady driving. Stopped earlier, it finishes on a later drive.',
         note: 'During one: keep driving if you can, avoid switching off.' },
     regens: { art: 'regen', label: 'Last 5 regenerations', title: 'The regenerations the app saw',
-        text: 'When, how many km ago (counted by the app from the speed), the load before and after, how long and the highest filter temperature. A cut short one stopped before the soot was gone, usually because the engine was switched off.\n\nThe app sees one only while it is open. A diesel that counts the km since the last one also shows that one finished with the app closed, without its figures.',
+        text: 'When, how many km ago (counted by the app from the speed), the load before and after, how long and the highest filter temperature. A cut short one stopped before the soot was gone, usually because the engine was switched off.\n\nWith the engine running the app watches the filter also with its screen closed, every 5 seconds. A petrol filter burns off a part at a time, on a fast road or when you lift off: that counts too. A diesel that counts the km since the last one also shows one the app missed, without its figures.',
         note: '' },
     drives: { art: 'drives', label: 'Your drives', title: 'Long enough for the filter?',
         text: 'The drives of the last 7 days by length. Under about 10 minutes the exhaust is not hot for long enough: the filter fills but cannot clean itself.\n\nOne steady drive of 15 to 20 minutes now and then lets it regenerate. The car does that by itself.',
@@ -117,7 +117,7 @@ const INFO = {
 
 const TOPICS = [
     { title: 'Home and the menu', art: 'flap',
-        text: 'The app opens on Home: the flap with AUTO, OPEN and CLOSE, the car with its pipes, the exhaust temperature, the filter and the engine, then your rules and the flap\'s last change. All rules opens every rule, the flap log every change.\n\nThe menu on the left has every other page: the filter, Care, Cold start, Sound, Better sound, the exhaust path, History and Setup. Tap any value for what it shows. The exhaust values are read only while the app is open.',
+        text: 'The app opens on Home: the flap with AUTO, OPEN and CLOSE, the car with its pipes, the exhaust temperature, the filter and the engine, then your rules and the flap\'s last change. All rules opens every rule, the flap log every change.\n\nThe menu on the left has every other page: the filter, Care, Cold start, Sound, Better sound, the exhaust path, History and Setup. Tap any value for what it shows. With the app closed only the filter is watched, and what your flap rules need.',
         note: '' },
     { title: 'A favourite button for the flap', art: 'flap',
         text: 'Settings, When the app opens: Open, Open / auto (each press switches) or Close. Then save Exhaust on one of the car\'s favourite buttons: one press opens the app and sets the flap.\n\nWith Nothing (the default) opening the app sends nothing.',
@@ -141,7 +141,7 @@ const TOPICS = [
         text: 'Setup records what your exhaust has. The car finds some of it by itself; pick the rest. The drawing and the tips follow it.',
         note: '' },
     { title: 'What the car must report', art: 'engine',
-        text: 'Engine speed, speed, gear, coolant, the drive mode and the outside temperature come from the car\'s own broadcasts. Soot, ash, filter load and temperature, the exhaust temperature, the exhaust camshaft and the load come from the engine unit, only while the app is open.\n\nA page or rule appears only when your car reports what it needs. The Flap page needs an electric flap the engine unit answers for; the app asks it when it first opens.',
+        text: 'Engine speed, speed, gear, coolant, the drive mode and the outside temperature come from the car\'s own broadcasts. Soot, ash, filter load and temperature, the exhaust temperature, the exhaust camshaft and the load come from the engine unit while the app is open. With it closed and the engine running, only the filter, the exhaust temperature and what your flap rules need are read.\n\nA page or rule appears only when your car reports what it needs. The Flap page needs an electric flap the engine unit answers for; the app asks it when it first opens.',
         note: '' },
 ];
 
