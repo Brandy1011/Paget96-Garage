@@ -65,7 +65,7 @@ mgu.run({
         // Settings, Send a report (lib/report.js), with the engine as found on this car
         // and a short self-test (selftest.js, T246): the engine unit's requests and answers, how long ago each signal came
         m.report = Report.forApp(ctx, { engineFacts: () => (detector ? detector.facts : engineStore.get()),
-            details: () => require('./selftest').lines({ demo: m.isDemo(), dme: dme, bank2: bank2, live: L, tyres: tyresSub, now: Date.now() }) });
+            details: () => require('./selftest').lines({ demo: m.isDemo(), dme: dme, bank2: bank2, link: link, live: L, tyres: tyresSub, now: Date.now() }) });
         const L = m.live;
 
         /* ---------- broadcast signals: only listened to ---------- */
@@ -228,8 +228,10 @@ mgu.run({
             if (!dme) {
                 if (!opening) {
                     opening = (async () => {
-                        // a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224)
-                        link = new ReadOnlyDiag(ctx.signals, log, { busyMs: 50 });
+                        // a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224);
+                        // two requests at once to two different units, the kit's guarded trial that ends itself for good
+                        // on the first sign of trouble and is in the report's self-test (T451, I398)
+                        link = new ReadOnlyDiag(ctx.signals, log, { busyMs: 50, lanes: 2 });
                         await link.init();
                         // the cooling reads (T102) only on an engine known to burn petrol (lib/engine.js)
                         dme = new DmeReader(link, { log, onValues: safe('engine values', onValues), onError: (e) => appGuard.fail('engine unit loop', e), units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });

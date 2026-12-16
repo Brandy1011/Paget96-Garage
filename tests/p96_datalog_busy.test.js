@@ -12,9 +12,24 @@ const { ReadOnlyDiag } = require(path.join(ROOT, 'kit', 'runtime', 'readonly-dia
     const src = fs.readFileSync(path.join(APP, f), 'utf8');
     const made = src.match(/new ReadOnlyDiag\([^)]*\)/g) || [];
     assert(made.length > 0, f + ': makes a read link');
-    made.forEach((s) => assert(/\{ busyMs: 50 \}\)$/.test(s), f + ': ' + s + ' without the 50 ms busy pause'));
+    made.forEach((s) => assert(/\{ busyMs: 50(, lanes: 2)? \}\)$/.test(s), f + ': ' + s + ' without the 50 ms busy pause'));
     console.log('ok   ' + f + ': every read link pauses 50 ms on a busy link');
 });
+// the engine unit's link runs the kit's two lane trial (T451); the xDrive and MHD links stay one at a time
+assert(/new ReadOnlyDiag\(ctx\.signals, log, \{ busyMs: 50, lanes: 2 \}\)/.test(fs.readFileSync(path.join(APP, 'main.js'), 'utf8')), 'main.js: two lanes');
+['mhd.js', 'xdlink.js'].forEach((f) => assert(!/lanes/.test(fs.readFileSync(path.join(APP, f), 'utf8')), f + ': one at a time'));
+{
+    const { lines, twoText } = require(path.join(APP, 'selftest'));
+    assert.strictEqual(twoText({ lanes: 2, state: 'trial', replies: 3 }), 'trying (3 overlapped)');
+    assert.strictEqual(twoText({ lanes: 2, state: 'proven', replies: 40 }), 'works (40 overlapped)');
+    assert.strictEqual(twoText({ lanes: 2, state: 'off', replies: 5, why: 'the link said busy with two requests out' }),
+        'off until restart: the link said busy with two requests out (5 overlapped before)');
+    const two = (link) => lines({ now: 5000, link: link }).filter((s) => /^Two requests at once/.test(s));
+    assert.deepStrictEqual(two({ trial: { lanes: 2, state: 'trial', replies: 0 } }), ['Two requests at once: trying (0 overlapped)']);
+    assert.deepStrictEqual(two({ trial: { lanes: 1, state: 'off', replies: 0 } }), [], 'one lane: nothing said');
+    assert.deepStrictEqual(two(null), []);
+    console.log('ok   the two lane trial is in the report\'s self-test');
+}
 
 // the kit takes the option: the link underneath pauses busyMs a step and counts instead of logging
 assert.strictEqual(typeof ReadOnlyDiag, 'function');

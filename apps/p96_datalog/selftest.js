@@ -11,6 +11,7 @@
  *   dme    the engine unit's reader (dme.js DmeReader) or null before Datalog was first on screen; bank2 the second's
  *   live   Datalog's live values (model.js m.live): only the times the car's signals last came are used
  *   tyres  true once the tyre pressure signal subscribed, false when it failed, null not yet
+ *   link   the engine unit's ReadOnlyDiag: its two lane trial (T451), whether it runs, works or ended and why
  *
  * Counts and ages only: no value, no identifier of the car, no VIN and never a position (the lap timer's place is
  * not looked at). The engine unit's software index is already in the report's engine line (lib/report.js engineOf).
@@ -32,6 +33,13 @@ function counts(st, now) {
         ', ' + st.none + ' silent, ' + (st.sent / secs).toFixed(1) + '/s';
 }
 
+/** The kit's two lane trial (kit/runtime/readonly-diag.js trial, T451) in a few words. */
+function twoText(tr) {
+    const n = (tr.replies || 0) + ' overlapped';
+    return tr.state === 'proven' ? 'works (' + n + ')' : tr.state === 'trial' ? 'trying (' + n + ')' :
+        'off until restart' + (tr.why ? ': ' + tr.why : '') + ' (' + n + ' before)';
+}
+
 function lines(o) {
     o = o || {};
     const now = typeof o.now === 'number' ? o.now : Date.now(), L = [];
@@ -47,6 +55,8 @@ function lines(o) {
         if (gone.length) L.push('Never given: ' + gone.join(', '));
     }
     if (o.bank2 && o.bank2.stats) L.push('Bank 2 unit: ' + counts(o.bank2.stats, now));
+    const tr = o.link && o.link.trial;
+    if (tr && tr.lanes === 2) L.push('Two requests at once: ' + twoText(tr));
     const lv = o.live || {}, sig = (a) => a.map((s) => s[0] + ' ' + ago(lv[s[1]], now)).join(', ');
     L.push('Signals, last came: ' + sig(SIGNALS.slice(0, 3)));
     L.push('Signals, last came: ' + sig(SIGNALS.slice(3)));
@@ -54,4 +64,4 @@ function lines(o) {
     return L;
 }
 
-module.exports = { lines, ago, counts, SIGNALS };
+module.exports = { lines, ago, counts, twoText, SIGNALS };

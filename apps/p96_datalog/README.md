@@ -313,6 +313,10 @@ Datalog adds a short self-test to it: how many requests the engine unit got and 
 busy, silent), whether it takes many values a request, the values it never gave, and how long ago each car signal last
 came. Counts and times only: no value, no VIN and never a position.
 
+Datalog tries two read requests at once, each to a different unit, never two to one unit. Not measured on a car yet:
+the first busy answer or unit that goes silent with two out ends the trial, and it reads one request at a time until
+it starts again. The self-test says whether the trial runs, works or ended, and why.
+
 <!-- howto -->
 ## How to use
 
