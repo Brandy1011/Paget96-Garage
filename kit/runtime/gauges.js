@@ -120,6 +120,11 @@ function hold(key, value, ms) {
     return value;
 }
 const sm = (g, key, v) => (g.smooth === false ? v : smooth(key, v, typeof g.smooth === 'number' ? g.smooth : 16));
+/**
+ * The digits a gauge writes: with g.hold (true: 200 ms, or a number of ms) held between changes (hold()), so an rpm
+ * readout does not flicker at 60 fps; the arc, bar or needle still follows every value. Without g.hold: the value.
+ */
+const held = (g, key, v) => (g.hold ? hold('digits|' + key, v, typeof g.hold === 'number' ? g.hold : 200) : v);
 
 /* ---------------- layer cache ---------------- */
 /*
@@ -260,8 +265,8 @@ function radialLive(cv, t, cx, cy, r, g, min, max, thick, v, sv, f) {
         const pa = (a0 + clamp((g.peak - min) / (max - min), 0, 1) * 270) * Math.PI / 180;
         cv.line(cx + Math.sin(pa) * (r - thick), cy - Math.cos(pa) * (r - thick), cx + Math.sin(pa) * (r + 10), cy - Math.cos(pa) * (r + 10), 3, t.accent2);
     }
-    const big = Math.round(r * 0.62);
-    cv.text(fmt(v, g.decimals), cx, cy + big * 0.32, big, isNum(v) ? t.text : t.dim, { align: 'center', font: 'num' });
+    const big = Math.round(r * 0.62), dv = held(g, 'radial|' + cx + '|' + cy, v);
+    cv.text(fmt(dv, g.decimals), cx, cy + big * 0.32, big, isNum(dv) ? t.text : t.dim, { align: 'center', font: 'num' });
     if (isNum(g.peak) && g.showPeak !== false) cv.text('Peak ' + fmt(g.peak, g.decimals), cx, cy + r * 0.82 + 32, 22, t.accent2, { align: 'center', font: 'label' });
 }
 
@@ -298,7 +303,8 @@ function needle(cv, t, cx, cy, r, g) {
     cv.line(cx - sx * r * 0.12, cy - cy_ * r * 0.12, cx + sx * (r - 10), cy + cy_ * (r - 10), 9, withAlpha(nc, 0.25));
     cv.line(cx - sx * r * 0.12, cy - cy_ * r * 0.12, cx + sx * (r - 10), cy + cy_ * (r - 10), 5, nc);
     cv.circle(cx, cy, r * 0.09, t.track); cv.circle(cx, cy, r * 0.05, nc);
-    cv.text(fmt(v, g.decimals), cx, cy + r * 0.72, Math.round(r * 0.26), isNum(v) ? t.text : t.dim, { align: 'center', font: 'num' });
+    const dv = held(g, 'needle|' + cx + '|' + cy, v);
+    cv.text(fmt(dv, g.decimals), cx, cy + r * 0.72, Math.round(r * 0.26), isNum(dv) ? t.text : t.dim, { align: 'center', font: 'num' });
     if (g.unit) cv.text(g.unit, cx, cy + r * 0.72 + 26, 20, t.dim, { align: 'center' });
 }
 
@@ -469,7 +475,7 @@ function segBar(cv, t, x, y, w, h, g) {
 }
 
 /* ---------------- tiles / readouts ---------------- */
-/** Stat tile: label, big value + unit, optional history trace. */
+/** Stat tile: label, big value + unit, optional history trace; g.hold holds the digits (held()). */
 function stat(cv, t, x, y, w, h, g) {
     // the trace and the sub line follow a stretched panel's bottom (hb); sizes keep to the tile's own h
     const hb = stretch(cv, y, h);
@@ -486,9 +492,9 @@ function stat(cv, t, x, y, w, h, g) {
         cv.fillUnder(pts, hy, withAlpha(c, 0.16));
         cv.polyline(pts, 2.5, withAlpha(c, 0.85));
     }
-    const vs = fmt(v, g.decimals);
+    const dv = held(g, 'stat|' + x + '|' + y, v), vs = fmt(dv, g.decimals);
     const vw = cv.textWidth(vs, size, { font: 'num' });
-    cv.text(vs, x + 18, vy, size, isNum(v) ? vcol : t.dim, { font: 'num' });
+    cv.text(vs, x + 18, vy, size, isNum(dv) ? vcol : t.dim, { font: 'num' });
     if (g.unit) cv.text(g.unit, x + 26 + vw, vy, 28, t.dim);
     if (g.sub) cv.text(g.sub, x + 18, y + hb - MARGIN, 22, t.dim, { spacing: 0.5 });
 }
@@ -496,13 +502,13 @@ function stat(cv, t, x, y, w, h, g) {
 /**
  * Label + big value + unit, no panel. (x, y) = top left (align 'left'), top right ('right')
  * or top centre ('center'). g = { label, value, text (instead of value), unit, decimals, size,
- * color, zones, labelSize }. Returns the drawn height.
+ * color, zones, labelSize, hold (digits held 200 ms or that many ms) }. Returns the drawn height.
  */
 function readout(cv, t, x, y, g) {
     const al = g.align || 'left', size = g.size || 64, ls = g.labelSize || 18;
     let yy = y;
     if (g.label) { cv.text(labelName(g.label), x, y + ls, ls, t.dim, Object.assign({ align: al }, LABEL)); yy += ls + 10; }
-    const v = g.value, s = g.text != null ? String(g.text) : fmt(v, g.decimals);
+    const v = g.value, s = g.text != null ? String(g.text) : fmt(held(g, 'readout|' + x + '|' + y, v), g.decimals);
     const has = g.text != null || isNum(v), c = has ? zoneColor(t, g, v, col(t, g.color, t.text)) : t.dim;
     const us = g.unit ? ' ' + g.unit : '', uz = Math.max(18, Math.round(size * 0.36));
     const vw = cv.textWidth(s, size, { font: g.font || 'num' }), uw = us ? cv.textWidth(us, uz) : 0;
