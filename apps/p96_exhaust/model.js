@@ -73,6 +73,10 @@ const CATALOG_DIESEL = {
     // the filter's life left as the engine unit counts it, km (raw x 10; I243, unsure on DDE 7 and 9). 0 is taken as a
     // unit that does not keep it, all ones as a filler. Shown on the ash card in place of the app's own estimate
     filterLeftKm: [{ did: 0x4C78, t: 'u16', k: 10, min: 10, max: 600000 }],
+    // the litres in the AdBlue tank, from the SCR unit 0x0B and not the engine unit (unit: the address; I243, E439 on
+    // SCR04, D4D1 on SCR03, unsure: not read on a car of ours yet). All ones (64 l) is a filler; no tank holds 40 l.
+    // Shown on the AdBlue card's line only
+    adblueL: [{ unit: 0x0B, did: 0xE439, t: 'u16', k: 0.00097656, min: 0, max: 40 }, { unit: 0x0B, did: 0xD4D1, t: 'u16', k: 0.00097656, min: 0, max: 40 }],
 };
 /** The car's own figures of its last regeneration as 'a g to b g of soot', or '' when they are not both there or burnt nothing. */
 const lastBurnt = (from, to) => (from != null && to != null && from > to ? from.toFixed(1) + ' g to ' + to.toFixed(1) + ' g of soot' : '');

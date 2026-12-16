@@ -277,10 +277,14 @@ mgu.run({
             const cat = catalog(), c = caps(), out = {};
             let todo = keys.filter((k) => cat[k] && !(c[k] === false && !pick[k])).map((k) => ({ k: k, tries: pick[k] ? [pick[k]] : cat[k], i: 0, refused: 0 }));
             while (todo.length) {
-                const got = await reader.read(0x12, todo.map((q) => q.tries[q.i].did));
+                // each entry goes to its own unit (the engine unit 0x12 unless it names another, the AdBlue tank's 0x0B)
+                const got = {};
+                for (const u of Array.from(new Set(todo.map((q) => q.tries[q.i].unit || 0x12)))) {
+                    got[u] = await reader.read(u, todo.filter((q) => (q.tries[q.i].unit || 0x12) === u).map((q) => q.tries[q.i].did));
+                }
                 const next = [];
                 todo.forEach((q) => {
-                    const e = q.tries[q.i], r = got[e.did];
+                    const e = q.tries[q.i], r = (got[e.unit || 0x12] || {})[e.did];
                     out[q.k] = null;
                     if (!r) return;                                          // no answer (ignition off) or the screen left
                     const x = M.decode(e, r);
@@ -293,7 +297,7 @@ mgu.run({
             }
             return out;
         }
-        const FAST = ['egt', 'pfTemp', 'soot', 'load', 'engLoad', 'regenState', 'noxIn', 'noxOut'], SLOW = ['ash', 'exVanos', 'catO2', 'sinceKm', 'gapKm', 'adblueKm', 'scrClean', 'dpDde', 'lastSootFrom', 'lastSootTo', 'filterLeftKm'];
+        const FAST = ['egt', 'pfTemp', 'soot', 'load', 'engLoad', 'regenState', 'noxIn', 'noxOut'], SLOW = ['ash', 'exVanos', 'catO2', 'sinceKm', 'gapKm', 'adblueKm', 'scrClean', 'dpDde', 'lastSootFrom', 'lastSootTo', 'filterLeftKm', 'adblueL'];
         let slowAt = 0;
         let engineNow = null;            // the engine of the last frame: the regeneration's temperatures follow its filter
         const regen = new M.Regen(P.regens, () => E.filterFigures(engineNow), P.sinceKm);
@@ -544,7 +548,7 @@ mgu.run({
                     outside: fresh('outside', 600000), soot: fresh('soot', 10000), ash: fresh('ash', 120000), load: fresh('load', 10000), pfTemp: fresh('pfTemp', 10000),
                     egt: fresh('egt', 10000), exVanos: fresh('exVanos', 120000), engLoad: fresh('engLoad', 10000), adblue: fresh('adblue', 120000), dp1: dpOwn ? dpDde : dpObd, dp2: fresh('dp2', 120000), catT1: fresh('catT1', 120000), catT2: fresh('catT2', 120000),
                     regenState: fresh('regenState', 10000), sinceKm: fresh('sinceKm', 120000), gapKm: fresh('gapKm', 120000),
-                    lastSootFrom: fresh('lastSootFrom', 120000), lastSootTo: fresh('lastSootTo', 120000), filterLeftKm: fresh('filterLeftKm', 120000),
+                    lastSootFrom: fresh('lastSootFrom', 120000), lastSootTo: fresh('lastSootTo', 120000), filterLeftKm: fresh('filterLeftKm', 120000), adblueL: fresh('adblueL', 120000),
                     adblueKm: fresh('adblueKm', 120000), noxIn: fresh('noxIn', 10000), noxOut: fresh('noxOut', 10000), scrClean: fresh('scrClean', 120000) },
                     hist: hist, regens: P.regens, loads: P.loads, soots: P.soots || [], loadsKm: P.loadsKm, drives: P.drives, ash: P.ash, kmNow: Math.round(P.km),
                     warm: P.warm, warmWhen: P.warmWhen, warmOutside: P.warmOutside, lightOffs: P.lightOffs, starts: P.starts,

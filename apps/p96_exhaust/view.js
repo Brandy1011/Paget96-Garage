@@ -150,7 +150,9 @@ function now(cv, S, V, A, t) {
     const left = has(S, 'adblueKm') ? v.adblueKm : null, level = M.adblueLevel(v.adblue, left), low = level !== 'ok';
     if (has(S, 'adblue') || has(S, 'adblueKm')) {
         const pct = has(S, 'adblue'), tell = level === 'now' ? 'top up now' : 'top up soon';
-        const sub = v.adblue == null && left == null ? 'reading' : pct && left != null ? 'for about ' + dist(left, 10) + (low ? ', ' + tell : '') : low ? 'low: ' + tell : 'for the SCR catalyst';
+        // the litres the SCR unit counts (model.js adblueL) go before the line where it says them
+        const litres = v.adblueL != null ? U.vol(v.adblueL).toFixed(1) + ' ' + U.volU + ', ' : '';
+        const sub = v.adblue == null && left == null ? 'reading' : pct && left != null ? litres + 'for about ' + dist(left, 10) + (low ? ', ' + tell : '') : low ? litres + 'low: ' + tell : litres ? litres + 'for the SCR catalyst' : 'for the SCR catalyst';
         cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: pct ? 'AdBlue tank' : 'AdBlue lasts', value: pct ? v.adblue : left == null ? null : U.dist(left), decimals: 0, unit: pct ? '%' : U.distU,
             sub: sub, color: level === 'now' ? 'bad' : low ? 'warm' : 'info', info: info('adblue') }));
     }

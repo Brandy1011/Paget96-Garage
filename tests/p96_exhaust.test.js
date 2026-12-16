@@ -444,6 +444,12 @@ test('a diesel: its own identifiers, four byte counters, nothing of the petrol l
     assert.strictEqual(M.decode(D.filterLeftKm[0], [0x62, 0x4C, 0x78, 0x00, 0x00]), null);
     assert.strictEqual(M.decode(D.filterLeftKm[0], [0x62, 0x4C, 0x78, 0xFF, 0xFF]), null);
     assert.ok(!M.CATALOG.filterLeftKm);
+    // the AdBlue tank's litres from the SCR unit 0x0B (I243): raw x 0.00097656 l; all ones is a filler; a petrol unit is not asked
+    assert.ok(D.adblueL.every((e) => e.unit === 0x0B) && D.adblueL.map((e) => e.did).join() === [0xE439, 0xD4D1].join());
+    assert.ok(Math.abs(M.decode(D.adblueL[0], [0x62, 0xE4, 0x39, 0x2D, 0x9A]) - 11.4) < 0.01);       // 11674
+    assert.strictEqual(M.decode(D.adblueL[1], [0x62, 0xD4, 0xD1, 0x00, 0x00]), 0, 'an empty tank');
+    assert.strictEqual(M.decode(D.adblueL[0], [0x62, 0xE4, 0x39, 0xFF, 0xFF]), null);
+    assert.ok(!M.CATALOG.adblueL && Object.keys(D).filter((k) => k !== 'adblueL').every((k) => D[k].every((e) => !e.unit)), 'the rest goes to the engine unit');
     assert.strictEqual(M.untilByAverage(312, 680), 370);
     assert.strictEqual(M.untilByAverage(900, 680), 0);
     assert.strictEqual(M.untilByAverage(null, 680), null);
