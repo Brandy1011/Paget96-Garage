@@ -23,6 +23,7 @@ const Bus = require('./garage_bus');
 const Report = require('./garage_report');
 const M = require('./model');
 const P = require('./pages');
+let G; try { G = require('./garage_guard'); } catch (e) { G = require('../../lib/guard'); }   // built app, repo
 
 const SAMPLE_MS = 1000;
 const SPEED_OLD = 5000;        // a speed not sent again for this long is not known, unless the car stood
@@ -30,12 +31,10 @@ const SPEED_OLD = 5000;        // a speed not sent again for this long is not kn
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // a timer or callback of our own that throws or rejects is logged (lib/guard.js, F229, F286) and keeps running:
+        // uncaught, the kit ends the app, and on the head unit a crash can wipe its data folder
+        const guard = new G.Guard(log, { tag: 'roadconditions' });
+        const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);
         const val = (k) => {
             const v = settings.get(k);

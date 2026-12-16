@@ -47,6 +47,7 @@ const WH = require('./wheelheat');
 const { WheelHeat } = WH;
 const VL = require('./valet');
 const NP = require('./nowplaying');
+let G; try { G = require('./garage_guard'); } catch (e) { G = require('../../lib/guard'); }   // built app, repo
 
 const HIST_MS = 10000, HIST_N = 60;          // 10 minutes of outside and battery, one sample each 10 s
 const VOLT_MS = 10000;
@@ -54,12 +55,10 @@ const VOLT_MS = 10000;
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // a timer or callback of our own that throws or rejects is logged (lib/guard.js, F229, F286) and keeps running:
+        // uncaught, the kit ends the app, and on the head unit a crash can wipe its data folder
+        const guard = new G.Guard(log, { tag: 'standby' });
+        const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
         const cfg = ctx.spec.config || {}, S = cfg.scaling || {};
         const sc = (k, raw) => {
@@ -419,10 +418,10 @@ mgu.run({
             if (usingDemo()) return;
             // right after a start the car may not have said yet whether it has the heating: wait for it a little
             const t1 = mono();
-            const go = () => {
-                if (!wheel.has()) { if (mono() - t1 < 5000) setTimeout(go, 300); return; }
-                wheel.press(act).then((r) => { st.wheelMsg = { text: r.text, ok: r.ok, t: now() }; touch(); });
-            };
+            const go = safe('openWheel', () => {
+                if (!wheel.has()) { if (mono() - t1 < 5000) setTimeout(go, 300); return undefined; }
+                return wheel.press(act).then((r) => { st.wheelMsg = { text: r.text, ok: r.ok, t: now() }; touch(); });
+            });
             go();
         }
         ui.onVisible((name, on) => { if (name === 'MAIN') { shown = on; if (on) { touch(); openAction(); } else save(); } });
