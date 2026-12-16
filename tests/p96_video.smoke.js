@@ -151,6 +151,22 @@ async function phoneAddress() {
     await tap('p96button|vtsave');
     assert.ok(/Saved: /.test(await read()), 'a YouTube link typed on the YouTube page is saved');
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'data', 'links.json'), 'utf8')).links.length, 3);
+    // with the player installed the field and the button say Search, and both open the keyboard for the words (the owner
+    // pressed a dead Search in his car on 2026-12-16)
+    const there = fs.existsSync, clock = Date.now;
+    fs.existsSync = (f) => /^\/var\/opt\/(p96-player|mgu-python)\/current\//.test(String(f).replace(/\\/g, '/')) || there(f);
+    Date.now = () => clock() + 11000;   // the app looks for the player again after 10 s
+    await tap('p96tab2');
+    assert.ok(/Search YouTube/.test(await read()), 'the player is seen');
+    for (const press of ['p96button|vysearch', 'vysfield']) {
+        await tap(press);
+        assert.ok(/Words to look for on YouTube/.test(await read()), press + ' opens the keyboard');
+        for (const k of ['vtk|b', 'vtk|m', 'vtk|w']) await tap(k);
+        assert.ok(/bmw/.test(await read()), 'the keys type');
+        await tap('p96button|vtcancel');
+    }
+    fs.existsSync = there;
+    Date.now = () => clock() + 22000;
     await tap('p96tab0');
     // driving: sound only
     const keep = realInterval(() => speed(60), 30);
