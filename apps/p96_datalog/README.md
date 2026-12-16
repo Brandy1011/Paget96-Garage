@@ -83,6 +83,11 @@ value (remembered for this car). Demo data shows everything a car of the chosen 
 | How to use | ![](../../docs/media/p96_datalog/help.png) |
 | Settings | ![](../../docs/media/p96_datalog/settings.png) |
 
+**My warnings.** In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air or boost (over)
+or the lowest tyre (under); each is Off until set. A value past its limit for a second puts its card first on the Now page
+and WARNING in the header on every page. A tap on the card mutes it until the value is back inside the limit; it ends
+once the value is back by 3 degrees or 0.05 bar. Never on a value the car stopped sending.
+
 **Turbo cool-down.** After hard driving (boost over 1 bar or the engine over 5000 rpm for a few seconds), the Now page
 puts a Turbo cool-down card first while the car stands with the engine running: the seconds left of a 90 s count from
 the last hard moment, then "fine to switch off" for 10 s. A gentle drive home counts too. It is only a hint: Datalog

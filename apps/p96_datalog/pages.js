@@ -29,6 +29,7 @@ const FM = require('./fuelmix');
 const DR = require('./driftpage');
 const DH = require('./drifthud');
 const LP = require('./lapspage');
+const WR = require('./warnings');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -162,11 +163,23 @@ function head(cv, m) {
     UI.header(cv, {
         // xDrive switched off (xdrive.js): the status pill says so while it is; in the header menu layout the kit's
         // header carries the same mark (main.js badges)
-        status: m.ui.xdOff ? 'xDrive OFF' : m.isLive() ? 'LIVE' : 'WAIT', statusColor: m.ui.xdOff ? 'bad' : m.isLive() ? 'ok' : 'dim',
+        // the driver's own warning (T590): WARNING in the pill while one is on and not muted
+        status: m.ui.xdOff ? 'xDrive OFF' : warnOn(m) ? 'WARNING' : m.isLive() ? 'LIVE' : 'WAIT', statusColor: m.ui.xdOff || warnOn(m) ? 'bad' : m.isLive() ? 'ok' : 'dim',
         // the DEMO pill in LIVE's place while the demo is on; tapped, the demo goes off at once (D26)
         demo: m.isDemo() && !m.ui.xdOff, onDemo: () => { if (m.settings && m.settings.set) m.settings.set('demo', 'off', 'user'); },
         onHelp: () => { m.ui.view = 'help'; }, onSettings: () => { m.ui.view = 'settings'; },
     });
+}
+
+/** A warning of the driver's own on now and not muted (T590). */
+function warnOn(m) { return !!(m.warnings && m.warnings().some((w) => !w.muted)); }
+/** The Now page card of one of the driver's own warnings (T590): the value, the limit, a tap mutes it. */
+function warnCard(m, w, U) {
+    const val = w.temp ? U.temp(w.v) : w.press ? U.press(w.v) : w.v, lim = w.temp ? U.temp(w.limit) : w.press ? U.press(w.limit) : w.limit;
+    const unit = w.temp ? U.tempU : w.press ? U.pressU : '', d = w.temp ? 0 : w.press ? U.pressD : 1;
+    return { label: w.label, value: val, decimals: d, unit: unit, color: w.muted ? 'dim' : 'amber', info: INFO.myWarnings,
+        sub: (w.below ? 'under your ' : 'over your ') + fix(lim, d) + ' ' + unit + (w.muted ? ', muted' : ', tap to mute'),
+        go: w.muted ? null : () => m.muteWarning(w.key) };
 }
 
 /* ---------- Now ---------- */
@@ -246,6 +259,8 @@ function pageNow(cv, m, t) {
                 sub: lo ? 'lowest: ' + lo + ', of the four' : 'from the tyre sensors', info: INFO.tyresNow };
         })()],
     ].filter((c) => !c[0] || m.has(c[0])).map(oldMark(m));
+    // the driver's own warnings on now lead the cards, at most two (T590)
+    (m.warnings ? m.warnings() : []).slice(0, 2).reverse().forEach((w) => cards.unshift(warnCard(m, w, U)));
     if (cool) {
         cards.unshift(cool.done ? { label: 'Turbo cool-down', value: 'OK', unit: '', sub: 'fine to switch off', color: 'ok', info: INFO.coolDown }
             : { label: 'Turbo cool-down', value: cool.left, decimals: 0, unit: 's', sub: 'keep idling, then switch off', color: 'amber', info: INFO.coolDown });
@@ -257,7 +272,7 @@ function pageNow(cv, m, t) {
     // a tap on a card opens its own page (owner, 2026-12-01 19:01): temperatures on Temps, the run on Runs, tyres on Tyres
     const go = (page) => () => { if (tabsFor(m).indexOf(page) >= 0) m.ui.page = page; };
     const GO = { 'Intake air': 'Temps', 'Charge air': 'Temps', 'Engine oil': 'Temps', Gearbox: 'Temps', Coolant: 'Temps', 'Outside air': 'Temps', Run: 'Runs', Tyres: 'Tyres' };
-    cards.slice(0, cols * 2).forEach((g, i) => UI.stat(cv, x0 + (i % cols) * (w + gap), T + Math.floor(i / cols) * (gh + 14), w, gh, GO[g.label] ? Object.assign({ go: go(GO[g.label]) }, g) : g));
+    cards.slice(0, cols * 2).forEach((g, i) => UI.stat(cv, x0 + (i % cols) * (w + gap), T + Math.floor(i / cols) * (gh + 14), w, gh, GO[g.label] && !('go' in g) ? Object.assign({ go: go(GO[g.label]) }, g) : g));
 }
 
 /* ---------- Cockpit ---------- */
@@ -1714,7 +1729,10 @@ function draw(cv, m, t) {
         vals.demoCar = m.setting('demoCar');
         const rows = (m.isDemo() ? [E.DEMO_ROW] : []).concat(APP_ROWS.filter((r) => (r.key === 'boostTarget' || r.key === 'boostMax' ? m.has('boost') : r.key === 'tyreTarget' ? m.has('tyres') : r.key === 'tankSize' ? hasPetrol(m) : true)))
             // the xDrive switch's line under it: what the hold does now, while it is on (the status readout)
-            .map((r) => (r.key === XD.SETTING && m.xd && (m.xd.on || m.xd.view().off) ? Object.assign({}, r, { hint: m.xd.view().text }) : r));
+            .map((r) => (r.key === XD.SETTING && m.xd && (m.xd.on || m.xd.view().off) ? Object.assign({}, r, { hint: m.xd.view().text }) : r))
+            // the driver's own warnings (T590): only for a value this car shows; temperatures named in °F for Imperial
+            .filter((r) => { const w = WR.ROWS.filter((x) => x.key === r.key)[0]; return !w || m.has(w.value === 'tyreLow' ? 'tyres' : w.value); })
+            .map((r) => (r.warnTemp && units(m).imp ? Object.assign({}, r, { options: r.options.map((o) => (o[0] ? [o[0], Math.round(units(m).temp(o[0])) + ' ' + units(m).tempU] : o)) }) : r));
         UI.settingsPage(cv, rows, vals, (k, val) => {
             // xDrive by Cancel hold (I50): turning it on asks first; it stays Off until the warning is confirmed
             if (k === XD.SETTING && val === true && m.setting(k) !== true) { ui.xwarn = true; return; }
@@ -1734,4 +1752,4 @@ function draw(cv, m, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords };
+module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords, warnOn };

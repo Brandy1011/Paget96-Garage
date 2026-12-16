@@ -33,6 +33,7 @@ const { Slide, Quiet } = require('./slide');
 const { Laps } = require('./laps');
 const { LapDemo } = require('./lapdemo');
 const { CoolDown } = require('./cooldown');
+const WR = require('./warnings');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -346,6 +347,13 @@ class Model {
         const cd = demo ? 'coolDemo' : 'coolReal';
         if (!this[cd]) this[cd] = new CoolDown();
         this[cd].feed(t, this.v);
+        // the driver's own warnings (T590, warnings.js): never on a value the car stopped sending
+        const wk = demo ? 'warnDemo' : 'warnReal';
+        if (!this[wk]) this[wk] = new WR.Warnings();
+        const tp = (this.v.tyres && this.v.tyres.p) || {}, tl = M.WHEELS.map((w) => tp[w]).filter((x) => num(x) !== null);
+        const lim = {};
+        WR.ROWS.forEach((r) => { lim[r.key] = Number(this.setting(r.key)) || 0; });
+        this[wk].feed(t, Object.assign({}, this.v, { tyreLow: tl.length ? Math.min.apply(null, tl) : null }), lim, demo ? {} : (this.oldKeys || {}));
         // tyre pressures when the session started: the first full set
         const p = this.v.tyres && this.v.tyres.p;
         if (!this.cold && p && M.WHEELS.every((k) => typeof p[k] === 'number')) this.cold = Object.assign({}, p);
@@ -440,6 +448,10 @@ class Model {
         return c && (this.has('boost') || this.has('rpm')) && this.car().engine !== false ? c.state(this.lastT || Date.now()) : null;
     }
 
+    /** The driver's own warnings on now (T590): [{ key, label, v, limit, below, muted, temp, press }]. */
+    warnings() { const w = this[this.isDemo() ? 'warnDemo' : 'warnReal']; return w ? w.active() : []; }
+    muteWarning(key) { const w = this[this.isDemo() ? 'warnDemo' : 'warnReal']; if (w) w.mute(key); }
+
     /** The runs of the session going on now (less than 2 h since the last run), newest last. */
     sessionRuns() {
         const runs = this.log().runs, s = M.sessions(runs)[0];
@@ -498,6 +510,8 @@ const APP_ROWS = [
     { key: 'gTop', label: 'G meter', hint: 'Which way the dot moves up on the Cockpit\'s G tile', type: 'choice', default: 'accel', options: [['accel', 'Speeding up on top'], ['brake', 'Braking on top']] },
     // the yellow band of the Cockpit's rev bar (T543, I451): the shared row of lib/shiftband.js, as the HUD has it
     SB.ROW,
+    // the driver's own warnings (T590, warnings.js): Off until a limit is set
+    ...WR.settingRows(),
     { key: 'clipRec', label: 'Clip recording', hint: 'The last minute, saved on a hard brake or a large g', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
     // the one Units choice of every Garage app (lib/units.js, T52)
     U.ROW,

@@ -331,6 +331,8 @@ mgu.run({
                 cv.chrome.tabs = UI.menu(pages, pages.indexOf(m.ui.page), m.ui.view);
                 // xDrive switched off (xdrive.js): a red mark in the header on every page while it is
                 if (m.ui.xdOff) cv.chrome.tabs.badges = (cv.chrome.tabs.badges || []).concat([{ text: 'xDrive OFF', color: UI.C.red }]);
+                // the driver's own warning (T590): WARNING in the header on every page while one is on and not muted
+                if (P.warnOn(m)) cv.chrome.tabs.badges = (cv.chrome.tabs.badges || []).concat([{ text: 'WARNING', color: UI.C.amber }]);
             }
             P.draw(cv, m, (now - t0) / 1000);
             UI.frameDrawn(cv, sig, now);

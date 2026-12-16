@@ -319,6 +319,12 @@ const INFO = {
             'intercooler needs time; a rising oil line during a session is normal up to about ' + M.ZONES.oil.hot + ' °C.',
         note: 'Let the engine idle a minute after hard runs, the turbo cools down.',
     },
+    myWarnings: { label: 'My warnings', title: 'Your own limits on the values', draw: A.boostArt,
+        text: 'In Settings, My warnings, set a limit on engine oil, coolant, gearbox oil, charge air, boost or the lowest tyre. ' +
+            'When the value stays past it for a second, its card leads the Now page and the header says WARNING on every page.\n\n' +
+            'Tap the card to mute it: it stays quiet until the value is back inside the limit, then it arms again. It ends by itself ' +
+            'once the value is back by a small margin (3 degrees, 0.05 bar), so it does not flicker at the limit.',
+        note: 'Never set off by a value the car stopped sending. Only a mark on the screen: nothing is sent to the car.' },
     coolDown: { label: 'Turbo cool-down', title: 'Let the turbo cool before you switch off', draw: A.boostArt,
         text: 'After hard driving (boost over 1 bar or the engine over 5000 rpm for a few seconds), this card counts 90 s from ' +
             'the last hard moment while the car stands with the engine running. Driving gently home counts too, so often there is ' +
