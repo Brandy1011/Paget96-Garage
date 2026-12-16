@@ -88,6 +88,11 @@ or the lowest tyre (under); each is Off until set. A value past its limit for a 
 and WARNING in the header on every page. A tap on the card mutes it until the value is back inside the limit; it ends
 once the value is back by 3 degrees or 0.05 bar. Never on a value the car stopped sending.
 
+**Brakes.** Any stop from 100 or 200 km/h (60 or 100 mph in miles) to a standstill within 15 s is timed by itself from
+the car's speed: the time, the distance and the hardest braking in g, with the best of each kept; the Brakes button on
+the Runs page shows them in place of Runs today.
+A stop where the speed rises again on the way down is not counted. Only on closed roads or a strip.
+
 **Shift arrow.** Where the car sends its own shift recommendation (CDS statusGearIndicator), the Cockpit's Gear tile
 says shift up or shift down and the Engine speed tile SHIFT UP or SHIFT DOWN, only while the value is fresh and in a
 forward gear, never in P, N or R. Not yet seen working in a car.

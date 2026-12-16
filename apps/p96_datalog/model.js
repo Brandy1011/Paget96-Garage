@@ -35,6 +35,7 @@ const { LapDemo } = require('./lapdemo');
 const { CoolDown } = require('./cooldown');
 const WR = require('./warnings');
 const { ShiftArrow } = require('./shiftarrow');
+const BR = require('./brakes');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -87,6 +88,10 @@ class Model {
         this.lights = new StartLights();
         this.realDyno = new PullLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_dyno.json') : null, air: () => this.v, log: this.o.log, hybrid: () => !!this.car().hybrid });
         this.demoDyno = null;
+        // brake tests, 100 or 200 to 0 (T116): found in any stop, kept in a file; the demo its own, in memory
+        const miles = () => !!U.of(this.setting('units')).miles;
+        this.realBrakes = new BR.BrakeLog({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_brakes.json') : null, starts: () => BR.starts(miles()), log: this.o.log });
+        this.demoBrakes = null;
         // the last minute (T58, I48): nothing is kept while Clip recording is Off (the default)
         const clipOn = (demo) => () => this.setting('clipRec') === 'on' && this.isDemo() === demo;
         this.clipStore = new Clip.Store({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_clips.json') : null, log: this.o.log });
@@ -231,6 +236,10 @@ class Model {
             this.demoLog = new RunLog({ file: null, length: () => this.setting('runLength'), rollout: () => this.setting('rollout') === true, window: () => this.ownWindow(), air: () => this.v, onLaunch: (x) => this.lights.launch(x) });
             this.demoSlide = new Slide({ saved: { yaw: 1, lat: 1, wheel: 0.0625 } });
             this.demoDyno = new PullLog({ file: null, air: () => this.v });
+            // two made up stops, so the Brakes page shows what it does (the demo is marked DEMO)
+            const st = BR.starts(!!U.of(this.setting('units')).miles);
+            this.demoBrakes = new BR.BrakeLog({ starts: () => BR.starts(!!U.of(this.setting('units')).miles) });
+            this.demoBrakes.stops = [{ at: t - 600000, from: st[1], time: 5.84, dist: 141.2, peakG: 1.16 }, { at: t - 240000, from: st[0], time: 2.91, dist: 34.6, peakG: 1.12 }];
             this.demoLimits = new Bottleneck({ petrol: !car.diesel });
             seedRuns(this.demoLog, this.setting('runLength'), t, this.demoDyno, car, this.demoLimits);
             this.demo.last = null;
@@ -282,6 +291,7 @@ class Model {
         this._clock();
         this.real.sample(t, d);
         this.realDyno.feed(t, d);
+        this.realBrakes.sample(t, d.speed, d.gLong);
     }
 
     /** The head unit's clock was set (o.clockSet): what was being timed is thrown away, the histories go on from now. */
@@ -314,6 +324,7 @@ class Model {
             this._derive(t);
             this.demoLog.sample(t, this.v);
             this.demoLog.idle(t);
+            this.demoBrakes.sample(t, this.v.speed, this.v.gLong);
             this.demoDyno.feed(t, this.v);
             this.demoClipRec.feed(t, this.v);
         } else {
@@ -452,6 +463,9 @@ class Model {
         const c = this[this.isDemo() ? 'coolDemo' : 'coolReal'];
         return c && (this.has('boost') || this.has('rpm')) && this.car().engine !== false ? c.state(this.lastT || Date.now()) : null;
     }
+
+    /** The brake tests of the car or the demo (T116, brakes.js). */
+    brakes() { return this.isDemo() && this.demoBrakes ? this.demoBrakes : this.realBrakes; }
 
     /** The car's own shift arrow now (T398): 'up', 'down' or null; never with the demo. */
     shift() { return this.isDemo() ? null : this.shiftArrow.state(Date.now(), num(this.v.gear)); }

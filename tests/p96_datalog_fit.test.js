@@ -26,7 +26,9 @@ Object.keys(WIDE).forEach((k) => { if (typeof m.v[k] === 'number') m.v[k] = WIDE
 
 function draw(units, page, W, H) {
     vals.units = units;
-    m.ui.page = page;
+    // 'Runs, brakes': the Runs page with its Brakes view (T116)
+    m.ui.runsView = page === 'Runs, brakes' ? 'brakes' : null;
+    m.ui.page = page === 'Runs, brakes' ? 'Runs' : page;
     const r = new Recorder(W, H), texts = [], cards = [], text = r.text, card = UI.card;
     r.text = function (s, x, y, size, c, o) {
         const w = text.apply(this, arguments), a = o && o.align, x0 = a === 'center' ? x - w / 2 : a === 'right' ? x - w : x;
@@ -39,7 +41,7 @@ function draw(units, page, W, H) {
 }
 
 const bad = [], seen = { texts: 0, cards: 0, all: '' };
-['metric', 'imperial'].forEach((units) => P.TABS.concat(['Compare']).forEach((page) => SIZES.forEach(([W, H]) => {
+['metric', 'imperial'].forEach((units) => P.TABS.concat(['Compare', 'Runs, brakes']).forEach((page) => SIZES.forEach(([W, H]) => {
     const { texts, cards } = draw(units, page, W, H), slack = 2;
     seen.texts += texts.length; seen.cards += cards.length;
     if (units === 'imperial') seen.all += texts.map((q) => q.s).join(' ') + ' ';

@@ -30,6 +30,7 @@ const DR = require('./driftpage');
 const DH = require('./drifthud');
 const LP = require('./lapspage');
 const WR = require('./warnings');
+const BR = require('./brakes');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -777,7 +778,16 @@ function pageRuns(cv, m) {
         UI.button(cv, L + UI.pw(560) - 20 - bw, T + 84, 'Start lights', () => lt.arm(Date.now()), { key: 'dllights' });
     }
     if (lt.phase !== 'off') { DR.lightsCard(cv, m, x, T, w, UI.hh(), { info: INFO.startLights }); return; }
+    // the right card shows the runs or the brake tests (T116); a button above the card's corner switches
+    const view = m.ui.runsView === 'brakes' ? 'brakes' : 'runs', other = view === 'brakes' ? 'Runs today' : 'Brakes';
+    const tw = Math.ceil(cv.textWidth(other, 17, { font: 'label' })) + 48;
+    if (view === 'brakes') {
+        brakesCard(cv, m, x, T, w, UI.hh());
+        UI.button(cv, x + w - 76 - tw, T + 14, other, () => { m.ui.runsView = 'runs'; }, { key: 'dlrunsview' });
+        return;
+    }
     UI.card(cv, x, T, w, UI.hh(), 'Runs today', { info: INFO.runsToday });
+    UI.button(cv, x + w - 76 - tw, T + 14, other, () => { m.ui.runsView = 'brakes'; }, { key: 'dlrunsview' });
     if (!runs.length) ltext(cv, 'No runs in this session yet. Stop, wait for READY, go.', x + 20, T + 110, 20, C.dim);
     else runTable(cv, m, x, T + 60, w, runs, { max: 5 });
     // what "std. air" means, said where the column is (owner, 2026-11-26 23:52: "sta je corrected, nema objasnjenja")
@@ -787,6 +797,40 @@ function pageRuns(cv, m) {
     const foot = (hasCorr ? 'Std. air: the time this run would take in standard air (25 °C, 99 kPa, SAE J1349): warm air costs power, so runs on hot and cold days compare fairly. ' : '') + air + (m.setting('rollout') === true ? 'Times start after the first 30 cm (rollout).' : 'Times start when the car moves.');
     const fl = UI.wrap(cv, foot, 15, w - 40);
     fl.forEach((ln, i) => ltext(cv, ln, x + 20, UI.bottom() - 20 - (fl.length - 1 - i) * 21, 15, C.dim));
+}
+
+/* ---------- Brakes (T116, brakes.js): 100 or 200 to 0 km/h, 60 or 100 to 0 mph, from any stop ---------- */
+
+/** The right card of the Runs page in its Brakes view: the last stop, the best from each start speed, the newest five. */
+function brakesCard(cv, m, x, y, w, h) {
+    const U = units(m), b = m.brakes(), st = BR.starts(U.mph), now = m.lastT || Date.now();
+    const kmh = (s) => Math.round(U.speed(s)) + ' ' + U.speedU;
+    const dist = (d) => (U.mph ? (d * 3.28084).toFixed(0) + ' ft' : d.toFixed(1) + ' m');
+    const last = b.stops[b.stops.length - 1] || null;
+    UI.card(cv, x, y, w, h, 'Brakes', { info: INFO.brakes });
+    let yy = y + 104;
+    if (last) {
+        ltext(cv, secs(last.time) + ' s', x + 20, yy, 40, C.accent, 'bold');
+        rtext(cv, dist(last.dist) + (isNum(last.peakG) ? ', ' + last.peakG.toFixed(2) + ' g' : ''), x + w - 20, yy, 20, C.text, 'bold');
+        ltext(cv, 'Last stop: ' + kmh(last.from) + ' to 0, ' + dayName(last.at, now) + ' ' + clock(last.at), x + 20, yy + 28, 15, C.soft, null, w - 40);
+    } else {
+        UI.wrap(cv, 'No stop yet. From ' + kmh(st[0]) + ' or more, brake to a standstill: Datalog times it by itself.', 17, w - 40)
+            .slice(0, 2).forEach((ln, i) => ltext(cv, ln, x + 20, yy - 20 + i * 22, 17, C.soft));
+    }
+    yy += 66;
+    st.forEach((s) => {
+        const bs = b.best(s);
+        ltext(cv, 'Best ' + kmh(s) + ' to 0', x + 20, yy, 17, C.soft, null, w * 0.5);
+        rtext(cv, bs ? secs(bs.time) + ' s, ' + dist(bs.dist) : '--', x + w - 20, yy, 18, bs ? C.green : C.dim, 'bold');
+        yy += 30;
+    });
+    b.stops.slice(-5, -1).reverse().forEach((s) => {
+        if (yy > y + h - 40) return;
+        ltext(cv, kmh(s.from) + ' to 0, ' + clock(s.at), x + 20, yy, 15, C.dim, null, w * 0.5);
+        rtext(cv, secs(s.time) + ' s, ' + dist(s.dist), x + w - 20, yy, 16, C.text);
+        yy += 24;
+    });
+    ltext(cv, 'Only on closed roads or a strip. Never in traffic.', x + 20, y + h - 16, 15, C.amber, 'bold', w - 40);
 }
 
 /* ---------- Laps and Lap times (T96): lapspage.js ---------- */
