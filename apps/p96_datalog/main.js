@@ -22,7 +22,7 @@ const mgu = require('./kit/mgu');
 const Car = require('./kit/car');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { Model } = require('./model');
-const { clockWatch } = require('./maths');
+const { clockWatch, BoostGate } = require('./maths');
 const { DmeReader, Bank2Reader } = require('./dme');
 const Live = require('./garage_live');     // values that keep coming, units that went quiet (T51)
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();   // what the car sends on its own (F109)
@@ -106,7 +106,10 @@ mgu.run({
         // what the car sends on its own (lib/bus.js); sideways and forward g come with the car object (accel), the outside
         // air with the watch above, so they are not watched twice (F111: each needs its app.json signals entry)
         const bus = Bus.start(ctx, log, ['pedal', 'boost', 'steer']);
-        bus.onChange((id, x) => { if (id === 'steer') { L.steer = x; L.steerT = Date.now(); } else if (id === 'boost') { L.busBoost = x; L.busBoostT = Date.now(); } });
+        // the car's boost is read before the throttle: its spike when the throttle snaps shut is held off (maths.js BoostGate, T241)
+        const boostGate = new BoostGate();
+        const busBoost = (x) => { const now = Date.now(); L.busBoost = boostGate.boost(now, x); L.busBoostT = now; };
+        bus.onChange((id, x) => { if (id === 'steer') { L.steer = x; L.steerT = Date.now(); } else if (id === 'boost') busBoost(x); });
         const fresh = (t) => typeof t === 'number' && Date.now() - t < 1500;
         car.onSample((d, t) => {
             if (d.demo) return;
@@ -117,7 +120,8 @@ mgu.run({
             const b = (k) => bus.get(k), num = (x) => typeof x === 'number';
             if (num(b('steer'))) { L.steer = b('steer'); L.steerT = Date.now() - (bus.age('steer') || 0); }
             if (!fresh(L.dmeT) || !num(L.pedal)) { const pd = b('pedal'); if (num(pd)) L.pedal = pd; }
-            if (num(b('boost'))) { L.busBoost = b('boost'); L.busBoostT = Date.now(); }
+            if (num(d.torque) && car.at.torque) boostGate.torque(car.at.torque, d.torque);
+            if (num(b('boost'))) busBoost(b('boost'));
             // torque: the engine unit's own while it is read (the screen shown), else the car's torque signal
             L.torque = fresh(L.dmeT) && typeof L.torqueDme === 'number' ? L.torqueDme : d.torque;
             m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined });

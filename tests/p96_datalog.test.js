@@ -818,6 +818,32 @@ test('a manual G8x\'s gear from the cluster\'s display data, declared in app.jso
     assert.strictEqual(car.data().gearFrom, 'cluster');
 });
 
+test('the car\'s boost without the throttle-shut spike (T241, I176)', () => {
+    const g = new M.BoostGate();
+    // no torque known: boost as it comes
+    assert.strictEqual(g.boost(0, 1.2), 1.2);
+    assert.strictEqual(g.boost(10, 1.6), 1.6, 'no torque: not held');
+    // full load, then the throttle snaps shut: torque falls 400 to 150 Nm in 100 ms, the boost reading jumps
+    g.torque(1000, 400); assert.strictEqual(g.boost(1000, 1.1), 1.1, 'open: as it comes');
+    g.torque(1100, 410); assert.strictEqual(g.boost(1100, 1.15), 1.15);
+    g.torque(1200, 150); assert.strictEqual(g.boost(1200, 1.6), 1.15, 'shut (down 63 %): the spike is held off');
+    assert.strictEqual(g.boost(1220, 0.8), 0.8, 'shut: it may fall');
+    assert.strictEqual(g.boost(1240, 0.9), 0.8, 'shut: never rises');
+    g.torque(1300, 20); assert.strictEqual(g.boost(1300, 1.0), 0.8, 'under 40 Nm: shut');
+    // torque older than 600 ms: not known, as it comes
+    assert.strictEqual(g.boost(1950, 1.0), 1.0, 'stale torque: as it comes');
+    // open again: the 35 % drop is measured within the last 300 ms only
+    g.torque(2000, 100); g.torque(2400, 300); g.torque(2800, 250);
+    assert.strictEqual(g.shut(2800), false, '250 Nm after 300: down 17 %, open');
+    assert.strictEqual(g.boost(2800, 0.7), 0.7);
+    // negative torque (engine braking) counts as 0
+    g.torque(2900, -30); assert.strictEqual(g.shut(2900), true);
+    // what is no number passes through untouched
+    assert.strictEqual(g.boost(2900, null), null);
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert(!/L\.busBoost = (?!boostGate)/.test(src), 'every bus boost goes through the gate');
+});
+
 test('Log: a tap on a run row opens the run, not the card\'s info', () => {
     const { Model } = require(path.join(APP, 'model'));
     const P = require(path.join(APP, 'pages'));

@@ -525,7 +525,43 @@ function clockWatch(wall, steady) {
     return () => { const o = wall() - steady(), was = off; off = o; return was !== null && Math.abs(o - was) > 20; };
 }
 
+/**
+ * The car's own boost (FES displayBoostPressure) is measured before the throttle, so when the throttle snaps shut it
+ * jumps past the real boost for a moment. BoostGate holds that spike off the gauge and the peak (T241, I176):
+ *   the throttle counts as shut while the crank torque (FES, negative as 0) is under 40 Nm or more than 35 % below its
+ *   top of the last 300 ms; torque older than 600 ms or none at all means not known, and boost shows as it comes;
+ *   while shut the shown boost may fall but never rise.
+ * The engine unit's own manifold pressure is after the throttle and needs none of this.
+ */
+class BoostGate {
+    constructor() { this.tq = []; this.out = null; }
+    torque(t, nm) {
+        if (typeof nm !== 'number' || !isFinite(nm) || typeof t !== 'number') return;
+        const last = this.tq[this.tq.length - 1];
+        if (last && last[0] === t) return;
+        this.tq.push([t, Math.max(0, nm)]);
+        while (this.tq.length && this.tq[0][0] < t - BoostGate.WINDOW) this.tq.shift();
+    }
+    /** true: the throttle is shut; false: open; null: not known (no torque in the last 600 ms) */
+    shut(t) {
+        const last = this.tq[this.tq.length - 1];
+        if (!last || t - last[0] > BoostGate.STALE) return null;
+        let top = 0;
+        this.tq.forEach((s) => { if (s[0] >= last[0] - BoostGate.WINDOW && s[1] > top) top = s[1]; });
+        return last[1] < BoostGate.SHUT_NM || last[1] < top * (1 - BoostGate.DROP);
+    }
+    /** The boost to show for this reading of the car's boost, in bar. */
+    boost(t, b) {
+        if (typeof b !== 'number' || !isFinite(b)) return b;
+        if (this.shut(t) === true && typeof this.out === 'number' && b > this.out) return this.out;
+        this.out = b;
+        return b;
+    }
+}
+BoostGate.SHUT_NM = 40; BoostGate.DROP = 0.35; BoostGate.WINDOW = 300; BoostGate.STALE = 600;
+
 module.exports = {
+    BoostGate,
     clockWatch, MILE_8, MILE_4, MILE_2, LENGTHS, LENGTH_NAME, splitsFor, ownWindow, finalKey, isDist, Reaction,
     sae, densityAltitude, correctTime, correctTrap, airWords, boost, timeToTarget, parseMulti,
     WG_CLOSED, WG_OPEN, wastegateStory, wastegateWords, wastegateState,
