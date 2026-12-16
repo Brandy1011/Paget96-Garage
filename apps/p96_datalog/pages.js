@@ -35,6 +35,7 @@ function need(local, repo) {
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
 const Clip = need('./garage_clip', '../../lib/clip');
+const SB = need('./garage_shiftband', '../../lib/shiftband');
 
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
@@ -387,7 +388,57 @@ function cockpitTile(cv, m, key, x, y, w, h, opts) {
         return;
     }
     const g = tileSpec(m, key);
-    UI.tile(cv, x, y, w, h, Object.assign({}, g, { key: 'ck|' + key, go: g.go ? go(g.go) : null }));
+    const bar = (key === 'rpm' || key === 'boost') && h >= 140 && m.has(key) ? key : null;
+    // a tile with a bar: its caption moves up 10 px to make room (a blank caption keeps the value where every tile has it)
+    UI.tile(cv, x, y, w, h, Object.assign({}, g, { key: 'ck|' + key, go: g.go ? go(g.go) : null }, bar ? { caption: ' ' } : {}));
+    if (bar) tileBar(cv, m, bar, x, y, w, h, g.caption);
+}
+/**
+ * The bar along the bottom of the Engine speed and Boost tiles (T543, T544; Q79, owner 2026-12-15 12:45: as drawn in
+ * reports/garage/2026-12-11-datalog-revbar-preview.html). Engine speed: 0 to the end of the rev scale, white, then the
+ * yellow shift band (lib/shiftband.js, the Yellow band setting) up to the redline, then red; with the oil cold, red from
+ * the safe limit of the Warm-up page and no yellow. Boost: 0 to the car's top boost. Both: a white tick at the peak of
+ * the last 3 s and the number in the top right corner, then they follow the live value down.
+ */
+function tileBar(cv, m, key, x, y, w, h, caption) {
+    const en = UI.enter(x, y), v = m.v, U = units(m);
+    y += en.dy;
+    if (en.a < 1) cv.alpha(en.a);
+    cv.text(caption, x + w / 2, y + h - 22, 14, C.dim, { font: 'label', align: 'center', literal: true });
+    const bx = x + 20, bw = w - 40, by = y + h - 14, bh = 6;
+    const live = key === 'rpm' ? v.rpm : v.boost;
+    let top, red = null, band = null, mark = null;
+    if (key === 'rpm') {
+        const st = m.warmup(), cold = st.cold && hasWarmup(m);
+        top = st.max > 0 ? st.max : st.redline;
+        red = cold ? st.rpm : st.redline;
+        band = SB.bandOf({ shift: st.shift ? st.shift.rpm : null, redline: st.redline, cold: cold }, m.setting(SB.KEY));
+        mark = cold ? C.amber : C.red;
+    } else top = m.boostTop();
+    if (!(top > 0)) { if (en.a < 1) cv.alpha(1); return; }
+    const fx = (q) => bx + bw * Math.max(0, Math.min(1, q / top));
+    const val = isNum(live) ? UI.glide('dlckbar|' + key, Math.max(0, live)) : 0;
+    const band8 = SB.COLOUR.slice(0, 3);
+    // the track: dim, the band and the red zone tinted
+    cv.roundRect(bx, by, bw, bh, 3, withA(C.strong, 0.16));
+    if (isNum(band)) cv.roundRect(fx(band), by, fx(isNum(red) ? red : top) - fx(band), bh, 0, band8.concat([SB.COLOUR[3]]));
+    if (isNum(red)) cv.roundRect(fx(red), by, bx + bw - fx(red), bh, 0, withA(C.red, 0.4));
+    // the fill: white, yellow inside the band, red past the red line
+    const seg = (a, b, col) => { if (b > a) cv.roundRect(fx(a), by, fx(b) - fx(a), bh, 0, col); };
+    const a0 = isNum(band) ? band : isNum(red) ? red : top, r0 = isNum(red) ? red : top;
+    seg(0, Math.min(val, a0), withA(C.strong, 0.9));
+    if (isNum(band)) seg(band, Math.min(val, r0), band8.concat([235]));
+    if (isNum(red)) seg(red, Math.min(val, top), C.red);
+    if (mark && isNum(red)) cv.roundRect(fx(red) - 1.5, by - 5, 3, bh + 10, 1.5, mark);
+    // the peak: a tick on the bar and the number, held 3 s
+    if (!m.ckPeak) m.ckPeak = new CKS.Peak(3000);
+    const pk = m.ckPeak.feed(key + (m.isDemo && m.isDemo() ? '|demo' : ''), isNum(live) ? Math.max(0, live) : null);
+    if (isNum(pk)) {
+        cv.roundRect(fx(pk) - 1.5, by - 6, 3, bh + 12, 1.5, C.strong);
+        const s = key === 'rpm' ? rpmText(pk) : U.press(pk).toFixed(U.pressD) + ' ' + U.pressU;
+        cv.text('PEAK ' + s, x + w - 16, y + 30, 16, C.strong, { font: 'bold', align: 'right', literal: true });
+    }
+    if (en.a < 1) cv.alpha(1);
 }
 
 /**

@@ -139,4 +139,22 @@ class Sets {
     }
 }
 
-module.exports = { TILES, BY, READY, COLS, ROWS, MAX_SETS, NAME_MAX, layout, fits, Sets };
+/**
+ * The peak of a Cockpit bar (T544, I452): the highest value of the last hold ms (3 s), then it follows the live value
+ * down. On a steady clock, so a head unit clock set back never holds a peak until it catches up.
+ *   new Peak(hold, now)   .feed(key, value) -> the peak now, or null while the value is unknown
+ */
+const mono = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
+class Peak {
+    constructor(hold, now) { this.hold = hold || 3000; this.now = now || mono; this.at = {}; }
+    feed(key, v) {
+        if (typeof v !== 'number' || !isFinite(v)) { delete this.at[key]; return null; }
+        const t = this.now(), p = this.at[key];
+        if (!p || v >= p.v) this.at[key] = { v: v, t: t };
+        // past the hold the peak is the live value on its way down; the next rise holds again from there
+        else if (t - p.t > this.hold) p.v = v;
+        return this.at[key].v;
+    }
+}
+
+module.exports = { TILES, BY, READY, COLS, ROWS, MAX_SETS, NAME_MAX, layout, fits, Sets, Peak };

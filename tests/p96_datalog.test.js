@@ -934,6 +934,55 @@ test('Cockpit G tile: braking on top turns the dot round (Settings, G meter, T55
     assert.deepStrictEqual(APP_ROWS.find((r) => r.key === 'gTop').options.map((o) => o[0]), ['accel', 'brake']);
 });
 
+test('Cockpit peak hold (T544): the highest value held 3 s on a steady clock, then it follows the value down', () => {
+    const { Peak } = require(path.join(APP, 'cockpit'));
+    let t = 0;
+    const p = new Peak(3000, () => t);
+    assert.strictEqual(p.feed('rpm', 5000), 5000);
+    t = 1000; assert.strictEqual(p.feed('rpm', 6450), 6450, 'a rise is the peak at once');
+    t = 2000; assert.strictEqual(p.feed('rpm', 4000), 6450, 'held');
+    t = 4000; assert.strictEqual(p.feed('rpm', 3900), 6450, 'still held at 3 s');
+    t = 4100; assert.strictEqual(p.feed('rpm', 3800), 3800, 'past 3 s it is the live value');
+    t = 4200; assert.strictEqual(p.feed('rpm', 3500), 3500, 'and follows it down, never held a step at a time');
+    t = 4300; assert.strictEqual(p.feed('rpm', 3600), 3600, 'a new rise holds again');
+    t = 5000; assert.strictEqual(p.feed('rpm', 3000), 3600);
+    assert.strictEqual(p.feed('rpm', null), null, 'an unknown value shows no peak');
+    assert.strictEqual(p.feed('rpm', 2000), 2000, 'and starts again from the next one');
+    assert.strictEqual(p.feed('boost', 1.4), 1.4, 'each bar its own peak');
+});
+
+test('Cockpit Engine speed and Boost tiles draw their bar, peak and Yellow band (T543, T544, Q79)', () => {
+    const { Model, APP_ROWS } = require(path.join(APP, 'model'));
+    const P = require(path.join(APP, 'pages'));
+    const { Recorder } = require(path.join(ROOT, 'kit', 'runtime', 'record'));
+    const SB = require(path.join(ROOT, 'lib', 'shiftband'));
+    assert.ok(APP_ROWS.some((r) => r.key === SB.KEY), 'the shared Yellow band row is in Datalog Settings');
+    const run = (set, band, oil) => {
+        const vals = { demo: 'on' }; vals[SB.KEY] = band;
+        const m = new Model({ settings: { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } }, demo: () => true });
+        m.tick(1000);
+        m.ui.page = 'Cockpit';
+        const r = new Recorder(1920, 720), texts = [], fills = [], text = r.text, rr = r.roundRect;
+        r.text = function (s) { texts.push(String(s)); return text.apply(this, arguments); };
+        r.roundRect = function (x, y, w, h, rad, col) { fills.push(col); return rr.apply(this, arguments); };
+        P.draw(r, m, 1);
+        m.cockpit.select(set);
+        if (oil != null) m.v.oil = oil;
+        texts.length = 0; fills.length = 0;
+        P.draw(r, m, 2);
+        return { texts, fills, m };
+    };
+    const yellow = (f) => Array.isArray(f) && f[0] === SB.COLOUR[0] && f[1] === SB.COLOUR[1] && f[2] === SB.COLOUR[2];
+    const eng = run(1, 0, 100);
+    assert.ok(eng.texts.some((s) => /^PEAK \d/.test(s)), 'the Engine set shows a peak number: ' + eng.texts.filter((s) => /PEAK/.test(s)));
+    assert.ok(eng.texts.indexOf('engine speed') >= 0 && eng.texts.indexOf('boost') >= 0, 'the captions are still drawn');
+    assert.ok(eng.fills.some(yellow), 'warm oil: the yellow band is on the rev bar');
+    assert.ok(!run(1, 'off', 100).fills.some(yellow), 'Yellow band Off: none');
+    assert.ok(!run(1, 0, 10).fills.some(yellow), 'cold oil: no yellow band');
+    const set1 = run(0, 0, 100);
+    assert.ok(set1.texts.some((s) => /^PEAK .* (bar|psi)$/.test(s)), 'the Boost tile of Set 1 has its peak with the unit');
+});
+
 /** Runs a DmeReader with a clock 4 s on every millisecond (every timed read due each loop) until fn(link) holds. */
 async function dmeFast(link, opts, fn) {
     const got = [], dme = new DmeReader(link, Object.assign({ gapMs: 1, onValues: (v) => got.push(v) }, opts));

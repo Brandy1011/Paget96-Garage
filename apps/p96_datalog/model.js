@@ -38,6 +38,7 @@ function need(local, repo) {
 const E = need('./garage_engine', '../../lib/engine');
 const U = need('./garage_units', '../../lib/units');
 const W = need('./garage_warmup', '../../lib/warmup');
+const SB = need('./garage_shiftband', '../../lib/shiftband');
 const Clip = need('./garage_clip', '../../lib/clip');
 
 /** The values the pages use. Temperatures °C, pressures bar absolute (kPa for the air), speed km/h, wastegate % open. */
@@ -451,6 +452,8 @@ const APP_ROWS = [
     { key: 'lapMap', label: 'Map under the track', hint: 'The roads round a learned track, from the OpenStreetMap pack the HUD keeps for its speed limit', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
     // the Cockpit's G tile: speeding up on top (the car's own way) or braking on top, where the weight goes (T554, I462)
     { key: 'gTop', label: 'G meter', hint: 'Which way the dot moves up on the Cockpit\'s G tile', type: 'choice', default: 'accel', options: [['accel', 'Speeding up on top'], ['brake', 'Braking on top']] },
+    // the yellow band of the Cockpit's rev bar (T543, I451): the shared row of lib/shiftband.js, as the HUD has it
+    SB.ROW,
     { key: 'clipRec', label: 'Clip recording', hint: 'The last minute, saved on a hard brake or a large g', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
     // the one Units choice of every Garage app (lib/units.js, T52)
     U.ROW,

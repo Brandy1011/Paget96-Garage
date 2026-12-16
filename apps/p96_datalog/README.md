@@ -256,6 +256,8 @@ and Units (metric or imperial).
 
 **G meter** (Settings, Speeding up on top by default): on the Cockpit's G tile the dot goes up when the car speeds up; Braking on top turns it round, so the dot goes up on a brake, the way the weight moves to the front wheels.
 
+**Yellow band** (Settings, At the shift point by default): the Cockpit's Engine speed tile has a bar from 0 to the end of the rev scale, white, then yellow from the shift point (or 500, 1000 or 1500 rpm before it) to the redline, then red. While the oil is cold there is no yellow and the red starts at the safe limit of the Warm-up page. The Engine speed and Boost bars mark their highest value of the last 3 seconds, with the number in the tile's top right corner (PEAK). The same choices as the HUD's Yellow band.
+
 **Chime over the safe revs** (Settings, off by default): while the oils warm, one chime from the car's speakers when the revs pass the safe limit Warm-up shows, over the music and without stopping it; again only after they came back under it. The app never sets a volume: the chime's loudness is in its sound, and the volume knob moves it while it plays.
 
 **Send a report** sits in Settings, About, and How to use explains it: a QR code that your phone opens as
