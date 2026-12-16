@@ -36,6 +36,7 @@
 const EventEmitter = require('events');
 const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
 const S = require('./scenes');
+const GD = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -86,6 +87,8 @@ class Lights extends EventEmitter {
         this.trace = [];
         const base = o.log, keep = (m) => { const x = String(m).replace(/^lights: /, ''); if (this.trace[this.trace.length - 1] === x) return; this.trace.push(x); if (this.trace.length > TRACE_N) this.trace.shift(); };
         this.log = Object.assign(Object.create(base), { info: (m) => { keep(m); base.info(m); }, warn: (m) => { keep(m); base.warn(m); } });
+        // its own timers guarded: a throw in one is logged, never ends the app (F286, T655)
+        this._guard = new GD.Guard(this.log, { tag: 'lights' });
         this.sleep = o.sleep || ((ms) => new Promise((res) => setTimeout(res, ms)));
         const ok = (l) => l && typeof l === 'object' && (l.bus === 0 || l.bus === 1) && typeof l.nad === 'number' && typeof l.name === 'string';
         this.lights = Array.isArray(o.known) && o.known.every(ok) ? o.known.map((l) => Object.assign({}, l)) : [];
@@ -342,11 +345,11 @@ class Lights extends EventEmitter {
         clearTimeout(this._onceTimer);
         // a once-only scene (welcome, pulse) runs, then its "then" (null: the car's colour), else its still colour
         if (once) {
-            this._onceTimer = setTimeout(() => {
+            this._onceTimer = setTimeout(this._guard.wrap('once-only scene', () => {
                 if (this.scene !== scene) return;
                 if (scene.then === null) this.carColour();
                 else this.show(scene.then || Object.assign({}, scene, { kind: 'solid' }));
-            }, once);
+            }), once);
         }
         this._release = this._ownRelease();
         // nothing of ours on the lights yet (a start, or the car had them): every bus given back first, as Stop all does,
@@ -374,11 +377,11 @@ class Lights extends EventEmitter {
         this._flash = { rgb, until: this.now() + (ms || 600) };
         this._frame = null;
         this._kick();
-        setTimeout(() => {
+        setTimeout(this._guard.wrap('flash end', () => {
             // with no colour of ours on, the lights go back to the car's
             if (!this.scene) this._giveBack();
             this._kick();
-        }, (ms || 600) + 20);
+        }), (ms || 600) + 20);
     }
 
     /**
@@ -636,9 +639,9 @@ class Lights extends EventEmitter {
             for (;;) {
                 if (this._stopped || this._holds.size) return;
                 const wait = this._pauseTill - this.now();
-                if (wait > 0) { this._timer = setTimeout(() => this._kick(), wait); return; }
+                if (wait > 0) { this._timer = setTimeout(this._guard.wrap('write', () => this._kick()), wait); return; }
                 const rest = this._pace();
-                if (rest > 0) { this._timer = setTimeout(() => this._kick(), rest); return; }
+                if (rest > 0) { this._timer = setTimeout(this._guard.wrap('write', () => this._kick()), rest); return; }
                 if (this._cmds.length) {
                     const c = this._cmds.shift();
                     this._sent.push(this._steady());
@@ -657,7 +660,7 @@ class Lights extends EventEmitter {
                     // region's own colour ran out after 5 s)
                     const moving = this._moving(0), over = !!(this._overs && this._overs.size);
                     const next = moving ? 40 : this._checkAt ? Math.max(20, this._checkAt - this.now()) : 1000;
-                    if (this.scene || moving || over || this._checkAt) this._timer = setTimeout(() => this._kick(), next);
+                    if (this.scene || moving || over || this._checkAt) this._timer = setTimeout(this._guard.wrap('write', () => this._kick()), next);
                     return;
                 }
                 let reply = null;

@@ -35,6 +35,7 @@ try { allInTurn(require('./kit/diag').Diag); } catch (e) { /* no kit here (previ
 const AMB = (function () { try { return require('./garage_ambient'); } catch (e) { return require('../../lib/ambient'); } })();
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
 const E = (function () { try { return require('./garage_engine'); } catch (e) { return require('../../lib/engine'); } })();
+const GD = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();
 const { Silent } = require('./silent');
 const SL = require('./slots');
 const LK = require('./looks');
@@ -43,12 +44,10 @@ const LK = require('./looks');
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // a timer or callback that throws is logged (with its place, then at most a line a minute) and keeps running:
+        // uncaught, the kit ends the app, and on the head unit a crash wipes the app's data (F229, F286, T655)
+        const guard = new GD.Guard(log, { tag: 'lights' });
+        const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
@@ -124,7 +123,7 @@ mgu.run({
                     diag = turns(d); linkWhy = null;
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), bdc: settings.get('lightsBdc') });
                     footwells();
-                    lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); if (settings.get('lightsBdc') !== lights.bdc) settings.set('lightsBdc', lights.bdc, 'app'); } catch (e) { /* not saved */ } });
+                    lights.on('found', safe('lights found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); if (settings.get('lightsBdc') !== lights.bdc) settings.set('lightsBdc', lights.bdc, 'app'); } catch (e) { /* not saved */ } }));
                     lamps = new Lamps({ diag, log, allowed: (w) => (V.run ? allowed(w === 'fogs' ? 'fogs' : 'lamps') : 'you stopped it'), hold: (on) => lights.hold('strobe', on), units: () => val('units') });
                     if (comfort) lights.hold('comfort', true);
                     // looked for only with someone in the car; a car that never says so: only while the app is on screen
@@ -134,7 +133,7 @@ mgu.run({
                     // the colour chosen last is put on again (kept until The car's own colour or Stop all)
                     lights.hold('left', left);
                     if (V.ours) applyAmbient();
-                    lamps.on('beat', (b) => { if (V.playAt != null && V.run) V.playAt = now() - ((b + V.run.from) % PF.BEATS) * V.run.ms; });
+                    lamps.on('beat', safe('beat', (b) => { if (V.playAt != null && V.run) V.playAt = now() - ((b + V.run.from) % PF.BEATS) * V.run.ms; }));
                     findLamps();
                     search.tick();
                 } catch (e) { linkWhy = String((e && e.message) || e).slice(0, 80); log.warn('body controller: ' + e); diag = null; lights = null; lamps = null; search = null; }
@@ -330,7 +329,7 @@ mgu.run({
                 if (modePend) clearTimeout(modePend.t);
                 log.info('lights: drive mode ' + m + ' seen, waiting ' + MODE_HOLD_MS / 1000 + ' s for it to hold');
                 said(m, 'waiting ' + MODE_HOLD_MS / 1000 + ' s for it to hold');
-                modePend = { m: m, t: setTimeout(() => { modePend = null; if (modeNow() === m) modeColour(false, true); }, MODE_HOLD_MS) };
+                modePend = { m: m, t: setTimeout(safe('drive mode hold', () => { modePend = null; if (modeNow() === m) modeColour(false, true); }), MODE_HOLD_MS) };
                 return;
             }
             if (modePend && m === modeOn) { clearTimeout(modePend.t); log.info('lights: drive mode ' + modePend.m + ' did not hold'); modePend = null; }
@@ -532,7 +531,7 @@ mgu.run({
                     const u = CH.cabinU(CARV.lightU(l));
                     lights.overlay('charge|' + i, (x) => x === l, (ms) => CH.lightAt(u, ms, soc));
                 });
-                setTimeout(() => { if (charge.at === at0) chargeClear(); }, CH.SHOW_MS + 100);
+                setTimeout(safe('charge light end', () => { if (charge.at === at0) chargeClear(); }), CH.SHOW_MS + 100);
             }).catch((e) => log.warn('charge light: ' + e));
         }), 5000);
 

@@ -33,6 +33,7 @@ APPS.forEach((app) => {
         const bare = src(app).split('\n').filter((l) => /setInterval\(/.test(l) && !/setInterval\(safe\(/.test(l));
         assert.deepStrictEqual(bare, []);
     });
+    if (app === 'p96_lights') return;      // Lights' safe() is lib/guard.js (T655), tested below
 
     test(app + ': a throw is logged once per message and does not leave the timer', () => {
         const s = safeOf(app);
@@ -48,6 +49,33 @@ APPS.forEach((app) => {
         s.safe('read', () => Promise.reject(new Error('no answer')))();
         setTimeout(() => { assert.deepStrictEqual(s.said, ['read: no answer']); done(); }, 5);
     }));
+});
+
+// Lights (F286, T655): safe() is the shared lib/guard.js, and its own timers and callbacks go through it too
+const lightsSrc = (f) => fs.readFileSync(path.join(__dirname, '..', 'apps', 'p96_lights', f), 'utf8');
+test('p96_lights: safe() is lib/guard.js, loaded as garage_guard.js when built', () => {
+    const m = lightsSrc('main.js');
+    assert.ok(/require\('\.\/garage_guard'\)[^\n]*require\('\.\.\/\.\.\/lib\/guard'\)/.test(m));
+    assert.ok(/const safe = \(name, fn\) => guard\.wrap\(name, fn\);/.test(m));
+    assert.ok(/lights\.on\('found', safe\(/.test(m) && /lamps\.on\('beat', safe\(/.test(m));
+});
+test('p96_lights: no bare setTimeout body in main.js and lights.js, slots.js catches its own', () => {
+    const bare = [];
+    ['main.js', 'lights.js'].forEach((f) => lightsSrc(f).split('\n').forEach((l, i) => {
+        // a timer that only resolves or rejects a promise cannot throw
+        if (/setTimeout\(\(\) =>/.test(l) && !/setTimeout\(\(\) => (rej|res)\(/.test(l)) bare.push(f + ':' + (i + 1));
+    }));
+    assert.deepStrictEqual(bare, []);
+    assert.ok(/setTimeout\(\(\) => \{ this\._timer = null; try \{ this\._next\(\); \} catch/.test(lightsSrc('slots.js')));
+});
+test('p96_lights: a timer body that throws is logged with its name, not thrown', () => {
+    const G = require('../lib/guard');
+    const said = [];
+    const g = new G.Guard({ warn: (t) => said.push(t) }, { tag: 'lights' });
+    const f = g.wrap('once-only scene', () => { throw new Error('gone'); });
+    assert.doesNotThrow(() => f());
+    assert.strictEqual(said.length, 1);
+    assert.ok(/^lights: once-only scene failed: gone/.test(said[0]));
 });
 
 (async () => {
