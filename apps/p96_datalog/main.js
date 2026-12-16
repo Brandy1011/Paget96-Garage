@@ -354,7 +354,7 @@ mgu.run({
         }), 50);
 
         /* ---------- drawing: every screen refresh, at the frame rate set ---------- */
-        const t0 = Date.now();
+        const t0 = Date.now(), glide = new (require('./glide').Glide)();
         let last = 0;
         let render = async function () {
             const now = Date.now(), fps = UI.frameFps(settings.get('fps'), now);
@@ -363,7 +363,9 @@ mgu.run({
             // draw only what changed (D36): the page's state; moving values show within the rest and then every frame
             // the live values in the signature too: a new rpm, boost or g draws on the next frame instead of waiting for
             // the 200 ms rest redraw (owner 2026-12-05: the gauges were slow next to other apps)
-            const v = m.v || {}, r1 = (x) => (typeof x === 'number' ? Math.round(x * 100) : x);
+            // the needles glide to each reading (glide.js, T459): what is drawn, and so the signature, moves every frame
+            // until it reaches the car's value; m.v keeps the real values for everything but this frame's drawing
+            const raw = m.v, v = glide.view(raw || {}, now), r1 = (x) => (typeof x === 'number' ? Math.round(x * 100) : x);
             const sig = UI.frameSig([m.ui, P.CK && P.CK.drag, P.CK && P.CK.over, r1(v.rpm), r1(v.boost), r1(v.speed), r1(v.pedal), r1(v.gLat), r1(v.gLong), r1(v.steer), r1(v.torque), r1(v.slip), m.lights.phase, m.lights.lit, m.ui.page === 'Laps' && m.laps().state === 'lap' ? Math.floor(m.lapNow() / 100) : 0]);
             if (!UI.frameDue(sig, now)) return null;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
@@ -377,7 +379,8 @@ mgu.run({
                 // the driver's own warning (T590): WARNING in the header on every page while one is on and not muted
                 if (P.warnOn(m)) cv.chrome.tabs.badges = (cv.chrome.tabs.badges || []).concat([{ text: 'WARNING', color: UI.C.amber }]);
             }
-            P.draw(cv, m, (now - t0) / 1000);
+            if (raw) m.v = v;
+            try { P.draw(cv, m, (now - t0) / 1000); } finally { if (raw) m.v = raw; }
             UI.frameDrawn(cv, sig, now);
             return ui.image(SCREEN + '_GFX', cv);
         };
