@@ -109,6 +109,25 @@ function platesOf(road) {
     return { plates: plates, name: s };
 }
 
+/*
+ * The plate's colour as the country's own road number signs have it (T438), the country from the speed limit map
+ * pack the car is in (maps/regions.json: ISO codes, a state as US-CA). Only the well known conventions are listed;
+ * a prefix not listed, or no map pack, keeps the plain white plate. E-roads stay green everywhere.
+ */
+const PLATE_COLOURS = {
+    DE: { A: 'blue', B: 'yellow' }, FR: { A: 'red', N: 'red', D: 'yellow' }, NL: { A: 'red', N: 'yellow' },
+    CH: { A: 'red' }, IT: { A: 'green' }, ES: { A: 'blue', AP: 'blue', N: 'red' }, PT: { A: 'blue' },
+    GB: { M: 'blue', A: 'green' }, PL: { A: 'red', S: 'red' }, CZ: { D: 'red' }, SK: { D: 'red' },
+};
+function platesIn(plates, country) {
+    const table = PLATE_COLOURS[String(country || '').toUpperCase().split('-')[0]] || null;
+    return (plates || []).map((p) => {
+        if (p.kind === 'europe' || !table) return p;
+        const c = table[(/^[A-Za-z]+/.exec(p.num) || [''])[0].toUpperCase()];
+        return c ? Object.assign({}, p, { color: c }) : p;
+    });
+}
+
 /** Text safe for one log line or the HUD's fonts: no control characters, any space as a plain one. */
 function safeLog(t) { return String(t).replace(/[\u0000-\u001f\u007f]/g, '').replace(/[\s\u00a0\u2000-\u200b\u202f\u205f\u3000]+/g, ' ').trim(); }
 const FRACTIONS = { '\u00bd': '.5', '\u00bc': '.25', '\u00be': '.75' };
@@ -798,5 +817,5 @@ class Nav {
     }
 }
 
-module.exports = { Nav, Tracker, probe, routeSaid, arrowOf, mono, platesOf, decodeWaypoints, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
+module.exports = { Nav, Tracker, probe, routeSaid, arrowOf, mono, platesOf, platesIn, decodeWaypoints, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
     SKIP, MUTE_MS, STALE_MS, GIVE_WAY_MS, BACK_MS, THEN_M, eventQuery };

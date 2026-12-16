@@ -133,6 +133,17 @@ eq(Nav.platesOf('s111 Amsterdam').plates.length, 1, 'a Dutch city route');
 eq(Nav.platesOf('Hauptstrasse 12'), { plates: [], name: 'Hauptstrasse 12' }, 'a street with a house number has no plate');
 eq(Nav.platesOf('Example Street').plates.length, 0, 'a name only');
 eq(Nav.platesOf(null), { plates: [], name: '' }, 'no road');
+// the plates in the country's colours (T438): from the map pack's country, E-roads stay green, unknown stays plain
+{
+    const de = Nav.platesIn(Nav.platesOf('A10 / E19 / B96 Berlin').plates, 'DE');
+    eq(de.map((p) => p.color || p.kind), ['blue', 'europe', 'yellow'], 'Germany: A blue, E green, B yellow');
+    eq(Nav.platesIn(Nav.platesOf('AP7').plates, 'ES')[0].color, 'blue', 'Spain: a two letter prefix');
+    eq(Nav.platesIn(Nav.platesOf('M25').plates, 'gb')[0].color, 'blue', 'Britain, the code in any case');
+    eq(Nav.platesIn(Nav.platesOf('A1').plates, 'RS')[0].color, undefined, 'a country not listed: the plain plate');
+    eq(Nav.platesIn(Nav.platesOf('A1').plates, null)[0].color, undefined, 'no map pack: the plain plate');
+    eq(Nav.platesIn(Nav.platesOf('A4').plates, 'US-CA')[0].color, undefined, 'a state code is read by its country');
+    eq(Nav.platesIn(null, 'DE'), [], 'no plates');
+}
 {
     const HD = require('../apps/p96_hud/hud-draw'), { Canvas } = require('../kit/runtime/canvas');
     const c = new Canvas(HD.IW, HD.IH);

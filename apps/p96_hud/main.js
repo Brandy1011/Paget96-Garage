@@ -158,6 +158,13 @@ mgu.run({
         };
         const nav = new Nav.Nav(ctx, log, { wanted: () => val('navTurn') !== false && val('hudOn') !== 'off', mode: 'route', clock: carClockS });
         try { nav.start(); } catch (e) { log.warn('nav: ' + e); }
+        // the turn for the frame, its plates in the colours of the country the speed limit map pack covers (T438)
+        const turnNow = () => {
+            const v = nav.view();
+            if (!v) return { dir: null, dist: null, road: null };
+            if (v.plates) v.plates = Nav.platesIn(v.plates, (limit.map() || {}).country);
+            return v;
+        };
         async function findEngine() {
             if (finding || !shown || usingDemo() || !car.carPresent() || (detector && detector.known())) return;
             finding = true;
@@ -234,7 +241,7 @@ mgu.run({
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
                     .concat([Cold.coolReadout(warm.coolLeft(), n(d.speed))].filter(Boolean))
                     .concat([{ label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }]),
-                lap: { name: 'Lap', time: null, delta: null }, turn: nav.view() || { dir: null, dist: null, road: null },
+                lap: { name: 'Lap', time: null, delta: null }, turn: turnNow(),
                 // the sign against the true speed: the margin is the driver's, the dashboard's lead is not added to it
                 limit: limitOn() ? limit.view(n(d.speed), Number(val('limitOver')) || 10) : null,
             };
