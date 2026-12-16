@@ -8,6 +8,7 @@
  *                       o = { title, fails, last: { step, error, at }, setting, tryAgain(), reset(), qr() -> sheet }
  *   historySheet(st)    Settings history: who changed what and when (old -> new), Only my changes, Go back to
  *                       before this (pressed twice; undoable, it is in the history itself)
+ *   startsSheet(s)      Starts and stops (starts.js): the app's last runs, how each started and ended, read only
  *   banner(cv, t, o)    the red "Stopped by Stop all" strip over an app's page; o = { by, resume() }
  */
 const { withAlpha } = require('./canvas');
@@ -187,6 +188,47 @@ function historySheet(settings) {
     return sh;
 }
 
+/*
+ * Starts and stops (starts.js, I339): the app's last runs, newest first: when it started and how (first start since the
+ * head unit started, started again, restarted after an unexpected end), the start reason, how it ended and how long
+ * it ran. Read only.
+ */
+function startsSheet(starts) {
+    const { runText } = require('./starts');
+    const sh = {
+        title: 'Starts and stops', focus: 0, controller: false,
+        rows() {
+            return starts.list().map((e) => {
+                const head = (Number.isFinite(e.at) ? when(e.at) + '   ' : '') + e.kind + (e.reason ? ' (' + e.reason + ')' : '');
+                const end = e.end ? e.end.why + (Number.isFinite(e.end.run) ? ', ran ' + runText(e.end.run) : '') : 'running now';
+                const bad = /unexpected/.test(e.kind) || (e.end && /^crash/.test(e.end.why));
+                return { label: head, value: end, color: bad ? RED : null };
+            });
+        },
+        draw(r, t) {
+            r.clear(t.bg);
+            const rows = this.rows();
+            this.focus = Math.max(0, Math.min(this.focus, rows.length - 1));
+            r.text(rows.length ? 'The last ' + rows.length + ' runs of this app, newest first. A restart after an unexpected end is red.'
+                : 'No runs kept yet.', 44, TOP + 38, 22, t.dim);
+            const targets = [];
+            const bw = 150, bx = W - 40 - bw, by = TOP + 8;
+            pill(r, t, bx, by, bw, 46, 'Done', this.controller && this.focus === -1);
+            targets.push({ x: bx - 10, y: by - 6, w: bw + 20, h: 58, act: () => 'close' });
+            list(r, t, 'kit-starts', rows, this.focus, TOP + 74, this.controller)
+                .forEach((q) => targets.push(Object.assign(q, { act: () => { this.focus = q.i; return null; } })));
+            return targets;
+        },
+        move(d) { this.controller = true; this.focus = Math.max(-1, Math.min(this.rows().length - 1, this.focus + d)); },
+        press() { this.controller = true; return this.focus === -1 ? 'close' : null; },
+        back() { return 'close'; },
+        top() { return this.focus === -1; },
+        scroll(dy) { const st = list.scroll['kit-starts']; if (st) { st.y += dy; st.drag = true; } },
+        release() { const st = list.scroll['kit-starts']; if (st) st.drag = false; },
+    };
+    return sh;
+}
+
 /* ---------------- Stop all banner ---------------- */
 function banner(cv, t, o) {
     const x = 24, y = 50, w = W - 48, h = 56;
@@ -216,7 +258,9 @@ function kitRows(o) {
         },
     };
     const historyRow = { label: 'Settings history', value: () => o.saved().history().length + ' changes kept', open: () => historySheet(o.saved()) };
-    return { first: () => [stopRow], rows: () => [historyRow] };
+    // (o.starts: the app's record of starts and stops, starts.js; none in the emulator)
+    const startsRow = o.starts ? { label: 'Starts and stops', value: () => o.starts.list().length + ' runs kept', open: () => startsSheet(o.starts) } : null;
+    return { first: () => [stopRow], rows: () => (startsRow ? [historyRow, startsRow] : [historyRow]) };
 }
 
-module.exports = { safeSheet, safeFrame, historySheet, banner, valueText, changeText, kitRows, when };
+module.exports = { safeSheet, safeFrame, historySheet, startsSheet, banner, valueText, changeText, kitRows, when };

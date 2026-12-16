@@ -160,9 +160,13 @@ const log = {};
 
 // crashes otherwise only reach DLT; keep the reason next to the app's log (and with the start marker: safeboot.js)
 let safeBoot = null;
-process.on('uncaughtException', (e) => { fileLog('FATAL', 'uncaught: ' + (e && e.stack || e)); if (safeBoot) safeBoot.fail(e); process.exit(1); });
+// the record of starts and stops (starts.js, I339): made at the start of run(), each way a run ends says so there
+let starts = null;
+const ended = (why) => { try { if (starts) starts.end(why); } catch (e) { /* a record never stops an exit */ } };
+process.on('uncaughtException', (e) => { fileLog('FATAL', 'uncaught: ' + (e && e.stack || e)); ended('crash: ' + String(e && e.message || e).split('\n')[0].slice(0, 120)); if (safeBoot) safeBoot.fail(e); process.exit(1); });
 // a stop from outside (the Store, systemd, low memory: SIGTERM) gets its own line before the exit line (I391)
-require('./stopsig').watch(process, (msg) => fileLog('WARN', msg));
+require('./stopsig').watch(process, (msg) => { fileLog('WARN', msg); ended(String(msg).replace(/ rss=.*$/, '')); });
+process.on('exit', (code) => { ended('exit code ' + code); });
 process.on('exit', (code) => { repeats.flush().forEach((x) => writeLog(x[0], x[1])); fileLog(code ? 'FATAL' : 'INFO', 'exit code ' + code + ' rss=' + Math.round(process.memoryUsage().rss / 1048576) + 'MB'); });
 
 /* ---------------- settings (persisted in data/settings.json) ---------------- */
@@ -795,6 +799,8 @@ async function run(impl) {
 }
 async function runInner(impl) {
     carclock.start(require('./signals'), log);
+    starts = require('./starts').Starts.begin(SPEC.id, DATA_DIR);
+    log.info('start: ' + (starts.mine ? starts.mine.kind : 'not recorded'));
     const app = new OnlineApp();
     // start-up timing (#240): ms since Node started, on the lines that say where a start spends its time
     const upMs = () => Math.round(process.uptime() * 1000);
@@ -811,7 +817,7 @@ async function runInner(impl) {
         .then(() => log.info('registered active (' + upMs() + ' ms)')).catch((e) => log.warn('registerActive: ' + e));
     app.on('appStatusProxyReady', active);
     // (a stop MainApp asked for is no failed start for safe boot: CONFIG_STATE starts and quick sleeps end this way)
-    app.on('shutdown', () => { log.info('shutdown requested by MainApp'); if (safeBoot) safeBoot.stopped(); setTimeout(() => process.exit(0), 200); });
+    app.on('shutdown', () => { log.info('shutdown requested by MainApp'); ended('stopped by MainApp'); if (safeBoot) safeBoot.stopped(); setTimeout(() => process.exit(0), 200); });
     // home-screen widget: MainApp hands it over (now or whenever one is placed)
     const widget = new Widget(SPEC.startWidget);
     if (SPEC.startWidget) {
@@ -1010,7 +1016,7 @@ async function runInner(impl) {
     // (in safe mode the history is the saved settings', not the defaults in memory)
     let disk = null;
     const saved = () => (boot.safe ? disk || (disk = new Settings(SPEC.settings)) : settings);
-    const kr = kitpages.kitRows({ panic, saved });
+    const kr = kitpages.kitRows({ panic, saved, starts });
     ctx.kitFirstRows = kr.first;
     ctx.kitRows = kr.rows;
     // the red Stop all strip over every frame while it is on (tap: resume)
@@ -1154,6 +1160,7 @@ async function runInner(impl) {
     try { await app.initialized(); } catch (e) { initDone(false); throw e; }
     initDone(true);
     log.info('initialized (start reason ' + app.startReason + ', ' + upMs() + ' ms)');
+    if (starts) starts.reason(app.startReason);
     // launched by a tile tap / bookmark: the execute event came before we
     // listened, so open the screen ourselves (M Laptimer does the same)
     const lastEntry = app.getLastExecutedEntryPointUuid && app.getLastExecutedEntryPointUuid();
