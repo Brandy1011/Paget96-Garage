@@ -140,20 +140,22 @@ class Car {
             if (tick && !this.demoActive) this._emit(this._withGear(Object.assign({}, this.live)), this.lastCar);
         };
         const watches = {};
+        // a field the car sends as null, nothing or a plain value has no struct to read: the reader sees an empty one
         const add = (iface, field, fn) => { (watches[iface] = watches[iface] || {})[field] = fn; };
-        if (groups.includes('rpm')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', (v) => put('rpm', engineRpm(sc('rpm', v.actualValueRPMEngineCrankshaft)), true));
-        if (groups.includes('temps')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', (v) => { put('coolant', sc('temp', v.temperatureEngineDrive)); put('oil', sc('oilTemp', v.temperatureEngineOilDrive)); });
-        if (groups.includes('speed')) add('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', (v) => put('speed', sc('speed', v.speedVehicleCentreOfGravity), true));
+        const S = (fn) => (v) => fn(v !== null && typeof v === 'object' ? v : {});
+        if (groups.includes('rpm')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', S((v) => put('rpm', engineRpm(sc('rpm', v.actualValueRPMEngineCrankshaft)), true)));
+        if (groups.includes('temps')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', S((v) => { put('coolant', sc('temp', v.temperatureEngineDrive)); put('oil', sc('oilTemp', v.temperatureEngineOilDrive)); }));
+        if (groups.includes('speed')) add('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', S((v) => put('speed', sc('speed', v.speedVehicleCentreOfGravity), true)));
         if (groups.includes('accel')) {
-            add('de.bmw.infotainment.vehicle.CDS2', 'statusLongitudinalAccelerationMassCenter', (v) => { const a = sc('accel', v.longitudinalAccelerationCentreOfGravity); put('gLong', a === null ? null : a / 9.80665, true); });
-            add('de.bmw.infotainment.vehicle.CDS2', 'statusLateralAccelerationMassCenter', (v) => { const a = sc('accel', v.lateralAccelerationCentreOfGravity); put('gLat', a === null ? null : a / 9.80665); });
+            add('de.bmw.infotainment.vehicle.CDS2', 'statusLongitudinalAccelerationMassCenter', S((v) => { const a = sc('accel', v.longitudinalAccelerationCentreOfGravity); put('gLong', a === null ? null : a / 9.80665, true); }));
+            add('de.bmw.infotainment.vehicle.CDS2', 'statusLateralAccelerationMassCenter', S((v) => { const a = sc('accel', v.lateralAccelerationCentreOfGravity); put('gLat', a === null ? null : a / 9.80665); }));
         }
         if (groups.includes('gear')) {
-            add('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', (v) => {
+            add('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', S((v) => {
                 const g = gearOf(v.statusActualGearDrive), s = stageOf(v.statusActualStageDrive);
                 if (s !== undefined) put('stage', s);
                 if (g !== undefined) { put('gear', g); this.selOwns = false; }
-            });
+            }));
             const selSeen = [];
             add('de.bmw.infrastructure.VehicleInformation', 'DataPowerTrain2', (v) => {
                 const raw = v && v.statusGearSelectionDrive, sel = selectionOf(raw);
@@ -187,7 +189,7 @@ class Car {
             put('condition', n);
         });
         // negative torque (engine braking while the rpm falls) counts as 0
-        if (groups.includes('torque')) add('de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2', (v) => { const tq = sc('torque', v.actualValueTorqueCrankshaft); put('torque', tq === null ? null : Math.max(0, tq)); });
+        if (groups.includes('torque')) add('de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2', S((v) => { const tq = sc('torque', v.actualValueTorqueCrankshaft); put('torque', tq === null ? null : Math.max(0, tq)); }));
         Object.keys(extra || {}).forEach((iface) => Object.keys(extra[iface]).forEach((f) => add(iface, f, extra[iface][f])));
         // a parked car sends nothing new for minutes (fields are notified on change), so "no data for
         // a while" doesn't mean "no car": once a signal's provider is there, stay on live data
