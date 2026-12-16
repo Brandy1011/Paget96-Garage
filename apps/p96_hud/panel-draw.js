@@ -14,7 +14,7 @@
  *   REGIONS                         { left, centre, right }: { x, y, w, h } on the panel
  *   draw(name, cv, f)               one region's picture on a canvas of its size
  *   f = { look: 'theme' | 'tiles', speed, speedUnit, limit, rpm, max, redline, cold: null | { rpm }, oil, coolant,
- *         outside, tempUnit, mode, tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
+ *         outside, tempUnit, mode, modeClass: 'sport' | 'comfort' | 'eco' | null, attack (attackOf), tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
  *         tyres: { p, target, unit, lowBy, temps: null | { FL, FR, RL, RR, unit } (shown in place of the pressures) }
  *   A value of null is not known: its row or tile is not drawn, never a made-up number.
  *
@@ -105,6 +105,28 @@ function right(cv, f) {
         cv.convex([m0, m1, m2], EMB);
     }
     T(cv, 'x1000 rpm', cx, cy + 126, 24, DIM, { align: 'center' });
+    // the red line reached (T317, I241): a dim red wash inside the ring and the word SHIFT, on at 98 % and off at 93 %
+    if (f.attack) {
+        cv.circle(cx, cy, r - 60, A(RED, 0.12));
+        T(cv, 'SHIFT', cx, cy + 210, 64, RED, { align: 'center', font: 'bold' });     // under BMW's gear, over the floor
+    }
+}
+
+/**
+ * The red-line attack with hysteresis (T317, I241): on at 98 % of the red line, off again only under 93 %, so it never
+ * flickers on a revs value that wavers at the edge. An unknown rpm or red line ends it.
+ */
+function attackOf(was, rpm, red) {
+    if (!num(rpm) || !num(red) || red <= 0) return false;
+    return was ? rpm >= red * 0.93 : rpm >= red * 0.98;
+}
+
+/** The drive mode's colour (T281, I212; T317, I241): sport red, comfort silver, eco and electric teal, else our blue. */
+function modeColour(cls) {
+    if (cls === 'sport') return RED;
+    if (cls === 'comfort') return [200, 206, 214, 255];
+    if (cls === 'eco') return [64, 210, 190, 255];
+    return GLAC;
 }
 
 /* ---------- the centre: our theme's temperatures, or the tile page ---------- */
@@ -112,7 +134,7 @@ function centreTheme(cv, f) {
     const x = 38, w = 436, rows = [];
     if (num(f.oil)) rows.push(['Oil', f.oil, f.cold ? 'warming up' : '', f.cold ? EMB : GLAC, Math.max(0.04, Math.min(1, (f.oil - 20) / 110))]);
     if (num(f.coolant)) rows.push(['Coolant', f.coolant, '', GLAC, Math.max(0.04, Math.min(1, (f.coolant - 20) / 100))]);
-    if (f.mode) T(cv, f.mode, 256, 66, 26, GLAC, { align: 'center' });
+    if (f.mode) T(cv, f.mode, 256, 66, 26, modeColour(f.modeClass), { align: 'center' });
     rows.forEach((q, i) => {
         const y = 140 + i * 104, warm = q[3] === EMB;
         T(cv, q[0], x, y, 26, DIM);
@@ -177,4 +199,4 @@ function draw(name, cv, f) {
     return cv;
 }
 
-module.exports = { draw, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };
+module.exports = { draw, attackOf, modeColour, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };

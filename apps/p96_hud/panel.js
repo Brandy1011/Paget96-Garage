@@ -77,8 +77,8 @@ class PanelRender extends ClusterRender {
 /** What a region shows, so a region is drawn again only when it changes (the revs to 50 rpm). */
 function keyOf(n, f) {
     if (n === 'left') return JSON.stringify([f.speed === null || f.speed === undefined ? null : Math.round(f.speed), f.speedUnit, f.limit && f.limit.value]);
-    if (n === 'right') return JSON.stringify([typeof f.rpm === 'number' ? Math.round(f.rpm / 50) : null, f.max, f.redline, f.cold && f.cold.rpm]);
-    return JSON.stringify([f.look, f.mode, f.oil, f.coolant, f.outside, f.tempUnit, !!f.cold, f.tiles, f.tyres]);
+    if (n === 'right') return JSON.stringify([typeof f.rpm === 'number' ? Math.round(f.rpm / 50) : null, f.max, f.redline, f.cold && f.cold.rpm, !!f.attack]);
+    return JSON.stringify([f.look, f.mode, f.modeClass, f.oil, f.coolant, f.outside, f.tempUnit, !!f.cold, f.tiles, f.tyres]);
 }
 
 class Panel {

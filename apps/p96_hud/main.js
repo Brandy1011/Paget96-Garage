@@ -32,6 +32,7 @@ const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
 const { MapGet } = require('./mapget');
 const { Panel, freshTyres } = require('./panel');
+const { attackOf } = require('./panel-draw');
 const { Guard, KILL_NAME } = require('./guard');
 const { ShiftCue } = require('./shiftcue');
 const { Temps } = require('./temps');
@@ -342,6 +343,7 @@ mgu.run({
             statusTargetTyrePressure: (v) => { if (!v || typeof v !== 'object') return; outer.tyres.target = { FL: Bus.tyreBar(v.targetPressureTyreFLH), FR: Bus.tyreBar(v.targetPressureTyreFRH), RL: Bus.tyreBar(v.targetPressureTyreRLH), RR: Bus.tyreBar(v.targetPressureTyreRRH) }; },
         }, log, { pollMs: 10000 }).catch((e) => log.warn('tyres: ' + (e && e.message || e)));
         const panel = new Panel(log);
+        let redAttack = false;     // the red line reached on our cluster page, with hysteresis (T317)
         /** What the cluster shows now (panel-draw.js), from the car's values only: an unknown value is left out. */
         function panelFrame(t) {
             const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = UNITS.of(val('units'));
@@ -359,8 +361,9 @@ mgu.run({
                 look: val('clusterLook') === 'tiles' ? 'tiles' : 'theme',
                 speed: n(f.speed) === null ? null : U.speed(f.speed), speedUnit: U.speedU, limit: f.limit && n(f.limit.limit) !== null && f.limit.limit !== 255 ? { value: Math.round(U.speed(f.limit.limit) / 5) * 5 } : null,
                 rpm: f.rpm, max: f.max, redline: f.cold ? f.cold.redline : f.redline, cold: f.cold ? { rpm: f.cold.rpm } : null,
+                attack: (redAttack = attackOf(redAttack, f.rpm, f.cold ? f.cold.redline : f.redline)),
                 oil: U.temp(n(d.oil)), coolant: U.temp(n(d.coolant)), outside: U.temp(outer.outside), tempUnit: U.tempU,
-                mode: cls === 'sport' ? 'Sport' : cls === 'eco' ? 'Eco Pro' : cls === 'comfort' ? 'Comfort' : null,
+                mode: cls === 'sport' ? 'Sport' : cls === 'eco' ? 'Eco Pro' : cls === 'comfort' ? 'Comfort' : null, modeClass: cls,
                 tiles: tiles, tyres: ty ? { p: tyresIn(ty.p), target: ty.target ? tyresIn(ty.target) : null, unit: U.pressU, lowBy: U.press(0.2),
                     // the tyres' temperatures in turn with the pressures, 4 s each, where the car sends them
                     temps: ty.t && Math.floor(t / 4000) % 2 === 1 ? { FL: U.temp(ty.t.FL), FR: U.temp(ty.t.FR), RL: U.temp(ty.t.RL), RR: U.temp(ty.t.RR), unit: U.tempU } : null } : null,

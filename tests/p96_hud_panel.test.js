@@ -121,3 +121,34 @@ console.log('ok   p96_hud panel: regions drawn only when theirs change');
     assert.strictEqual(PN.freshTyres({ p: ty.p, at: null }, 1000), null, 'never heard');
     console.log('ok   p96_hud panel: tyres older than 3 minutes left out');
 }
+
+// T317 (I241): the red-line attack on at 98 % and off only under 93 %; SHIFT drawn outside BMW's gear and over the floor
+{
+    assert.strictEqual(D.attackOf(false, 6300, 6500), false, 'under 98 %: off');
+    assert.strictEqual(D.attackOf(false, 6370, 6500), true, '98 %: on');
+    assert.strictEqual(D.attackOf(true, 6100, 6500), true, 'between 93 and 98 %: stays on');
+    assert.strictEqual(D.attackOf(true, 6000, 6500), false, 'under 93 %: off');
+    assert.strictEqual(D.attackOf(true, null, 6500), false, 'no revs: off');
+    const r = D.REGIONS.right, plain = D.draw('right', new Canvas(r.w, r.h), Object.assign({}, f, { rpm: 6400 }));
+    const hot = D.draw('right', new Canvas(r.w, r.h), Object.assign({}, f, { rpm: 6400, attack: true }));
+    let redder = 0;
+    for (let i = 0; i < hot.d.length; i += 4) {
+        const x = (i / 4) % r.w + r.x, y = Math.floor(i / 4 / r.w) + r.y;
+        const inGear = D.CUTS.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
+        if (inGear) assert.ok(hot.d[i] + hot.d[i + 1] + hot.d[i + 2] < 120, 'nothing bright in BMW\'s gear at ' + x + ',' + y);
+        if (hot.d[i] > 200 && hot.d[i + 1] < 90 && !(plain.d[i] > 200 && plain.d[i + 1] < 90)) redder++;
+    }
+    assert.ok(redder > 300, 'SHIFT drawn in red');
+}
+console.log('ok   p96_hud panel: red-line attack with hysteresis, SHIFT under BMW\'s gear');
+
+// T281 (I212): the drive mode in its colour, sport red, comfort silver, eco teal
+{
+    assert.deepStrictEqual(D.modeColour('sport').slice(0, 3), [255, 59, 48]);
+    assert.notDeepStrictEqual(D.modeColour('comfort'), D.modeColour('eco'));
+    assert.notDeepStrictEqual(D.modeColour(null), D.modeColour('sport'));
+    const r = D.REGIONS.centre, a = D.draw('centre', new Canvas(r.w, r.h), Object.assign({}, f, { modeClass: 'sport' }));
+    const b = D.draw('centre', new Canvas(r.w, r.h), Object.assign({}, f, { modeClass: 'eco' }));
+    assert.notDeepStrictEqual(Buffer.from(a.d), Buffer.from(b.d), 'the mode name changes colour');
+}
+console.log('ok   p96_hud panel: the drive mode name in its colour');
