@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD",
   "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
-  "version": "0.1.168",
+  "version": "0.1.169",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,
@@ -13,7 +13,7 @@
   "_maxDiskUsage": "96 MiB: the speed limit maps keep at most two regions in at most 78 MiB (mapget.js; the largest release pack, gr, unpacks to 52 MB, and every two regions that share a border fit), the app and its logs; all Garage apps together stay within 256 MiB",
   "mguHmi": ["ID7", "ID8"],
   "requires": {
-    "p96-renderd": "0.3.8",
+    "p96-renderd": "0.3.9",
     "idrive7-renderd": "2.1.18",
     "mgu-inputgate": "1.1.0",
     "cluster-render": "0.8.18"

@@ -2,13 +2,13 @@
   "id": "p96_roadconditions",
   "title": "Road Conditions",
   "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
-  "version": "1.0.65",
+  "version": "1.0.66",
   "vendor": "custom",
   "loggingId": "PGR1",
   "iconGlyph": "temp",
   "autostart": true,
   "mguHmi": ["ID7", "ID8"],
-  "requires": {"p96-renderd": "0.3.8", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0"},
+  "requires": {"p96-renderd": "0.3.9", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0"},
   "signals": {
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "the drive mode: it can change the ambient light's colour",

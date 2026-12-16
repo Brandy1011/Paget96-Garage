@@ -2,13 +2,13 @@
   "id": "p96_standby",
   "title": "Standby",
   "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN",
-  "version": "1.1.159",
+  "version": "1.1.160",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGS1",
   "iconGlyph": "clock",
   "mguHmi": ["ID7", "ID8"],
-  "requires": { "p96-renderd": "0.3.8", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "requires": { "p96-renderd": "0.3.9", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
   "signals": {
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "the drive mode: it can change the ambient light's colour",

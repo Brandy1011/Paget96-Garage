@@ -3,7 +3,7 @@
   "title": "Health",
   "name": "Health",
   "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
-  "version": "1.4.89",
+  "version": "1.4.90",
   "vendor": "Paget96",
   "author": "Danijel Markov (Paget96)",
   "loggingId": "OB48",
@@ -12,7 +12,7 @@
   "_internet": "only when the user taps Describe faults: the words for fault codes from the Garage pages, through the MGU Store uplink",
   "autostart": true,
   "mguHmi": ["ID7", "ID8"],
-  "requires": { "p96-renderd": "0.3.8", "idrive7-renderd": "2.1.18" },
+  "requires": { "p96-renderd": "0.3.9", "idrive7-renderd": "2.1.18" },
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle": {
       "_optional": "the car's day or night, for the Sunrise / sunset theme",
