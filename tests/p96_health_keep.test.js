@@ -119,6 +119,21 @@ t('the odometer line says its source and quality, never a made-up value', () => 
     r = M.odoReading(null, 5, null, now);
     assert.strictEqual(r.quality, 'none'); assert.strictEqual(r.text, 'Odometer: --');
     assert.strictEqual(M.ODO_REFUSED, 3, 'three refusals and it is not asked again until restart');
+    // the source named (I313, T380)
+    assert.ok(/48.212 km, from the cluster$/.test(M.odoReading({ km: 48212, at: now - 1000, counted: 0, src: 'cluster' }, 0, null, now, 'metric').text));
+    assert.ok(/48.212 km, from the engine unit$/.test(M.odoReading({ km: 48212, at: now - 1000, counted: 0, src: 'engine' }, 0, null, now, 'metric').text));
+});
+t('the cluster odometer, 22 D122, and the order the sources are asked in (I313, T380)', () => {
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x22, 0x00, 0x00, 0xBC, 0x54]), 48212);
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x22, 0x00, 0xFF, 0xFF, 0xFF]), null, 'FFFFFF is no value');
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x22, 0xFF, 0xFF, 0xFF, 0xFF]), null, 'FFFFFFFF is no value');
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x22, 0x00, 0x00, 0xBC]), null, 'a short reply is no value');
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x22, 0x00, 0x00, 0xBC, 0x54, 0x00]), null, 'a reply of another length is no value');
+    assert.strictEqual(M.parseClusterOdometer([0x62, 0xD1, 0x0D, 0x00, 0x00, 0xBC, 0x54]), null, 'another identifier');
+    assert.strictEqual(M.parseClusterOdometer([0x7F, 0x22, 0x31]), null);
+    assert.deepStrictEqual(M.odoOrder(null), ['cluster', 'engine']);
+    assert.deepStrictEqual(M.odoOrder('engine'), ['engine', 'cluster'], 'the one that answered first');
+    assert.deepStrictEqual(M.odoOrder('cluster'), ['cluster', 'engine']);
 });
 t('modifications: the log, what is fitted now, one line', () => {
     let log;

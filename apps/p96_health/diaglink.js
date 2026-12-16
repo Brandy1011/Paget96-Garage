@@ -137,6 +137,8 @@ class HealthLink {
         if (pid !== 0x01 && pid !== 0x41) throw new Error('health: readiness is PID 01 or 41');
         return PRIVATE.get(this).ro.physical(ENGINE, 0x01, [pid], 1500, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01));
     }
+    /** The cluster's own odometer, read only: 22 D122, 4 bytes of km (I313, T380). The reply bytes or null. */
+    clusterOdometer() { return this.read(KOMBI, 0xD122); }
     /** The car's odometer from the engine unit, read only: OBD 01 A6 (T269). The reply or null. */
     readOdometer() {
         this._gate();

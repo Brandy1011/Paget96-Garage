@@ -57,8 +57,9 @@ while the Charging page is shown the battery sensor's current (5852) and tempera
 from the engine unit the oil level and the km on the
 oil and spark plugs. While the Faults page is shown, the engine unit's OBD readiness (service 01, PID 01 and, when the
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. While the
-Service page is shown, the car's odometer from the engine unit once a minute (service 01, PID A6); many engine units do
-not give it, and after three refusals Health stops asking until it starts again. Nothing is read in the background over the diagnostic link.
+Service page is shown, the car's odometer once a minute: from the cluster (22 D122, from a public read of a G-series
+cluster, not yet confirmed on one of our cars), else from the engine unit (service 01, PID A6), the one that answered
+asked first next time; after three refusals a source is not asked again until Health starts again. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
 On a car with a ZF 8HP automatic whose gearbox unit names a variant Health knows (GSZFBCE, or the 330e's hybrid

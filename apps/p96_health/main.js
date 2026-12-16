@@ -556,18 +556,25 @@ mgu.run({
         let readingReady = false, readyTimer = null;
         /*
          * The car's odometer (I201, T269): OBD 01 A6 from the engine unit, read only, now and once a minute while the
-         * Service page is shown. ODO_REFUSED refusals and it is not asked again until Health starts again.
+         * Service page is shown, after the cluster's own (22 D122). ODO_REFUSED refusals and a source is not asked
+         * again until Health starts again.
          */
-        let odoRefused = 0, odoState = null, readingOdo = false, odoTimer = null;
+        const odoRefused = { cluster: 0, engine: 0 };
+        let odoState = null, readingOdo = false, odoTimer = null;
         async function readOdometer() {
-            if (useDemo() || !shown || V.page !== 3 || readingOdo || odoRefused >= M.ODO_REFUSED) return;
+            const order = M.odoOrder(P.odo && P.odo.src).filter((src) => odoRefused[src] < M.ODO_REFUSED);
+            if (useDemo() || !shown || V.page !== 3 || readingOdo || !order.length) return;
             readingOdo = true;
             try {
                 await getLink();
-                const raw = await link.readOdometer(), km = M.parseOdometer(raw);
-                if (km != null) { P.odo = { km: km, at: Date.now(), counted: P.km }; odoState = null; odoRefused = 0; save(); }
-                else if (refusal(raw)) { odoRefused++; odoState = odoRefused >= M.ODO_REFUSED ? 'unsupported' : odoState; }
-                else odoState = 'error';
+                // the cluster's own odometer first (I313, T380), then OBD 01 A6; the one that answered is asked first next time
+                for (let i = 0; i < order.length; i++) {
+                    const src = order[i], raw = src === 'cluster' ? await link.clusterOdometer() : await link.readOdometer();
+                    const km = src === 'cluster' ? M.parseClusterOdometer(raw) : M.parseOdometer(raw);
+                    if (km != null) { P.odo = { km: km, at: Date.now(), counted: P.km, src: src }; odoState = null; odoRefused[src] = 0; save(); return; }
+                    if (refusal(raw)) odoRefused[src]++;
+                }
+                odoState = M.ODO_SOURCES.every((src) => odoRefused[src] >= M.ODO_REFUSED) ? 'unsupported' : 'error';
             } catch (e) { odoState = 'error'; log.warn('odometer: ' + e); } finally { readingOdo = false; changed(); }
         }
         function watchOdometer() {

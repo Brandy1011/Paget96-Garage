@@ -603,6 +603,20 @@ function parseOdometer(u) {
     const km = ((u[2] * 16777216) + (u[3] << 16) + (u[4] << 8) + u[5]) / 10;
     return km > 0 && km < 2000000 ? km : null;      // 0 and the top of the range are not a car's distance
 }
+/*
+ * The cluster's own odometer first (I313, T380): 22 D122 on the cluster (0x60), 4 bytes of km, big endian, from a
+ * public read of a G-series cluster, not yet confirmed on one of our cars. FFFFFF and FFFFFFFF are no value. Then
+ * OBD 01 A6. The source that answered is asked first next time.
+ */
+const ODO_SOURCES = ['cluster', 'engine'];
+function parseClusterOdometer(u) {
+    if (!u || u.length !== 7 || u[0] !== 0x62 || u[1] !== 0xD1 || u[2] !== 0x22) return null;
+    const km = u[3] * 16777216 + (u[4] << 16) + (u[5] << 8) + u[6];
+    return km > 0 && km < 2000000 ? km : null;      // the sentinels are far above any car's distance
+}
+/** The order to ask in: the source that answered last first. */
+function odoOrder(last) { return ODO_SOURCES.indexOf(last) > 0 ? [last].concat(ODO_SOURCES.filter((s) => s !== last)) : ODO_SOURCES.slice(); }
+const ODO_FROM = { cluster: 'from the cluster', engine: 'from the engine unit' };
 /**
  * What the Service page says about the odometer, with its source and quality (I201): never a made-up value.
  * odo: { km, at, counted } (the car's reading, when, Health's own km count at that moment) or null; counted: Health's
@@ -611,17 +625,17 @@ function parseOdometer(u) {
  */
 function odoReading(odo, counted, state, now, units) {
     if (odo && typeof odo.km === 'number' && typeof odo.at === 'number') {
-        const age = now - odo.at;
-        if (age < ODO_LIVE_MS) return { text: 'Odometer ' + distText(odo.km, units) + ', from the car', color: 'ok', source: 'car', quality: 'live' };
+        const age = now - odo.at, from = ODO_FROM[odo.src] || 'from the car';
+        if (age < ODO_LIVE_MS) return { text: 'Odometer ' + distText(odo.km, units) + ', ' + from, color: 'ok', source: 'car', quality: 'live' };
         const since = typeof counted === 'number' && typeof odo.counted === 'number' && counted >= odo.counted ? counted - odo.counted : null;
         if (since != null) {
             return { text: 'Odometer about ' + distText(odo.km + since, units) + ': the car\'s ' + distText(odo.km, units) + ' ' + odoAgo(odo.at, now) + ' plus the km Health counted since',
                 color: 'dim', source: 'car + counted', quality: 'stale' };
         }
-        return { text: 'Odometer ' + distText(odo.km, units) + ', from the car ' + odoAgo(odo.at, now), color: 'dim', source: 'car', quality: 'stale' };
+        return { text: 'Odometer ' + distText(odo.km, units) + ', ' + from + ' ' + odoAgo(odo.at, now), color: 'dim', source: 'car', quality: 'stale' };
     }
-    if (state === 'unsupported') return { text: 'Odometer: this car\'s engine unit does not give it (OBD 01 A6)', color: 'dim', source: null, quality: 'unsupported' };
-    if (state === 'error') return { text: 'Odometer: the engine unit did not answer yet', color: 'dim', source: null, quality: 'error' };
+    if (state === 'unsupported') return { text: 'Odometer: neither the cluster nor the engine unit gives it on this car', color: 'dim', source: null, quality: 'unsupported' };
+    if (state === 'error') return { text: 'Odometer: no answer from the car yet', color: 'dim', source: null, quality: 'error' };
     return { text: 'Odometer: --', color: 'dim', source: null, quality: 'none' };
 }
 
@@ -1400,7 +1414,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE, ZF_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, parseOdometer, odoReading, MODS, logMod, modsFitted, modLine, baselineOf, baselineDiff, BASE_SCORE, BASE_VOLTS, dayMonthYear, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, ODO_SOURCES, parseOdometer, parseClusterOdometer, odoOrder, odoReading, MODS, logMod, modsFitted, modLine, baselineOf, baselineDiff, BASE_SCORE, BASE_VOLTS, dayMonthYear, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

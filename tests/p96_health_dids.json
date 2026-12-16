@@ -51,6 +51,7 @@
     {"did": "F190", "unit": "every unit that answers", "name": "VIN", "file": "main.js"},
     {"did": "1001", "unit": "0x60", "name": "service items (CBS) record", "file": "diaglink.js"},
     {"did": "1002", "unit": "0x60", "name": "service items that may be reset", "file": "diaglink.js"},
+    {"did": "D122", "unit": "0x60", "name": "odometer, 4 bytes of km (I313, not yet confirmed on a car)", "file": "diaglink.js"},
 
     {"did": "F150", "unit": "0x0F", "name": "rear differential variant", "file": "mdiff.js"},
     {"did": "4013", "unit": "0x0F", "name": "GSD_F90 state", "file": "mdiff.js"},
