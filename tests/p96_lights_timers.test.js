@@ -3,7 +3,8 @@
 'use strict';
 /**
  * A timer that throws keeps running (F229): in Lights, Road Conditions and Standby every setInterval body goes through
- * safe(name, fn), which logs a message once and never lets it out (uncaught, the kit ends the app). Plain node, Node 8
+ * safe(name, fn), which logs the error and never lets it out (uncaught, the kit ends the app); where safe() is
+ * lib/guard.js (F286) its logging is tested in lib_guard.test.js. Plain node, Node 8
  * compatible:
  *
  *   node tests/p96_lights_timers.test.js
@@ -33,7 +34,8 @@ APPS.forEach((app) => {
         const bare = src(app).split('\n').filter((l) => /setInterval\(/.test(l) && !/setInterval\(safe\(/.test(l));
         assert.deepStrictEqual(bare, []);
     });
-    if (app === 'p96_lights') return;      // Lights' safe() is lib/guard.js (T655), tested below
+    // an app whose safe() is lib/guard.js (F286: Lights T655, Standby and Road Conditions) is tested in lib_guard.test.js
+    if (/const safe = \(name, fn\) => guard\.wrap\(name, fn\);/.test(src(app))) return;
 
     test(app + ': a throw is logged once per message and does not leave the timer', () => {
         const s = safeOf(app);
