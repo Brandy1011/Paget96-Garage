@@ -48,6 +48,11 @@ const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes onc
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const TRACE_N = 14;            // lines of the search kept for Send a report (trace)
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
+// Garage (I346, from a faster driver elsewhere): the writing loop rests 20 ms between two requests and sends at most 10
+// a second. A write through the head unit takes ~200 ms, so neither binds then; they hold the body module back when
+// answers come fast (a gateway that answers or refuses at once). On a steady clock of its own, not now().
+const REST_MS = 20, MAX_PER_S = 10;
+const steadyMs = () => { const h = process.hrtime(); return h[0] * 1e3 + h[1] / 1e6; };
 
 const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
 const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < 3);
@@ -97,6 +102,7 @@ class Lights extends EventEmitter {
         this._running = false; this._timer = null; this._stopped = false;
         this._fails = 0; this._pauseTill = 0; this._frame = null; this._frames = [];
         this.writes = 0; this._times = [];
+        this._steady = o.steady || steadyMs; this._sent = [];   // the loop's requests of the last second (REST_MS, MAX_PER_S)
         this._holds = new Set(); this._idle = [];
         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
@@ -614,6 +620,16 @@ class Lights extends EventEmitter {
         this._run().catch((e) => this.log.warn('lights: ' + e));
     }
 
+    /** Garage (I346): ms until the loop may send its next request: REST_MS after the last, and no 11th in a second. */
+    _pace() {
+        const t = this._steady();
+        this._sent = this._sent.filter((x) => t - x < 1000);
+        if (!this._sent.length) return 0;
+        let w = this._sent[this._sent.length - 1] + REST_MS - t;
+        if (this._sent.length >= MAX_PER_S) w = Math.max(w, this._sent[0] + 1000 - t);
+        return Math.ceil(w);
+    }
+
     async _run() {
         this._running = true;
         try {
@@ -621,8 +637,11 @@ class Lights extends EventEmitter {
                 if (this._stopped || this._holds.size) return;
                 const wait = this._pauseTill - this.now();
                 if (wait > 0) { this._timer = setTimeout(() => this._kick(), wait); return; }
+                const rest = this._pace();
+                if (rest > 0) { this._timer = setTimeout(() => this._kick(), rest); return; }
                 if (this._cmds.length) {
                     const c = this._cmds.shift();
+                    this._sent.push(this._steady());
                     let r = null;
                     try { r = await this.diag.physical(this.bdc, 0x2e, c.data, 1500, echo(0x2e, c.data), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { r = null; }
                     c.res(r);
@@ -642,6 +661,7 @@ class Lights extends EventEmitter {
                     return;
                 }
                 let reply = null;
+                this._sent.push(this._steady());
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { this.error = String(e && e.message || e); }
                 if (reply && reply[0] === 0x6e) {
