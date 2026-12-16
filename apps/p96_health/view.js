@@ -25,6 +25,7 @@ const HU = require('./headunit');
 const ZF = require('./zf8hp');
 const CF = require('./comfort');
 const WR = require('./watch');
+const DG = require('./diagnose');
 const NetIp = require('./netip');
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
@@ -32,7 +33,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car', 'Compare', 'Rules'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car', 'Compare', 'Rules', 'Diagnose'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -1703,9 +1704,84 @@ function rulesPage(cv, S, V, A) {
     });
 }
 
+/* ---------- Diagnose (T5, the Diagnose app folded into Health): diagnose.js ---------- */
+
+const DIAG_COL = { off: 'dim', learning: 'warm', ok: 'ok', odd: 'bad' };
+const DIAG_WORD = { off: 'NOT NOW', learning: 'LEARNING', ok: 'USUAL', odd: 'OFF ITS LINE' };
+/* A check's value in the user's units: the y of the check. */
+function diagValue(id, v, U) {
+    if (typeof v !== 'number') return '--';
+    if (id === 'pull' || id === 'steer') return (Math.abs(v) < 0.005 ? 0 : v).toFixed(2) + ' g';
+    if (id === 'ratio') return Math.round(v) + ' rpm';
+    if (id === 'boost') return U.press(v).toFixed(U.pressD) + ' ' + U.pressU;
+    if (id === 'warm') return Math.round(U.temp(v)) + ' ' + U.tempU;
+    return String(Math.round(v * 100) / 100);
+}
+/* A condition in the user's units: "80 °C coolant" and "60 km/h" are kept in metric. */
+function diagBucket(b, U) {
+    const m = /^(-?\d+) (°C coolant|km\/h)$/.exec(String(b || ''));
+    if (!m) return String(b || '');
+    return m[2] === 'km/h' ? Math.round(U.speed(Number(m[1]))) + ' ' + U.speedU : Math.round(U.temp(Number(m[1]))) + ' ' + U.tempU + ' coolant';
+}
+function diagBtn(cv, x, y, label, fn, id) {
+    const bw = Math.ceil(cv.textWidth(label, 16, { font: 'bold' })) + 36;
+    ctlFace(cv, x, y, bw, 38, 'ctl');
+    cv.text(label, x + bw / 2, y + 25, 16, fn ? C.accent : C.dim, { font: 'bold', align: 'center', literal: true });
+    if (cv.target && fn) cv.target(x, y, bw, 38, fn, id, 16);
+    return bw;
+}
+function diagPage(cv, S, V, A) {
+    const g = S.diag || (S.demo ? DG.demoDiag(Date.now()).view(Date.now()) : null), hh = UI.hh(), gap = 14, U = UNITS.of((S.values || {}).units), live = !S.demo;
+    const w1 = Math.floor((X1 - X0 - gap) * 0.56), x2 = X0 + w1 + gap, w2 = X1 - x2;
+    UI.card(cv, X0, TOP, w1, hh, 'Diagnose', { info: info('diag') });
+    if (!g) { cv.text('Starts with the engine.', X0 + 20, TOP + 80, 16, C.dim, { literal: true }); return; }
+    // the checks right now: what is compared with what, in which condition, and how far from usual
+    const rowH = Math.max(44, Math.floor((hh - 124) / g.checks.length));
+    g.checks.forEach((c, i) => {
+        const y = TOP + 56 + i * rowH;
+        cv.text(c.name, X0 + 20, y + 16, 16, c.level === 'off' ? C.dim : C.text, { font: 'bold', literal: true });
+        const needs = { pull: 'driving in a gear with load', ratio: 'driving in a gear', boost: 'load over 1500 rpm', warm: 'the engine running',
+            steer: 'over ' + Math.round(U.speed(30)) + ' ' + U.speedU + ' with the steering angle' };
+        const now = c.level === 'off' ? 'Waits for ' + needs[c.id] : diagBucket(c.bucket, U) + ': now ' + diagValue(c.id, c.actual, U) + (c.level === 'learning' ? ', ' + c.n + ' of ' + DG.LEARN_N + ' learned' : ', usually ' + diagValue(c.id, c.expected, U));
+        UI.fitText(cv, now, X0 + 20, y + 36, 13, C.soft, { literal: true }, w1 - 200);
+        cv.text(DIAG_WORD[c.level] || '', X0 + w1 - 20, y + 16, 12, col(DIAG_COL[c.level] || 'dim'), { font: 'bold', align: 'right', spacing: 1, literal: true });
+        if (c.z != null) cv.text((c.z >= -0.05 ? '+' + Math.abs(c.z).toFixed(1) : c.z.toFixed(1)) + ' spreads', X0 + w1 - 20, y + 36, 13, C.dim, { align: 'right', literal: true });
+    });
+    // what the driver can do: keep a moment, call now healthy, a garage test
+    const by = TOP + hh - 54;
+    let bx = X0 + 20;
+    bx += diagBtn(cv, bx, by, 'Freeze', live && A.diagFreeze ? A.diagFreeze : null, 'diag|freeze') + 12;
+    bx += diagBtn(cv, bx, by, 'Save as healthy', live && A.diagHealthy ? A.diagHealthy : null, 'diag|healthy') + 12;
+    diagBtn(cv, bx, by, g.test ? 'Stop test, ' + g.test.points + ' points' : 'Start test', live && A.diagTest ? A.diagTest : null, 'diag|test');
+    // what was found, newest first, and the findings in plain words
+    UI.card(cv, x2, TOP, w2, hh, 'Found', { info: info('diagFound') });
+    let y = TOP + 72;
+    const fl = g.findings.slice(0, 3);
+    // a long finding takes two lines (fitText wraps it)
+    fl.forEach((f) => { UI.fitText(cv, f.text, x2 + 20, y, 14, col(f.level), { literal: true }, w2 - 40); y += cv.textWidth(f.text, 14) > w2 - 40 ? 44 : 24; });
+    if (fl.length) y += 12;
+    if (!g.caught.length) {
+        cv.text(g.learning ? 'Learning how this car usually behaves.' : 'Nothing off its usual line yet.', x2 + 20, y + 8, 16, C.dim, { literal: true });
+        return;
+    }
+    g.caught.forEach((c) => {
+        if (y > TOP + hh - 40) return;
+        const rep = c.times >= 3 || c.repeat;
+        cv.text(M.dateText(c.t) + ', ' + UI.T.hhmm(c.t), x2 + 20, y, 13, C.dim, { literal: true });
+        if (rep) cv.text('REPEATS', x2 + w2 - 20, y, 12, col('bad'), { font: 'bold', align: 'right', spacing: 1, literal: true });
+        UI.fitText(cv, c.name + ', ' + diagBucket(c.bucket, U) + (c.check === 'freeze' ? '' : ', ' + Math.abs(c.peakZ).toFixed(1) + ' spreads ' + (c.peakZ < 0 ? 'under' : 'over')), x2 + 20, y + 19, 14, C.text, { literal: true }, w2 - 40);
+        // the first check off its line is the strongest sign; a value that moved before it may be the cause, or just driving
+        const at = (m) => ' (' + (m.at / 1000).toFixed(1) + ' s)', ck = c.movers.filter((m) => m.kind === 'check' && m.at <= 500)[0];
+        const pre = c.movers.filter((m) => m.kind === 'channel' && m.at <= (ck ? ck.at : 500))[0];
+        const line = (ck ? 'First: ' + DG.moverName(ck) + at(ck) : '') + (pre ? (ck ? '. Before it: ' : 'First: ') + DG.moverName(pre) + at(pre) : '');
+        if (line) UI.fitText(cv, line, x2 + 20, y + 37, 13, C.soft, { literal: true }, w2 - 40);
+        y += line ? 62 : 46;
+    });
+}
+
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage, comparePage, rulesPage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage, comparePage, rulesPage, diagPage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

@@ -82,6 +82,17 @@ coolant, gearbox oil, outside, speed, engine speed, 12 V battery voltage, 12 V c
 level, at once or held for 2, 5 or 10 s. A rule fires once, then again only after the value came back and a minute
 passed; apps cannot show a message over another screen, so each firing is kept on the page (the newest 200) with a
 count of the new ones. Only values Health already has from the car's broadcasts; nothing is asked of a unit for them.
+The Diagnose page learns how this car usually behaves in each condition and shows what left its usual line: the
+forward g for the engine torque in each gear, the engine speed for the road speed in each gear, the boost for the
+torque at each 1000 rpm, the engine oil for the coolant temperature, and the sideways g for the steering at each
+speed. It samples 10 times a second while the engine runs, with or without the screen; the first drives only learn.
+A value well off its line for longer than 0.4 s is kept with the 25 s before and the 5 s after it (the newest 20),
+with the first check that went off and what moved before it; the same check in the same condition a third time is
+marked REPEATS. Freeze keeps the last 30 s on a tap, Save as healthy marks a baseline and a check that slowly moves
+away from it is named, and Start test records the boost against the engine speed with the engine oil held within
+5 °C, the last two tests compared. Only the car's broadcasts (engine torque, boost, forward and sideways g, steering
+wheel, speed, engine speed, gear, temperatures); nothing is asked of a unit. An estimate from the car's own signals,
+not a diagnosis, and not yet tried on one of our cars.
 Compare is a developer page, off by default (Settings, Developer page). Signal Hunter listens to the broadcasts Health
 always watches: after Start the first 10 s count as noise, then a tap on Mark lists the fields that changed from 25 s
 before to 15 s after it, the noise left out; nothing is asked for it. While it runs, the body controller's two light

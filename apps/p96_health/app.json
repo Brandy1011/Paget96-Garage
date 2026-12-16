@@ -3,7 +3,7 @@
   "title": "Health",
   "name": "Health",
   "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
-  "version": "1.5.12",
+  "version": "1.5.13",
   "vendor": "Paget96",
   "author": "Danijel Markov (Paget96)",
   "loggingId": "OB48",
@@ -20,8 +20,9 @@
       "statusNewCurrentUnitsStatusExt": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
-      "_optional": "boost as the car's sport display shows it, for the Drive check when the engine unit's reads have none; the drive mode on the Charging page",
+      "_optional": "boost as the car's sport display shows it, for the Drive check when the engine unit's reads have none and for Diagnose; the engine torque, for Diagnose; the drive mode on the Charging page",
       "statusSwitchDriveDynamicSport2": "rs",
+      "statusActualValueTorque2": "rs",
       "statusFESVehicleDynamicSwitchHMI": "rs"
     },
     "de.bmw.infotainment.misc.MDrive": {
@@ -44,8 +45,14 @@
       "statusBattery2": "rs"
     },
     "de.bmw.infotainment.vehicle.CDS2": {
-      "_optional": "the forward g the car sends, for the Drive check (against the change of speed)",
-      "statusLongitudinalAccelerationMassCenter": "rs"
+      "_optional": "the forward and sideways g the car sends, for the Drive check (against the change of speed) and Diagnose",
+      "statusLongitudinalAccelerationMassCenter": "rs",
+      "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.chassis.SteeringAngle": {
+      "_optional": "the steering wheel, for Diagnose (steering against sideways g)",
+      "ActualSteeringAngleDriver": "s",
+      "actualSteeringAngleDriverNoCRC": "s"
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "the car's speed",

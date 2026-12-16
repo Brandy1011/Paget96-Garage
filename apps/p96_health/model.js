@@ -1254,7 +1254,7 @@ function found(caps, k, yes) {
 }
 /** The pages this car has something for (indexes into the tab list: Overview, Faults, Battery, Service, Tyres, Fluids, History, Share, Engine, Drive check, Misfires). */
 /** The Charging page's index in view.js TABS (added last, so the others keep theirs). */
-const CHARGING_PAGE = 11, HEADUNIT_PAGE = 12, SELFCHECK_PAGE = 13, ZF_PAGE = 14, COMFORT_PAGE = 15, HUNTER_PAGE = 16, RULES_PAGE = 17;
+const CHARGING_PAGE = 11, HEADUNIT_PAGE = 12, SELFCHECK_PAGE = 13, ZF_PAGE = 14, COMFORT_PAGE = 15, HUNTER_PAGE = 16, RULES_PAGE = 17, DIAG_PAGE = 18;
 function pagesFor(caps, S) {
     const out = [0];
     if (has(caps, 'faults')) out.push(1);
@@ -1271,7 +1271,7 @@ function pagesFor(caps, S) {
     if (!engineNo && !(S && S.engine && S.engine.engine === false)) {
         out.push(8, 9, 10);   // Engine, Drive check, Events (what happened, one after the other)
     }
-    out.push(RULES_PAGE);   // Rules: the Watchdog, on the values the car broadcasts (T5)
+    out.push(RULES_PAGE, DIAG_PAGE);   // Rules (the Watchdog) and Diagnose, on the values the car broadcasts (T5)
     out.push(6, 7, HEADUNIT_PAGE, SELFCHECK_PAGE);   // Head unit and its Self check last: the screen's own computer, not the car
     if (S && S.dev && has(caps, 'faults')) out.push(HUNTER_PAGE);   // Compare, the developer page, only when Settings turned it on (T201, T308)
     return out;
@@ -1416,7 +1416,7 @@ module.exports = {
     noValueDrop, noValueWords, NO_VALUE_MS,
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
-    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE, ZF_PAGE, COMFORT_PAGE, HUNTER_PAGE, RULES_PAGE,
+    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE, ZF_PAGE, COMFORT_PAGE, HUNTER_PAGE, RULES_PAGE, DIAG_PAGE,
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, ODO_SOURCES, parseOdometer, parseClusterOdometer, odoOrder, odoReading, MODS, logMod, modsFitted, modLine, baselineOf, baselineDiff, BASE_SCORE, BASE_VOLTS, dayMonthYear, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,

@@ -65,8 +65,9 @@ const HU = require('./headunit');          // the head unit's processor, memory 
 const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
 const ZF = require('./zf8hp');            // the ZF 8HP gearbox (T202), read only
 const CF = require('./comfort');
-const HT = require('./hunter');
-const WR = require('./watch');            // Rules, the Watchdog folded into Health (T5)           // Compare, the developer page (T201, T308), read only          // seat and wheel heating, DPF, remote start (T380, T376), read only
+const HT = require('./hunter');           // Compare, the developer page (T201, T308), read only
+const WR = require('./watch');            // Rules, the Watchdog folded into Health (T5)
+const DG = require('./diagnose');         // Diagnose, the Diagnose app folded into Health (T5), on the broadcasts only
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -152,7 +153,7 @@ mgu.run({
         };
 
         /* ---------- live values ---------- */
-        const bus = Bus.start(ctx, log, ['boost', 'gLong']);   // gLong: the forward g, for the Drive check (T124)
+        const bus = Bus.start(ctx, log, ['boost', 'gLong', 'torque', 'gLat', 'steer']);   // gLong: the forward g, for the Drive check (T124); torque, gLat, steer for Diagnose (T5)
         const live = { rpm: null, rpmAt: 0, speed: null, speedAt: 0, oil: null, coolant: null, soc: null, pressures: {}, pAt: 0, tyreTemps: {}, tAt: 0,
             cbs: null, cc: null, ccNames: new Map(), ccOn: new Map(), units: null, oilCl: null, oilKm: null, plugKm: null, volts: null };
         const gearOil = new GearOil();
@@ -1115,6 +1116,28 @@ mgu.run({
             return { rules: P.rules, events: P.ruleEvents, unseen: P.rulesUnseen || 0, values: vals,
                 states: P.rules.map((r, i) => ruleEngine.state(i, r, vals, now, WR.COOLDOWN_MS)) };
         };
+        /*
+         * ---------- Diagnose (T5, the Diagnose app folded into Health): 10 samples a second while the engine runs, with
+         * or without Health's screen, on the values the car broadcasts; nothing is asked of a unit. What it learned is
+         * kept in diagnose.json, what it found in diagnose-caught.json. ----------
+         */
+        const diag = new DG.Diag({ fs, dir: ctx.dataDir, log });
+        const diagValues = (now) => {
+            const rpm = fresh(live.rpm, live.rpmAt, now, 3000), torque = bus.get('torque');
+            return { t: now, rpm, speed: fresh(live.speed, live.speedAt, now, 3000), gLong: fresh(live.gLong, live.gLongAt, now, 2000), gLat: bus.get('gLat'),
+                torque, boost: bus.get('boost'), kW: typeof torque === 'number' && typeof rpm === 'number' ? torque * rpm / 9549 : null,
+                oil: live.oil, coolant: live.coolant, outside: live.outside, soc12: live.soc, steer: bus.get('steer'), gear: typeof live.gear === 'number' ? live.gear : null };
+        };
+        let diagTick = 0;
+        setInterval(safe('diagnose', () => {
+            const now = Date.now(), onPage = shown && V.page === M.DIAG_PAGE;
+            if (onPage && ++diagTick % 10 === 0) changed();          // the page follows once a second
+            if (useDemo()) return;
+            const v = diagValues(now);
+            if (v.rpm > 0) diag.sample(v);                            // only while the engine runs
+        }), 100);
+        process.on('exit', () => { try { diag.save(Date.now()); } catch (e) { /* the last few minutes of learning */ } });
+        const diagView = (now) => diag.view(now);
         function build() {
             const now = Date.now(), vals = values(), d = useDemo();
             let S;
@@ -1124,6 +1147,7 @@ mgu.run({
                 S.used = demo.used;
                 S.comfort = CF.demo();
                 S.hunter = HT.demo(now); S.dev = devOn(); S.watch = WR.demo(now);
+                S.diag = V.page === M.DIAG_PAGE ? DG.demoDiag(now).view(now) : null;   // learned once, on the page only
             } else {
                 const coolantLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /coolant|kuehlm|kühlm/i);
                 const washerLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /washer|wasch/i);
@@ -1137,7 +1161,7 @@ mgu.run({
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
-                    hunter: hunterView(now), dev: devOn(), watch: rulesView(now),
+                    hunter: hunterView(now), dev: devOn(), watch: rulesView(now), diag: V.page === M.DIAG_PAGE ? diagView(now) : null,
                     comfort: Object.assign(CF.summary(comfort.got, live.units, comfort.wheel), { at: comfort.at, busy: comfort.busy, on: comfort.on }),
                     mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, zf: live.zf && now - live.zfAt < 10000 ? live.zf : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
@@ -1218,6 +1242,14 @@ mgu.run({
             snapClear: () => { finder.snaps = { on: [], off: [] }; changed(); },
             rule: (i, what) => { P.rules = WR.edit(P.rules, i, what); ruleEngine.reset(i); save(); changed(); },
             rulesClear: () => { P.ruleEvents = []; P.rulesUnseen = 0; save(); changed(); },
+            diagFreeze: () => { if (useDemo()) return; diag.freeze(Date.now()); changed(); },
+            diagHealthy: () => { if (useDemo()) return; diag.saveHealthy(Date.now()); changed(); },
+            diagTest: () => {
+                if (useDemo()) return;
+                if (diag.test) { if (!diag.testStop(Date.now())) okDialog('Diagnose', 'Too short to keep', 'A test needs at least one second of driving with the engine running. Start it again and drive the sweep a little longer.'); }
+                else diag.testStart(DG.TEST);
+                changed();
+            },
             comfortRead: () => { if (useDemo()) return; comfort.on = true; comfort.first = true; if (comfortTimer) readComfort(); else watchComfort(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
