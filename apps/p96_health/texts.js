@@ -36,20 +36,69 @@ const DEMO_FAULTS = {
     '480A12': ['Start-stop', 'Start-stop: stop not allowed, battery'],
     'CF1402': ['Gear selector', 'Gear selector: message late'],
 };
+/**
+ * The standard (SAE J2012) five-character codes in our own words (I220): the engine unit's permanent emission faults
+ * come as these (OBD 0A), as P0420. Only codes whose standard meaning does not depend on the maker; a BMW code is six
+ * hex digits and never matches one of these keys.
+ */
+const GENERIC = {
+    P0011: ['Camshaft timing', 'Camshaft A (usually the intake), bank 1: ahead of where the engine unit wants it, or slow to follow'],
+    P0014: ['Camshaft timing', 'Camshaft B (usually the exhaust), bank 1: ahead of where the engine unit wants it, or slow to follow'],
+    P0021: ['Camshaft timing', 'Camshaft A (usually the intake), bank 2: ahead of where the engine unit wants it, or slow to follow'],
+    P0024: ['Camshaft timing', 'Camshaft B (usually the exhaust), bank 2: ahead of where the engine unit wants it, or slow to follow'],
+    P0101: ['Air mass sensor', 'Air mass sensor: its reading does not fit what the engine should take in'],
+    P0128: ['Engine warms up slowly', 'The coolant stays below the thermostat\'s temperature too long: often a thermostat that stays open'],
+    P0171: ['Mixture too lean', 'Bank 1 runs too lean: the engine unit adds more fuel than it may. Often an air leak after the air mass sensor'],
+    P0172: ['Mixture too rich', 'Bank 1 runs too rich: the engine unit takes away more fuel than it may'],
+    P0174: ['Mixture too lean', 'Bank 2 runs too lean: the engine unit adds more fuel than it may. Often an air leak after the air mass sensor'],
+    P0175: ['Mixture too rich', 'Bank 2 runs too rich: the engine unit takes away more fuel than it may'],
+    P0300: ['Misfires', 'Misfires on more than one cylinder, or on no one cylinder in particular'],
+    P0401: ['Exhaust gas return', 'Exhaust gas recirculation: too little flow'],
+    P0420: ['Catalytic converter', 'Bank 1: the catalytic converter cleans less than it must'],
+    P0430: ['Catalytic converter', 'Bank 2: the catalytic converter cleans less than it must'],
+    P0442: ['Fuel vapour leak', 'Fuel vapour system: a small leak (often the filler cap)'],
+    P0455: ['Fuel vapour leak', 'Fuel vapour system: a large leak (often the filler cap not closed)'],
+    P0456: ['Fuel vapour leak', 'Fuel vapour system: a very small leak'],
+    P0491: ['Secondary air', 'Secondary air, bank 1: too little air blown in after a cold start'],
+    P0492: ['Secondary air', 'Secondary air, bank 2: too little air blown in after a cold start'],
+    U0001: ['Bus fault', 'The fast CAN bus between the units has a fault'],
+    U0073: ['Bus off', 'A unit switched itself off its communication bus A'],
+    U0100: ['No engine unit', 'No messages from the engine unit'],
+    U0101: ['No gearbox unit', 'No messages from the gearbox unit'],
+    U0121: ['No ABS unit', 'No messages from the brake unit (ABS)'],
+    U0140: ['No body unit', 'No messages from the body unit'],
+    U0151: ['No airbag unit', 'No messages from the airbag unit'],
+    U0155: ['No cluster', 'No messages from the instrument cluster'],
+    U0164: ['No climate unit', 'No messages from the climate control unit'],
+};
+for (let n = 1; n <= 12; n++) GENERIC['P03' + String(n).padStart(2, '0')] = ['Misfires, cylinder ' + n, 'Cylinder ' + n + ' misfires: the engine unit counted it not firing'];
+const SAE = /^([PCBU])([0-3])[0-9A-F]{3}$/;
+const GROUP = { P: 'engine and gearbox', C: 'chassis', B: 'body', U: 'network' };
+/** A five-character code we have no words for: at least its group and whether it is standard or the maker's own. */
+const groupOf = (c) => {
+    const m = SAE.exec(c);
+    if (!m) return null;
+    const own = m[2] === '1' || (m[1] !== 'P' && m[2] === '2');
+    const std = m[2] === '0' || (m[1] === 'P' && m[2] === '2');
+    const a = m[1] === 'P' ? 'an ' : 'a ';
+    return own ? a + GROUP[m[1]] + ' code of the maker\'s own' : std ? 'a standard ' + GROUP[m[1]] + ' code' : a + GROUP[m[1]] + ' code';
+};
 // the words fetched from our pages (online.js), by unit: { "<addr hex>": { "<code>": [short, words] } }
 let ONLINE = {};
 const setOnline = (t) => { ONLINE = t && typeof t === 'object' ? t : {}; };
 const unitKey = (addr) => (addr == null ? null : Number(addr).toString(16).toUpperCase().padStart(2, '0'));
 const textOf = (code, demo, addr) => {
     const c = String(code).trim().replace(/^0x/i, '').toUpperCase(), u = ONLINE[unitKey(addr)];   // one way of writing (F236)
-    return (demo && DEMO_FAULTS[c]) || (u && u[c]) || FAULTS[c];
+    return (demo && DEMO_FAULTS[c]) || (u && u[c]) || FAULTS[c] || GENERIC[c];
 };
 /** Whether a fault has words (else the button to fetch them is offered). */
 const known = (code, addr, demo) => !!textOf(code, demo, addr);
 /** The plain words of a fault, or its code and unit. */
 function faultText(code, unit, demo, addr) {
     const t = textOf(code, demo, addr);
-    return t ? t[1] : 'Fault ' + code + (unit ? ' in ' + unit : '') + ': look it up by code';
+    if (t) return t[1];
+    const g = groupOf(String(code).trim().toUpperCase());
+    return 'Fault ' + code + (unit ? ' in ' + unit : '') + (g ? ', ' + g : '') + ': look it up by code';
 }
 function faultShort(code, demo, addr) {
     const t = textOf(code, demo, addr);
@@ -238,4 +287,4 @@ const TOPICS = [
         note: '' },
 ];
 
-module.exports = { FAULTS, DEMO_FAULTS, setOnline, known, faultText, faultShort, INFO, TOPICS };
+module.exports = { FAULTS, DEMO_FAULTS, GENERIC, setOnline, known, faultText, faultShort, INFO, TOPICS };

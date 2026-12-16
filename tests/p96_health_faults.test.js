@@ -56,6 +56,25 @@ t('a code is found however it is written', () => {
     assert.strictEqual(T.known('12ABCD', 0x13), false);
     T.setOnline({});
 });
+// I220: the standard five-character codes (permanent emission faults come as these) have words of their own
+t('standard codes have words, and their own misfire cylinder', () => {
+    const T = require(path.join(__dirname, '..', 'apps', 'p96_health', 'texts'));
+    assert.strictEqual(T.faultShort('P0301', false, 0x12), 'Misfires, cylinder 1');
+    assert.strictEqual(T.faultShort('P0312', false, 0x12), 'Misfires, cylinder 12');
+    assert.ok(/more than one cylinder/.test(T.faultText('P0300', 'Engine', false, 0x12)));
+    assert.ok(/No messages from the engine unit/.test(T.faultText('u0100', 'Gateway', false, 0x10)));
+    assert.strictEqual(T.known('P0420', 0x12), true);
+    Object.keys(T.GENERIC).forEach((c) => assert.ok(/^[PCBU][0-3][0-9A-F]{3}$/.test(c), c));
+});
+t('a standard code without words names its group, a BMW code does not', () => {
+    const T = require(path.join(__dirname, '..', 'apps', 'p96_health', 'texts'));
+    assert.strictEqual(T.faultText('P0133', 'Engine', false, 0x12), 'Fault P0133 in Engine, a standard engine and gearbox code: look it up by code');
+    assert.strictEqual(T.faultText('P1234', 'Engine', false, 0x12), 'Fault P1234 in Engine, an engine and gearbox code of the maker\'s own: look it up by code');
+    assert.strictEqual(T.faultText('B2100', null, false, 0x40), 'Fault B2100, a body code of the maker\'s own: look it up by code');
+    assert.strictEqual(T.faultText('C0035', null, false, 0x29), 'Fault C0035, a standard chassis code: look it up by code');
+    assert.strictEqual(T.faultText('B0123F', 'Body', false, 0x40), 'Fault B0123F in Body: look it up by code');
+    assert.strictEqual(T.known('P0133', 0x12), false);
+});
 
 console.log((n - failed) + '/' + n + ' passed');
 if (failed) process.exit(1);
