@@ -319,6 +319,74 @@ test('Settings page: Power listed by an app sits in All apps beside Units, not i
     assert.deepStrictEqual(own.rows.map((r) => r.key), ['x']);
 });
 
+test('Units as one set (T245): no choice made is exactly as before', () => {
+    ['metric', 'metric_psi', 'uk', 'imperial'].forEach((v) => {
+        const a = U.of(v), b = U.of(v, 'match', { press: 'match', torque: 'match', mix: 'lambda' });
+        ['pressU', 'pressD', 'torqueU', 'psi', 'speedU', 'tempU', 'powerU'].forEach((k) => assert.strictEqual(b[k], a[k], v + ' ' + k));
+        near(b.press(1.2), a.press(1.2), v + ' press');
+        near(b.torque(400), a.torque(400), v + ' torque');
+    });
+    assert.strictEqual(U.of('metric').pressU, 'bar');
+    assert.strictEqual(U.of('metric_psi').pressU, 'psi');
+    assert.strictEqual(U.of('uk').torqueU, 'lb-ft');
+    assert.strictEqual(U.of('metric').mix(0.85), 0.85);
+    assert.strictEqual(U.of('metric').mixU, 'lambda');
+});
+
+test('Units as one set (T245): pressure, torque and mixture each hold in any Units', () => {
+    const k = U.of('imperial', null, { press: 'kpa', torque: 'nm', mix: 'afr' });
+    assert.strictEqual(k.pressU, 'kPa');
+    near(k.press(1.2), 120, 'bar to kPa');
+    assert.strictEqual(k.pressD, 0);
+    assert.strictEqual(k.psi, false);
+    assert.strictEqual(k.torqueU, 'Nm');
+    assert.strictEqual(k.torque(400), 400);
+    assert.strictEqual(k.tempU, '°F', 'Units still sets the rest');
+    assert.strictEqual(k.mixU, 'AFR');
+    near(k.mix(1), 14.7, 'petrol AFR at lambda 1');
+    near(k.mix(0.8, 9.8), 7.84, 'an app passes its own fuel ratio (E85)');
+    const m = U.of('metric', null, { press: 'psi', torque: 'lbft' });
+    assert.strictEqual(m.pressU, 'psi');
+    near(m.press(1), 14.5038, 'bar to psi in Metric');
+    assert.strictEqual(m.torqueU, 'lb-ft');
+    // broken saved values read as the defaults; missing values stay missing
+    const x = U.of('metric', null, { press: 'atm', torque: 'kgm', mix: 'phi' });
+    assert.strictEqual(x.pressU, 'bar'); assert.strictEqual(x.torqueU, 'Nm'); assert.strictEqual(x.mixU, 'lambda');
+    assert.strictEqual(k.press(null), null); assert.strictEqual(k.mix(undefined), null);
+});
+
+test('Units as one set (T245): a limit row follows the Pressure choice; fromSettings reads every choice', () => {
+    const row = { key: 'boostMax', type: 'number', measure: 'press', min: 0.5, max: 3, step: 0.05, default: 1.5 };
+    const r = U.rowIn(row, 'metric', { press: 'kpa' });
+    assert.strictEqual(r.row.unit, 'kPa');
+    near(r.store(r.show(1.5)), 1.5, 'kPa round trip to bar');
+    assert.strictEqual(U.rowIn(row, 'metric'), null, 'Metric with no choice: as stored');
+    const s = settings({ units: 'metric', torqueUnit: 'lbft', pressUnit: 'psi', mixUnit: 'afr', powerUnit: 'hp' });
+    const f = U.fromSettings(s);
+    assert.strictEqual(f.torqueU, 'lb-ft'); assert.strictEqual(f.pressU, 'psi'); assert.strictEqual(f.mixU, 'AFR'); assert.strictEqual(f.powerU, 'hp');
+    assert.strictEqual(U.fromSettings(null).pressU, 'bar');
+});
+
+test('Units as one set (T245): a Pressure choice reaches another app through its own notes', () => {
+    const f = folders(['p96_datalog', 'p96_health']);
+    let t = 1000;
+    const now = () => t;
+    const sa = settings({ units: 'metric', pressUnit: 'match' }), sb = settings({ units: 'metric', pressUnit: 'match' });
+    U.PRESS.sync(sa, 'p96_datalog', f.p96_datalog, { tmp: f.tmp, now: now, noTimer: true });
+    const b = U.PRESS.sync(sb, 'p96_health', f.p96_health, { tmp: f.tmp, now: now, noTimer: true });
+    t = 2000; sa.set('pressUnit', 'kpa');
+    assert.strictEqual(b.check(), 'kpa');
+    assert.strictEqual(sb.get('pressUnit'), 'kpa');
+    assert.deepStrictEqual(U.CHOICES.map((c) => c.key), ['powerUnit', 'pressUnit', 'torqueUnit', 'mixUnit']);
+});
+
+test('Settings page (T245): Pressure, Torque and Mixture listed by an app sit in All apps', () => {
+    const UI = require(path.join(__dirname, '..', 'lib', 'ui'));
+    const secs = UI.settingsSections([{ key: 'x', label: 'X', type: 'bool', default: true, group: 'Dyno' }, U.ROW, U.PRESS_ROW, U.TORQUE_ROW, U.MIX_ROW], [], { title: 'Units test' });
+    const all = secs.filter((s) => s.n === 'All apps')[0];
+    assert.deepStrictEqual(all.rows.map((r) => r.key), ['units', 'pressUnit', 'torqueUnit', 'mixUnit']);
+});
+
 (async () => {
     for (const [name, fn] of tests) {
         try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n')[0]); }
