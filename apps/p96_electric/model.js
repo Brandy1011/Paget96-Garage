@@ -213,6 +213,42 @@ function clampKw(kw, limits) {
     const down = isNum(limits.chargeKw) && limits.chargeKw > 0 ? -limits.chargeKw * 1.1 : -Infinity;
     return kw > up ? up : kw < down ? down : kw;
 }
+/**
+ * The power's sign learned from the charge level (F427): a car may count the pack's current the other way round from
+ * app.json's powerSign, and then regen showed as drive power and a charge's power as negative. The pack's energy
+ * (V x A, unsigned) is added up between charge readings; each time the charge moved a whole point with at least
+ * SIGN_MIN_KWH of it, the sign that makes the battery give power while the charge falls (and take it while it rises)
+ * gets a vote. SIGN_VOTES votes more for one side than the other settle it; until then app.json's sign holds.
+ * st (saved): { n: votes, + for 1, - for -1, sign: the settled one }. power(t, rawKw) at every power reading (V x A
+ * / 1000, never signed), soc(soc) at every charge reading -> true when st changed. A gap in the power readings over
+ * SIGN_GAP_MS starts the count again: its energy is unknown.
+ */
+const SIGN_MIN_KWH = 0.05, SIGN_VOTES = 3, SIGN_CAP = 6, SIGN_GAP_MS = 60000;
+class PowerSign {
+    constructor(st, start) { this.st = st || {}; this.start = start === 1 ? 1 : -1; this.run = null; }
+    get sign() { return this.st.sign === 1 || this.st.sign === -1 ? this.st.sign : this.start; }
+    power(t, rawKw) {
+        const r = this.run;
+        if (!r || !isNum(rawKw) || !isNum(t)) return;
+        if (r.t && (t < r.t || t - r.t > SIGN_GAP_MS)) { this.run = null; return; }
+        if (r.t) r.kwh += rawKw * (t - r.t) / 3600000;
+        r.t = t;
+    }
+    soc(soc) {
+        if (!isNum(soc)) return false;
+        const r = this.run;
+        if (!r) { this.run = { soc: soc, kwh: 0, t: 0 }; return false; }
+        const d = soc - r.soc;
+        if (Math.abs(d) < 1) return false;
+        this.run = { soc: soc, kwh: 0, t: r.t };
+        if (Math.abs(r.kwh) < SIGN_MIN_KWH) return false;
+        const vote = (r.kwh > 0) === (d < 0) ? 1 : -1;
+        const st = this.st;
+        st.n = clamp((isNum(st.n) ? st.n : 0) + vote, -SIGN_CAP, SIGN_CAP);
+        if (st.n >= SIGN_VOTES) st.sign = 1; else if (st.n <= -SIGN_VOTES) st.sign = -1;
+        return true;
+    }
+}
 /** What the battery does at kW: 'drive' | 'regen' | 'charge' (standing) | 'idle'. */
 const IDLE_KW = 0.3;
 function flowOf(kw, moving) {
@@ -721,7 +757,7 @@ const Demo = {
 
 module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
-    SEAT_KW, WHEEL_KW, comfortKw, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, IDLE_KW, flowOf,
+    SEAT_KW, WHEEL_KW, comfortKw, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
     readsAllowed, Backoff, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,

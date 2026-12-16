@@ -391,6 +391,46 @@ test('F90: power is held within the pack\'s limits, with 10 % slack; unknown lim
     assert.strictEqual(M.clampKw(-300, null), -300);
 });
 
+test('F427: the power\'s sign is learned from the charge level; app.json\'s holds until three votes settle it', () => {
+    // a car that counts the current the other way from app.json's -1: V x A is positive while the charge falls (driving)
+    const st = {}, s = new M.PowerSign(st, -1);
+    assert.strictEqual(s.sign, -1, 'app.json\'s sign before anything is learned');
+    let t = 0, soc = 60;
+    const stretch = (rawKw, dSoc) => {
+        s.soc(soc);
+        for (let i = 0; i < 12; i++) { t += 5000; s.power(t, rawKw); }   // a minute of 20 kW: about 0.33 kWh
+        soc += dSoc;
+        return s.soc(soc);
+    };
+    s.soc(soc);
+    assert.ok(stretch(20, -1.5), 'a vote');
+    assert.ok(stretch(20, -1.5));
+    assert.strictEqual(s.sign, -1, 'two votes do not settle it');
+    assert.ok(stretch(20, -1.5));
+    assert.strictEqual(s.sign, 1, 'three votes: V x A positive while the charge falls means + gives power');
+    assert.strictEqual(st.sign, 1, 'saved');
+    // a charge: V x A negative while the charge rises agrees
+    stretch(-20, 2);
+    assert.strictEqual(new M.PowerSign(st, -1).sign, 1, 'kept over a restart');
+    // a correct car's readings keep app.json's sign
+    const st2 = {}, s2 = new M.PowerSign(st2, -1);
+    let t2 = 0, c2 = 50;
+    s2.soc(c2);
+    for (let k = 0; k < 8; k++) { for (let i = 0; i < 12; i++) { t2 += 5000; s2.power(t2, -20); } c2 -= 1.2; s2.soc(c2); }
+    assert.strictEqual(s2.sign, -1);
+    assert.strictEqual(st2.n, -6, 'votes held within the cap');
+    // under a point of charge, too little energy or a gap in the power readings: no vote
+    const st3 = {}, s3 = new M.PowerSign(st3, -1);
+    s3.soc(40); s3.power(1000, -20); s3.power(6000, -20); assert.strictEqual(s3.soc(39.5), false, 'under a point');
+    assert.strictEqual(s3.soc(38.9), false, 'about 0.03 kWh is too little');
+    s3.power(10000, -20); s3.power(200000, -20); s3.power(205000, -20);
+    assert.strictEqual(s3.soc(37), false, 'a gap of three minutes starts the count again');
+    assert.strictEqual(st3.n, undefined);
+    // the power itself: the sign given
+    assert.strictEqual(M.powerKw(400, 50, 1), 20);
+    assert.strictEqual(M.powerKw(400, 50, -1), -20);
+});
+
 test('T574: the fuel price is set per gallon in Imperial and stored per litre', () => {
     const U = require(path.join(__dirname, '..', 'lib', 'units'));
     const row = require(path.join(APP, 'pages')).APP_ROWS.filter((r) => r.key === 'fuelPrice')[0];

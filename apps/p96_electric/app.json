@@ -2,7 +2,7 @@
   "id": "p96_electric",
   "title": "Electric",
   "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
-  "version": "0.1.118",
+  "version": "0.1.119",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGV1",
@@ -419,7 +419,7 @@
     }
   ],
   "config": {
-    "comment": "Read only. Every value is read with UDS ReadDataByIdentifier (0x22) through the kit's read-only link (kit/readonly-diag.js refuses anything that is not a read). Each value tries its candidates in order and keeps the first that answers: value = raw * factor + offset, raw = 'bytes' big-endian bytes from 'at' (0 = the first data byte after the DID); 'fields' are several values in one reply, 'array' a list (cells) up to 7FFF; 'ecu' is decimal (7 = the high-voltage battery unit SME, 2 = the 48 V battery, 84 = the 48 V converter, 120 = the climate unit). The identifiers, scalings and notes are eDrive's (idrive7-apps, MIT), the fully electric ones from the OBDb captures of the iX3 and iX (CC BY-SA 4.0); several are not yet confirmed on a car (see each note). powerSign: kW = V x A / 1000 x powerSign (+ = the battery gives power).",
+    "comment": "Read only. Every value is read with UDS ReadDataByIdentifier (0x22) through the kit's read-only link (kit/readonly-diag.js refuses anything that is not a read). Each value tries its candidates in order and keeps the first that answers: value = raw * factor + offset, raw = 'bytes' big-endian bytes from 'at' (0 = the first data byte after the DID); 'fields' are several values in one reply, 'array' a list (cells) up to 7FFF; 'ecu' is decimal (7 = the high-voltage battery unit SME, 2 = the 48 V battery, 84 = the 48 V converter, 120 = the climate unit). The identifiers, scalings and notes are eDrive's (idrive7-apps, MIT), the fully electric ones from the OBDb captures of the iX3 and iX (CC BY-SA 4.0); several are not yet confirmed on a car (see each note). powerSign: kW = V x A / 1000 x powerSign (+ = the battery gives power); the start value only: the app learns the sign from the charge level falling or rising and keeps it (model.js PowerSign).",
     "ecu": 7,
     "soc": [
       {

@@ -63,16 +63,18 @@ mgu.run({
         let saved = {};
         try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) { /* first start */ }
         const st = { range: saved.range || {}, charges: saved.charges || {}, drives: saved.drives || {}, starts: saved.starts || [],
-            tank: saved.tank || {}, soh: saved.soh, sohT: saved.sohT || 0, sohHist: saved.sohHist || [], cap: saved.cap, pick: saved.pick || {} };
+            tank: saved.tank || {}, soh: saved.soh, sohT: saved.sohT || 0, sohHist: saved.sohHist || [], cap: saved.cap, pick: saved.pick || {}, sign: saved.sign || {} };
         const detect = new M.Detect({ get: () => saved.facts || null, set: () => { dirty = true; } });
         const model = new M.RangeModel(st.range), charges = new M.Charges(st.charges), drives = new M.Drives(st.drives), tank = new M.Tank(st.tank);
+        // the power's sign: app.json's until the charge level has shown which way this car counts the current (F427)
+        const signer = new M.PowerSign(st.sign, cfg.powerSign);
         let dirty = false, savedAt = 0;
         function save() {
             if (!dirty) return;
             dirty = false; savedAt = mono();
             try {
                 fs.writeFileSync(FILE + '.tmp', JSON.stringify({ v: 1, facts: detect.facts, range: st.range, charges: st.charges, drives: st.drives, tank: st.tank, starts: st.starts,
-                    soh: st.soh, sohT: st.sohT, sohHist: st.sohHist, cap: st.cap, pick: st.pick }));
+                    soh: st.soh, sohT: st.sohT, sohHist: st.sohHist, cap: st.cap, pick: st.pick, sign: st.sign }));
                 fs.renameSync(FILE + '.tmp', FILE);
             } catch (e) { log.warn('save: ' + e); }
         }
@@ -256,6 +258,11 @@ mgu.run({
             if (charges.reading(soc, t, { moving: M.isNum(live.speed) && live.speed > 3, engine: engine, kwhPerPct: kppNow(), kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null,
                 battT: live.batt ? live.batt.avg : null })) dirty = true;
             live.soc = soc; live.socT = t; modes.charge(soc, t);
+            const signWas = signer.sign;
+            if (signer.soc(soc)) {
+                dirty = true;
+                if (signer.sign !== signWas) log.info('power sign learned from the charge level: ' + signer.sign + ' (app.json ' + signer.start + ')');
+            }
             if (dirty && mono() - savedAt > 120000) save();
         }
         async function poll() {
@@ -282,7 +289,8 @@ mgu.run({
                             const vr = await read('hvV', cfg.hvV), ir = await read('hvI', cfg.hvI);
                             const v = vr.value && vr.value.v, a = ir.value && ir.value.a;
                             if (M.isNum(v)) live.packV = v;
-                            const kw = M.clampKw(M.powerKw(v, a, cfg.powerSign), live.limits);  // F90: never past the pack's limits
+                            signer.power(now(), M.powerKw(v, a, 1));
+                            const kw = M.clampKw(M.powerKw(v, a, signer.sign), live.limits);  // F90: never past the pack's limits
                             if (M.isNum(kw)) { live.kw = kw; live.kwT = now(); if (charges.power(live.kwT, kw, live.batt ? live.batt.avg : null)) dirty = true; }
                         }
                         if (shown && name === 'Battery' && every('slow', 5000)) {
