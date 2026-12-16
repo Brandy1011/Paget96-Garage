@@ -26,7 +26,8 @@ const { Display } = require('./display');
 const { HmiText } = require('./hmi-text');
 const { getLanguage } = require('./i18n');
 const { listSheet } = require('./sheet');
-const { qrLogSheet } = require('./qrlog');
+// (loaded at its first use, not at the start: the QR coder and zlib are only for a log someone asks to see, T183)
+const qrLogSheet = (o) => require('./qrlog').qrLogSheet(o);
 const { SafeBoot, settingNamed } = require('./safeboot');
 const { Panic } = require('./panic');
 const { entryOpener } = require('./entry');

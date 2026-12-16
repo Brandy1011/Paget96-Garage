@@ -148,6 +148,12 @@ test('the runtime wires both: the Log viewer row, the five taps on the open tab,
     assert.ok(/support'\)\.seen\(/.test(fs.readFileSync(path.join(RT, 'diag.js'), 'utf8')));
 });
 
+test('a faster start (T183): the QR coder, the Log viewer and the support sheet load at their first use', () => {
+    const mgu = fs.readFileSync(path.join(RT, 'mgu.js'), 'utf8');
+    assert.ok(!/^const [\w{}, ]+ = require\('\.\/(qrlog|logview|support|qr)'\)/m.test(mgu), 'none of them at the start');
+    assert.ok(/const qrLogSheet = \(o\) => require\('\.\/qrlog'\)\.qrLogSheet\(o\)/.test(mgu));
+});
+
 test('read only: logview.js opens files only for reading', () => {
     const src = fs.readFileSync(path.join(RT, 'logview.js'), 'utf8');
     assert.ok(!/writeFile|appendFile|unlink|rename|mkdir|rmdir|openSync\([^)]*'w/.test(src));
