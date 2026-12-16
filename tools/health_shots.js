@@ -48,8 +48,13 @@ function state() {
         { batteryWarn: 12.4, tyreWarn: 0.1, nightly: 'on', units: 'metric', intervals: 'strict' }), (c) => T.faultShort(c, true));
     S.checkedText = 'checked 2 min ago';
     S.downBecause = 'the rear left tyre and the stored charge air fault.';
+    S.tyreSets = TYRE_SETS;   // the driver's own sets (main.js puts them in with the demo on too)
     return S;
 }
+// a summer and a winter set kept, summer on the car: the Tyres page's tile and the Tyre sets dialog (T231)
+const TYRE_SETS = { on: 'summer', sets: {
+    summer: { front: { p: 2.4, w: 225, a: 45, r: 18 }, rear: { p: 2.6, w: 255, a: 40, r: 18 } },
+    winter: { front: { p: 2.5, w: 205, a: 55, r: 16 }, rear: { p: 2.6, w: 205, a: 55, r: 16 } } } };
 const V = { page: 0, mode: 'main', mem: 'fault', unit: null, first: 0, detail: null, histSel: 0, dialog: null, helpSel: 0,
     // the shots are demo data: Demo data On, so the header shows the DEMO pill and every card says DEMO (D26)
     values: { demo: 'on', demoCar: (CAR || E.demoCar('b48')).id } };
@@ -115,6 +120,8 @@ if (CAR) {
     shot('faults-history', () => { V.page = 1; V.mem = 'history'; });
     shot('faults-unit', () => { V.page = 1; V.unit = 0x40; });
     shot('faults-readiness', () => { V.page = 1; V.mem = 'ready'; });
+    // Faults, Car: every unit that answered the scan where it sits in the car
+    shot('faults-car', () => { V.page = 1; V.mem = 'car'; });
     shot('fault-details', () => { V.page = 1; V.detail = M.listOf(S0.units, 'fault')[0]; });
     // the clear dialog: its two buttons, "All but the engine" and one tick per unit stay pressable
     shot('clear', () => { V.page = 1; dlg(clearDlg()); }, onlyDialogButtons(2 + 1 + clearUnits.length));
@@ -137,6 +144,13 @@ if (CAR) {
             text: 'Only after the work was done. The car then counts this item down again from today, as after a workshop service.\n\nNow: 8 months left.',
             note: 'Only with the engine off and the ignition on.', buttons: [{ label: 'Cancel', run: noop }, { label: 'Yes, reset', kind: 'bad', run: noop }] });
     }, onlyDialogButtons(2));
+    // Tyres, Your tyre sets: the dialog as the app opens it (main.js askTyreSets), the set on the car picked
+    shot('tyre-sets', () => {
+        V.page = 4;
+        const h = { sel: () => TYRE_SETS.on, pick: noop, step: noop, onCar: noop };
+        dlg({ label: 'Tyre sets', title: 'Your tyre sets', h: 470, body: VIEW.tyreSetsBody(() => TYRE_SETS, () => 'metric', h),
+            buttons: [{ label: 'Close', kind: 'primary', run: noop }] });
+    });
     shot('reminder', () => {
         dlg({ label: 'Reminder', labelColor: 'warm', h: 330, title: '2 things coming up',
             text: 'Engine oil (our interval): 2 800 km\n\nLosing about 0.03 bar a week while the others hold.', buttons: [{ label: 'OK', kind: 'primary', run: noop }] });
