@@ -40,6 +40,8 @@ const TILES = [
     { key: 'wheels', name: 'Wheel speeds', icon: 'car', span: [1, 2] },
     { key: 'slip', name: 'Slip angle', icon: 'share', span: [1, 1] },
     { key: 'rail', name: 'Fuel pressure', icon: 'chart', span: [1, 1] },
+    // the fuel use from the engine's fuel rate (OBD PID 5E, T107, T225), only on a car whose engine unit lists it
+    { key: 'fuelRate', name: 'Fuel use', icon: 'fuelmix', span: [1, 1] },
 ];
 const BY = {};
 TILES.forEach((t) => { BY[t.key] = t; });

@@ -313,6 +313,13 @@ function tileSpec(m, key) {
         lambda: () => ({ value: v.lambda, decimals: 2, caption: 'lambda' }),
         knock: () => ({ value: v.knock, decimals: 1, unit: '°', caption: 'knock retard' }),
         rail: () => ({ value: v.rail, unit: ' bar', caption: 'fuel pressure' }),
+        // the fuel use (T107, T225): per distance above 5 km/h, per hour beside it; standing, per hour only
+        fuelRate: () => {
+            const lh = isNum(v.fuelRate) ? v.fuelRate : null, d = FM.per100(lh, v.speed), gal = 3.785411784;
+            const hour = lh === null ? null : U.imp ? lh / gal : lh, hourU = U.imp ? 'gal/h' : 'l/h';
+            if (d === null) return { value: hour, decimals: 1, unit: ' ' + hourU, caption: isNum(lh) ? 'fuel use, standing' : 'fuel use' };
+            return { value: U.imp ? 235.215 / d : d, decimals: 1, unit: U.imp ? ' mpg' : ' l/100 km', caption: 'fuel use now', left: [isNum(hour) ? hour.toFixed(1) : null, hourU] };
+        },
     }[key];
     const g = o ? o() : { caption: t ? t.name.toLowerCase() : key };
     if (t && t.art && UI.TILE_ART[t.art]) g.art = UI.TILE_ART[t.art]; else if (t) g.icon = t.icon;

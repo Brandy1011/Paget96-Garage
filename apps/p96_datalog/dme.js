@@ -86,6 +86,8 @@ const QUALITY = {
     '5776': { name: 'fuelAdapt', parse: (r) => FM.parseAdapted(r) },
 };
 const QUALITY_MS = 60000;
+/** The fuel rate (OBD PID 5E, T107) once a second: it moves with the throttle, but one more read a second is enough for a readout. */
+const RATE_MS = 1000;
 /** What counts as a reading (outside it: no data, e.g. an unset sensor or FFFF with the engine off). */
 const RANGE = { intake: [-40, 90], charge: [-40, 140], manifold: [0.1, 4.5], kPa: [50, 115], boostTargetAbs: [0.3, 4.5], egt: [-40, 1200], torque: [-300, 1500], pedal: [0, 100.5], wastegate: [0, 100], wgDuty: [0, 100],
     knock: [-30, 30], lambda: [0.5, 2.5], rail: [1, 3000], coolantTarget: [40, 130], thermostat: [0, 100], fan: [0, 100], fanRpm: [0, 5000] };
@@ -214,6 +216,13 @@ class DmeReader {
                 if (!this.on || gen !== this.gen) return;
                 Object.assign(v, c);
             }
+            // the fuel rate (T107, T225) once a second, from a unit that lists OBD PID 5E; never guessed
+            if (this.rate !== false && Date.now() >= (this.nextRate || 0) && this.link.physical && this.units.answering(ECU, Date.now())) {
+                this.nextRate = Date.now() + RATE_MS;
+                const fr = await this.readFuelRate();
+                if (!this.on || gen !== this.gen) return;
+                if (fr != null) v.fuelRate = fr;
+            }
             // the fuel quality (T190, T607) once a minute, petrol engines only: it changes only at a fill
             if (this.quality !== false && this.o.petrol && this.o.petrol() && Date.now() >= (this.nextQ || 0) && this.units.answering(ECU, Date.now())) {
                 this.nextQ = Date.now() + QUALITY_MS;
@@ -290,6 +299,25 @@ class DmeReader {
         });
         if (Object.keys(COOL).every((k) => this.coolGone[k])) this.cooling = false;
         return v;
+    }
+
+    /**
+     * The engine's fuel rate in l/h (T107, T225): first OBD 01 40 (is PID 5E listed?), then 01 5E. this.rate: null not
+     * known yet, true listed, false not listed or refused (never asked again). Not counted in the unit's answers
+     * (lib/live.js), as the ethanol read.
+     */
+    async readFuelRate() {
+        const obd = (pid) => this.link.physical(ECU, 0x01, [pid], 1500, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01));
+        try {
+            if (this.rate == null) {
+                const r = await obd(0x40), listed = FM.pidListed(r, 0x40, 0x5E);
+                if (listed === false || (r && r[0] === 0x7F)) { this.rate = false; return null; }
+                if (listed !== true) { if ((this.rateTries = (this.rateTries || 0) + 1) >= SINGLE_TRIES) this.rate = false; return null; }
+                this.rate = true;
+                if (this.o.log) this.o.log.info('dme: the engine unit reports the fuel rate (PID 5E)');
+            }
+            return FM.parseFuelRate(await obd(0x5E));
+        } catch (e) { return null; }
     }
 
     /**

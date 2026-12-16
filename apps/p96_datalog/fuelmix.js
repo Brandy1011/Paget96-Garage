@@ -44,6 +44,26 @@ function parseAdapted(r) {
     return r[3];
 }
 
+/**
+ * Is a PID listed in an OBD "supported PIDs" reply (41 base A B C D, base 00, 20, 40 ...)? true, false, or null for a
+ * reply of another shape. PID 5E in the reply to 01 40: bit 5E - 41 = 29 from the top, byte D, mask 0x04.
+ */
+function pidListed(r, base, pid) {
+    if (!r || r[0] !== 0x41 || r[1] !== base || r.length < 6 || pid <= base || pid > base + 32) return null;
+    const i = pid - base - 1;
+    return (r[2 + (i >> 3)] & (0x80 >> (i & 7))) !== 0;
+}
+/** 41 5E A B: the engine's fuel rate (SAE J1979), (256 A + B) / 20 l/h. null for anything else or out of range. */
+function parseFuelRate(r) {
+    if (!r || r[0] !== 0x41 || r[1] !== 0x5E || r.length < 4) return null;
+    const x = (r[2] * 256 + r[3]) / 20;
+    return x >= 0 && x <= 300 ? x : null;
+}
+/** Litres per 100 km from a rate (l/h) and the speed (km/h); none at 5 km/h or less, where it means nothing (T225). */
+function per100(lh, kmh) {
+    return typeof lh === 'number' && typeof kmh === 'number' && isFinite(lh) && kmh > 5 ? lh / kmh * 100 : null;
+}
+
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const r1 = (x) => Math.round(x * 10) / 10;
 /**
@@ -90,4 +110,4 @@ function fuelArt(cv, x, y, w, h, t) {
     cv.text('mix about E' + mix, x + w / 2, y + h - 30, 17, C.text, { align: 'center', font: 'label', literal: true });
 }
 
-module.exports = { blend, ethanolListed, parseEthanol, parseEthanolDid, parseQualityHistory, parseAdapted, fuelArt };
+module.exports = { blend, ethanolListed, parseEthanol, parseEthanolDid, parseQualityHistory, parseAdapted, pidListed, parseFuelRate, per100, fuelArt };
