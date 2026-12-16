@@ -182,6 +182,11 @@ every renderer socket and the process that holds it (the controller's `@mgu-rend
 the GL line of the start and the newest stats, controller and warning lines. It only reads: nothing is started,
 stopped or written. Stats lines are measured frames; a software GL in the GL line means the CPU draws.
 
+`node renderer/tools/bench_host.js [--scene gauge|idle] [--seconds 5]` runs on a PC: the kit's client on a local socket
+to a stand-in renderer that takes a frame at most 60 times a second. It prints frames taken a second, the time from a
+tick to the next frame, JS ms and bytes a frame, and how many frames were the same as the one before. These are host
+figures only: nothing is drawn and no GPU is used, so they never say what the car shows; the car's rate is its stats line.
+
 ## Files
 
 | | |
