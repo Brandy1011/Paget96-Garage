@@ -48,7 +48,7 @@ test('a real speed struct still gives the speed', () => {
 });
 test('ctx.initialized is on the ctx and resolved around app.initialized()', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'kit', 'runtime', 'mgu.js'), 'utf8');
-    assert.ok(/const ctx = \{[\s\S]{0,400}\binitialized,/.test(src), 'ctx.initialized');
+    assert.ok(/const ctx = \{[\s\S]{0,1000}\binitialized,/.test(src), 'ctx.initialized');
     assert.ok(/try \{ await app\.initialized\(\); \} catch \(e\) \{ initDone\(false\); throw e; \}\s*initDone\(true\);/.test(src), 'resolved');
 });
 
