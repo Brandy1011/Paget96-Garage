@@ -38,6 +38,7 @@ and only the service items the car itself can reset get a Reset. The screenshots
 | Events: what happened to the engine one after the other (misfire, knock, lean or rich, low rail, hot), every value of that moment and the 20 s before it | ![](../../docs/media/p96_health/events.png) |
 | History: score over 12 weeks, what changed | ![](../../docs/media/p96_health/history.png) |
 | Share: the report as a QR code | ![](../../docs/media/p96_health/share.png) |
+| Head unit: how busy its processor is, the free memory, which apps use it (ours in orange) and what that means | ![](../../docs/media/p96_health/head-unit.png) |
 | A reminder when something is due | ![](../../docs/media/p96_health/reminder.png) |
 | Info popup (every card has an (i)) | ![](../../docs/media/p96_health/popup.png) |
 | How to use | ![](../../docs/media/p96_health/help.png) |
@@ -54,6 +55,8 @@ while the Charging page is shown the battery sensor's current (5852) and tempera
 from the engine unit the oil level and the km on the
 oil and spark plugs. While the Faults page is shown, the engine unit's OBD readiness (service 01, PID 01 and, when the
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
+While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
+programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
 After each scan the Faults page says what is new, back, failed again or gone since the previous scan; a unit that
 did not answer both times is left out, so its faults never look gone.
 

@@ -119,6 +119,15 @@ function engineValues(now, car) {
     return out;
 }
 
+/** The head unit of the demo: a made-up reading with one of our apps grown past its usual size. */
+function headUnit(now) {
+    const ours = (id, name, mb, cpu, usual) => ({ id: id, name: name, ours: true, mb: mb, cpu: cpu, usual: usual });
+    const other = (name, mb, cpu) => ({ id: null, name: name, ours: false, mb: mb, cpu: cpu, usual: null });
+    const apps = [other('Screens', 612, 11), other('Navigation', 384, 4), ours('p96_datalog', 'Datalog', 142, 5, 58), other('Sound', 118, 6), ours('p96_health', 'Health', 66, 2, 64),
+        other('Phone', 41, 4), ours('p96_lights', 'Lights', 38, 1, 40), ours('p96_hud', 'HUD', 36, 2, 35)];
+    return { at: now, cpu: 47, cores: 4, load: [2.6, 2.2, 1.9], free: 1240, total: 3780, up: 5.2, apps: apps, ours: { n: 4, mb: 282 }, all: true };
+}
+
 function base(now) {
     const wob = (i, a, b) => Math.sin(i * a + b);
     return {
@@ -136,6 +145,7 @@ function base(now) {
             socHist: [80, 81, 83, 84, 84, 83, 82, 81, 81, 82, 82, 82],
         },
         charging: charging(now),
+        headunit: headUnit(now),
         cbs: [
             { id: 0x01, way: '4 200 km', date: '09/2027', colour: 3 },
             { id: 0x03, way: '', date: dueIn(now, 8), colour: 3 },

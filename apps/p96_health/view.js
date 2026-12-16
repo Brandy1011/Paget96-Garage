@@ -21,6 +21,7 @@ const M = require('./model');
 const T = require('./texts');
 const MF = require('./misfires');
 const CHGV = require('./charging');
+const HU = require('./headunit');
 const NetIp = require('./netip');
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
@@ -28,7 +29,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -92,7 +93,7 @@ function frame(cv, S, V, A) {
 
 /** A check card: label and (i), a dot, a big value with a word after it, an optional bar, a coloured line at the bottom. */
 /** The picture of each Overview tile (the car's line icons). */
-const CARD_ICON = { faults: 'alert', volts: 'battery', oilLevel: 'temp', cbs: 'wrench', tpms: 'tyre', cc: 'car', vanos: 'engine' };
+const CARD_ICON = { faults: 'alert', volts: 'battery', oilLevel: 'temp', cbs: 'wrench', tpms: 'tyre', cc: 'car', vanos: 'engine', memory: 'chip' };
 /**
  * One Overview check as the car's cockpit tile (OS X, the owner's M Cockpit photos 2026-12-01 20:50): its name small
  * at the top, a picture in light lines with a soft glow in the middle, the value large under it, a thin bar where
@@ -170,9 +171,9 @@ function overview(cv, S, V, A, t) {
     });
 }
 /** Which page each Overview card opens (TABS index). */
-const CARD_PAGE = { faults: 1, volts: 2, cbs: 3, tpms: 4, oilLevel: 5, cc: 5 };
+const CARD_PAGE = { faults: 1, volts: 2, cbs: 3, tpms: 4, oilLevel: 5, cc: 5, memory: 12 };
 
-/** The six Overview cards from the state. */
+/** The six Overview cards from the state; while the head unit's free memory is very low, that takes a place among them. */
 function overviewCards(S) {
     const sc = {}; (S.score.checks || []).forEach((c) => { sc[c.key] = c; });
     const fl = M.listOf(S.units, 'fault').concat(M.listOf(S.units, 'perm'));
@@ -185,7 +186,7 @@ function overviewCards(S) {
     const pr = S.pressures || {};
     const low = ty.leak || ty.low;
     const cp = S.caps, has = (k) => M.has(cp, k);
-    return [
+    const cards = [
         { cap: 'faults', label: 'Faults', info: 'faults', color: sc.faults ? sc.faults.color : 'dim', value: S.units ? String(fl.length) : '--',
             unit: act ? 'active' : 'stored', sub: S.ready && S.ready.mil ? 'the engine light is on' : !S.units ? 'not read yet' : act ? act + ' failing now' : fl.length ? 'none active, nothing urgent' : 'all clear' },
         { cap: 'volts', label: '12 V battery', info: 'battery12', color: bv.color, value: b.rest != null ? b.rest.toFixed(1) : '--', unit: 'V resting',
@@ -201,6 +202,16 @@ function overviewCards(S) {
         { cap: 'cc', label: 'Check Control', info: 'cc', color: S.cc == null ? 'dim' : S.cc ? 'warm' : 'ok', value: S.cc == null ? '--' : String(S.cc), unit: 'messages',
             sub: S.cc == null ? 'not heard yet' : S.cc ? 'see the cluster' : 'dashboard is clear' },
     ].filter((c) => has(c.cap));
+    if (S.freeMb != null && HU.memState(S.freeMb) === 'bad') {
+        // the page has six places: the last check that has nothing to say gives its own up, else the last one
+        if (cards.length >= 6) {
+            let k = cards.length - 1;
+            while (k > 0 && cards[k].color !== 'ok' && cards[k].color !== 'dim') k--;
+            cards.splice(k || cards.length - 1, 1);
+        }
+        cards.push({ cap: 'memory', label: 'Head unit', info: 'huMemory', color: 'bad', value: String(Math.round(S.freeMb)), unit: 'MB free', sub: 'little memory left' });
+    }
+    return cards;
 }
 
 /* ---------- Faults ---------- */
@@ -596,6 +607,56 @@ function chargingPage(cv, S, V, A, t) {
         cv.circle(x3 + 28, yy - 5, 5, k);
         lines.forEach((ln, i) => cv.text(ln, x3 + 44, yy + i * 18, 14, tp.state === 'tip' ? C.soft : C.text, { literal: true }));
         yy += lines.length * 18 + 10;
+    });
+}
+
+/* ---------- Head unit: the processor, the memory and who uses them (headunit.js) ---------- */
+
+function headUnit(cv, S) {
+    const d = S.headunit, gap = 14, hh = UI.hh(), w1 = 330, cpu = d ? d.cpu : null, up = d ? d.up : null;
+    UI.card(cv, X0, TOP, w1, hh, 'Processor now', { info: info('huCpu') });
+    UI.ring(cv, X0 + w1 / 2, TOP + 178, 112, { value: cpu, min: 0, max: 100, decimals: 0, unit: '%', color: HU.cpuState(cpu), scale: [0, 20, 40, 60, 80, 100] });
+    cv.text(HU.cpuWord(cpu), X0 + w1 / 2, TOP + 330, 24, col(HU.cpuState(cpu)), { font: 'bold', align: 'center', literal: true });
+    if (d) UI.fitText(cv, 'Load ' + d.load.map((x) => x.toFixed(1)).join('  ') + ' on ' + d.cores + ' cores', X0 + w1 / 2, TOP + 358, 14, C.dim, { align: 'center', literal: true }, w1 - 40);
+    const fr = d ? HU.size(d.free) : ['--', ''], own = d ? HU.size(d.ours.mb) : ['--', ''];
+    const tiles = [
+        ['Free memory', fr[0], fr[1], d ? 'of ' + HU.size(d.total).join(' ') : '', d ? HU.memState(d.free) : 'dim', 'huMemory'],
+        ['Paget96 apps', own[0], own[1], d ? d.ours.n + ' running' : '', 'ok', 'huOurs'],
+        ['Running for', up == null ? '--' : up < 10 ? up.toFixed(1) : String(Math.round(up)), up == null ? '' : 'h', 'since the head unit started', 'ok', 'huUp']];
+    const x2 = X0 + w1 + gap, w2 = 290, th = Math.floor((hh - gap * 2) / 3);
+    tiles.forEach((tl, i) => {
+        const y = TOP + i * (th + gap), vc = tl[4] === 'bad' || tl[4] === 'warm' ? col(tl[4]) : C.text;
+        UI.card(cv, x2, y, w2, th, tl[0], { info: info(tl[5]) });
+        const vw = cv.text(tl[1], x2 + 20, y + th - 22, Math.min(40, th - 44), vc, { font: 'num', literal: true });
+        const uw = tl[2] ? cv.text(tl[2], x2 + 28 + vw, y + th - 24, 16, C.dim, { literal: true }) : 0;
+        if (!tl[3]) return;
+        const lines = UI.wrap(cv, tl[3], 14, w2 - 62 - vw - uw).slice(0, 2);
+        lines.forEach((ln, k) => cv.text(ln, x2 + w2 - 20, y + th - 24 - (lines.length - 1 - k) * 18, 14, C.dim, { align: 'right', literal: true }));
+    });
+    // who uses it: the largest first, ours in orange
+    const x3 = x2 + w2 + gap, w3 = X1 - x3, h4 = Math.min(176, Math.round(hh * 0.44)), h3 = hh - h4 - gap;
+    UI.card(cv, x3, TOP, w3, h3, 'Apps by memory', { info: info('huApps') });
+    const list = d ? d.apps : [], rows = Math.max(1, Math.floor((h3 - 84) / 26)), top = list.length ? list[0].mb : 1;
+    const mx = x3 + w3 - 104, bx = x3 + 220, bw = mx - 76 - bx;
+    cv.text('MB', mx, TOP + 62, 13, C.dim, { align: 'right', literal: true });
+    cv.text('CPU', x3 + w3 - 20, TOP + 62, 13, C.dim, { align: 'right', literal: true });
+    list.slice(0, rows).forEach((a, i) => {
+        const y = TOP + 88 + i * 26;
+        UI.fitText(cv, a.name, x3 + 20, y, 16, a.ours ? C.text : C.soft, a.ours ? { font: 'bold', literal: true } : { literal: true }, 186);
+        UI.bar(cv, bx, y - 9, bw, 6, Math.max(0.01, a.mb / top), a.ours ? 'accent' : 'info', 'hu|' + i);
+        cv.text(String(Math.round(a.mb)), mx, y, 16, C.text, { align: 'right', literal: true });
+        cv.text(a.cpu === null ? '--' : Math.round(a.cpu) + ' %', x3 + w3 - 20, y, 16, a.cpu !== null && a.cpu >= HU.HOT ? C.amber : C.soft, { align: 'right', literal: true });
+    });
+    if (!list.length) cv.text(S.headunitNone ? 'This head unit does not let an app read this.' : 'Reading...', x3 + 20, TOP + 92, 16, C.dim, { literal: true });
+    const y4 = TOP + h3 + gap;
+    UI.card(cv, x3, y4, w3, h4, 'What it says', { info: info('huSays') });
+    let yy = y4 + 60;
+    HU.says(d).forEach((tp) => {
+        const lines = UI.wrap(cv, tp.text, 14, w3 - 70);
+        if (yy + (lines.length - 1) * 18 > y4 + h4 - 10) return;
+        cv.circle(x3 + 28, yy - 5, 5, tp.state === 'bad' ? C.red : tp.state === 'watch' ? C.amber : tp.state === 'ok' ? C.green : C.blue);
+        lines.forEach((ln, i) => cv.text(ln, x3 + 44, yy + i * 18, 14, tp.state === 'tip' ? C.soft : C.text, { literal: true }));
+        yy += lines.length * 18 + 8;
     });
 }
 
@@ -1120,7 +1181,7 @@ function appRowsFor(S) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

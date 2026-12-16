@@ -154,7 +154,7 @@ if (CAR) {
     shot('settings', () => { V.mode = 'settings'; });
     // every info popup, from the page its card is on
     const PAGE_OF = { score: 0, faults: 0, battery12: 0, oil: 0, service: 0, tyres: 0, cc: 0, byUnit: 1, memories: 1, timeline: 1, readiness: 1, rest: 2, start: 2, charge: 2,
-        verdict: 2, nights: 2, cbs: 3, ours: 3, parts: 3, pressure: 4, trend: 4, levels: 5, warmup: 5, hist: 6, changes: 6, qr: 7 };
+        verdict: 2, nights: 2, cbs: 3, ours: 3, parts: 3, pressure: 4, trend: 4, levels: 5, warmup: 5, hist: 6, changes: 6, qr: 7, huCpu: 12, huMemory: 12, huOurs: 12, huUp: 12, huApps: 12, huSays: 12 };
     fs.mkdirSync(path.join(out, 'popups'), { recursive: true });
     Object.keys(T.INFO).forEach((k) => {
         Object.assign(V, { page: PAGE_OF[k] || 0, mode: 'main', mem: k === 'timeline' ? 'history' : k === 'readiness' ? 'ready' : 'fault', dialog: null, detail: null });

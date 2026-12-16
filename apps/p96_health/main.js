@@ -59,6 +59,7 @@ const BC = require('./buscheck');           // what the car sends by itself, aga
 const UN = require('./garage_units');
 const { HealthLink, ENGINE } = require('./diaglink');
 const BODY = 0x40;                     // the body unit (BDC), the second VIN (I271)
+const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
 
@@ -95,6 +96,7 @@ mgu.run({
         const caps = () => (P.caps[P.carKey] = P.caps[P.carKey] || {});
         const found = (k, yes) => { if (M.found(caps(), k, yes)) { save(); changed(); } };
         const charging = new CHG.Charging(P.charging);
+        const headunit = new HU.HeadUnit(P.headunit);
         /*
          * The car slept: Health was last running more than REST_AFTER ago and the engine has not run since it started.
          * The engine's stop is not always seen (the head unit may go down with it), so this counts as parked too; the
@@ -129,7 +131,7 @@ mgu.run({
             if (saveTimer) return;
             saveTimer = setTimeout(() => {
                 saveTimer = null;
-                P.charging = charging.toJSON(); P.seenAt = Date.now();
+                P.charging = charging.toJSON(); P.headunit = headunit.toJSON(); P.seenAt = Date.now();
                 try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(P)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { log.warn('save: ' + e); }
             }, 2000);
         };
@@ -717,6 +719,28 @@ mgu.run({
             if (!on && readyTimer) { clearInterval(readyTimer); readyTimer = null; }
         }
 
+        /* ---------- Head unit: every 10 s while its page is shown, the second reading a second after the first ---------- */
+        let huTimer = null, huFirst = null, huNone = false, freeMb = null, freeAt = 0;
+        function watchHeadUnit() {
+            const on = shown && V.page === M.HEADUNIT_PAGE;
+            if (on && !huTimer) {
+                readHeadUnit();
+                huFirst = setTimeout(safe('head unit', readHeadUnit), 1000);      // the processor's share needs two readings
+                huTimer = setInterval(safe('head unit', readHeadUnit), 10000);
+            }
+            if (!on && huTimer) { clearInterval(huTimer); clearTimeout(huFirst); huTimer = huFirst = null; headunit.rest(); save(); }
+        }
+        function readHeadUnit() {
+            if (useDemo()) return;
+            huNone = headunit.read(Date.now()) === null;
+            changed();
+        }
+        /** The free memory for the Overview: one small file, at most every 10 s while the screen is shown. */
+        function freeNow(now) {
+            if (shown && Math.abs(now - freeAt) >= 10000) { freeAt = now; freeMb = HU.HeadUnit.free(); }
+            return freeMb;
+        }
+
         /* ---------- Charging (owner 2026-12-10): every 2 s while its page is shown ---------- */
         let chargeTimer = null, chargeBusy = false;
         function watchCharging() {
@@ -824,7 +848,7 @@ mgu.run({
                     battery: { rest: P.rest, restAt: P.restAt, startMin: P.startMin, soc: live.soc, nights: P.nights, starts: P.starts, socHist: P.socHist.map((p) => p[1]),
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
-                    charging: chargingState(now),
+                    charging: chargingState(now), headunit: headunit.now, headunitNone: huNone, freeMb: freeNow(now),
                     cbs: live.cbs || [],
                     used: { oil: live.oilKm, plugs: live.plugKm, air: kmSince('air'), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
@@ -889,7 +913,7 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             misfires: (off) => { V.mfOff = off; changed(); },
             evSel: (i) => { V.evSel = i; changed(); },
@@ -1249,6 +1273,7 @@ mgu.run({
             watchReadiness();
             watchEngine();
             watchCharging();
+            watchHeadUnit();
             clearInterval(engineTimer); engineTimer = null;
             if (on) {
                 getLink().then(() => {

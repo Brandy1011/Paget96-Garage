@@ -876,7 +876,7 @@ function found(caps, k, yes) {
 }
 /** The pages this car has something for (indexes into the tab list: Overview, Faults, Battery, Service, Tyres, Fluids, History, Share, Engine, Drive check, Misfires). */
 /** The Charging page's index in view.js TABS (added last, so the others keep theirs). */
-const CHARGING_PAGE = 11;
+const CHARGING_PAGE = 11, HEADUNIT_PAGE = 12;
 function pagesFor(caps, S) {
     const out = [0];
     if (has(caps, 'faults')) out.push(1);
@@ -891,7 +891,7 @@ function pagesFor(caps, S) {
     if (!engineNo && !(S && S.engine && S.engine.engine === false)) {
         out.push(8, 9, 10);   // Engine, Drive check, Events (what happened, one after the other)
     }
-    out.push(6, 7);
+    out.push(6, 7, HEADUNIT_PAGE);   // Head unit last: the screen's own computer, not the car
     return out;
 }
 
@@ -998,7 +998,7 @@ function derive(S, values, textOf) {
 module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
-    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE,
+    derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

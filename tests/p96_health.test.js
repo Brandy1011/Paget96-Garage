@@ -460,12 +460,12 @@ test('capabilities: found once, a miss never takes a yes back, pages follow them
     assert.strictEqual(M.found(c, 'tpms', false), false);
     assert.strictEqual(c.tpms, true);
     // the engine pages stay until the engine unit has answered (a tap on them must open them, owner 2026-11-27 12:01)
-    assert.deepStrictEqual(M.pagesFor({}, {}), [0, 8, 9, 10, 6, 7]);
-    assert.deepStrictEqual(M.pagesFor({ faults: true, soc: true }, {}), [0, 1, 2, 8, 9, 10, 6, 7]);
+    assert.deepStrictEqual(M.pagesFor({}, {}), [0, 8, 9, 10, 6, 7, 12]);
+    assert.deepStrictEqual(M.pagesFor({ faults: true, soc: true }, {}), [0, 1, 2, 8, 9, 10, 6, 7, 12]);
     const none = {}; M.ENGINE_CAPS.forEach((k) => { none[k] = false; });
-    assert.deepStrictEqual(M.pagesFor(none, {}), [0, 6, 7]);
-    assert.deepStrictEqual(M.pagesFor({ knock: true }, { engine: { engine: false } }), [0, 6, 7]);
-    assert.deepStrictEqual(M.pagesFor(M.ALL_CAPS, {}), [0, 1, 2, 11, 3, 4, 5, 8, 9, 10, 6, 7]);
+    assert.deepStrictEqual(M.pagesFor(none, {}), [0, 6, 7, 12]);
+    assert.deepStrictEqual(M.pagesFor({ knock: true }, { engine: { engine: false } }), [0, 6, 7, 12]);
+    assert.deepStrictEqual(M.pagesFor(M.ALL_CAPS, {}), [0, 1, 2, 11, 3, 4, 5, 8, 9, 10, 6, 7, 12]);
 });
 test('capabilities: what the car does not report is left out of items, score and report', () => {
     const s = DEMO.state(Date.now());
@@ -839,6 +839,66 @@ test('Charging (owner 2026-12-10): the bands, the sensor\'s sign learned, standi
     // the page comes after Battery, only with the voltage
     const pg = M.pagesFor({ volts: true }, {});
     assert(pg.indexOf(M.CHARGING_PAGE) === pg.indexOf(2) + 1 && M.pagesFor({ soc: true }, {}).indexOf(M.CHARGING_PAGE) < 0, String(pg));
+});
+
+test('Head unit: the kernel\'s files read into shares, sizes and words; only ours where the others stay hidden', () => {
+    const HU = require(path.join(APP, 'headunit'));
+    let files = {}, procs = {};
+    const proc = (pid, name, ticks, start, pages, cmd) => { procs[pid] = { stat: pid + ' (' + name + ') S 1 1 1 0 -1 4 0 0 0 0 ' + ticks + ' 0 0 0 20 0 1 0 ' + start + ' 1000000 ' + pages + ' 1 1 1', cmdline: cmd || name }; };
+    const fake = {
+        readFileSync(p) {
+            const m = /^\/proc\/(\d+)\/(\w+)$/.exec(p), v = m ? (procs[m[1]] || {})[m[2]] : files[p];
+            if (v === undefined) throw new Error('ENOENT ' + p);
+            return v;
+        },
+        readdirSync() { return Object.keys(procs).concat(['meminfo', 'self']); },
+    };
+    const set = (cpu, freeKb) => {
+        procs = {};
+        files = { '/proc/stat': 'cpu  ' + cpu + '\ncpu0 1 1 1 1\n', '/proc/meminfo': 'MemTotal:  4096000 kB\nMemFree: 1 kB\nMemAvailable: ' + freeKb + ' kB\n', '/proc/uptime': '7200.5 1.0\n' };
+    };
+    const DATALOG = '/usr/bin/node\0/opt/apps/p96_datalog/kit/launch.js\0';
+    const h = new HU.HeadUnit({ sizes: { p96_datalog: [50, 60, 58] } }, { fs: fake, os: { cpus: () => [1, 2, 3, 4], loadavg: () => [5.6, 5, 4] }, pid: 7 });
+    // 25600 pages of 4 KB are 100 MB; the kernel's own threads (no memory) are left out
+    set('100 0 0 900 0 0 0 0', 204800);
+    proc(5, 'Hmi (8) x', 40, 100, 51200); proc(7, 'node', 10, 700000, 38400, DATALOG); proc(9, 'kworker', 1, 1, 0);
+    let d = h.read(1000);
+    assert.strictEqual(d.cpu, null, 'one reading has no share yet');
+    assert.deepStrictEqual(d.apps.map((a) => [a.name, a.ours, Math.round(a.mb)]), [['Hmi (8) x', false, 200], ['Datalog', true, 150]]);
+    set('300 0 0 1100 0 0 0 0', 204800);
+    proc(5, 'Hmi (8) x', 120, 100, 51200); proc(7, 'node', 30, 700000, 38400, DATALOG);
+    d = h.read(11000);
+    assert.strictEqual(Math.round(d.cpu), 50);
+    assert.deepStrictEqual(d.apps.map((a) => Math.round(a.cpu)), [20, 5], 'shares of the whole processor');
+    assert.strictEqual(Math.round(d.free), 200);
+    const w = HU.says(d);
+    assert.ok(w[0].state === 'bad' && /Little free memory: 200 MB/.test(w[0].text), JSON.stringify(w));
+    assert.ok(w.some((x) => /Datalog uses 150 MB now, more than twice its usual/.test(x.text)), JSON.stringify(w));
+    assert.ok(w.some((x) => /Hmi \(8\) x takes 20 %/.test(x.text)), JSON.stringify(w));
+    // the others hidden: ours alone, and it is said; the page left and opened again starts a new share
+    h.rest();
+    set('400 0 0 1500 0 0 0 0', 2048000);
+    proc(7, 'node', 40, 700000, 12800, DATALOG);
+    d = h.read(21000);
+    assert.ok(d.cpu === null && d.apps.length === 1 && !d.all && HU.says(d)[0].state === 'ok');
+    assert.ok(HU.says(d).some((x) => /only Paget96 apps are listed/.test(x.text)));
+    // one size kept for each start of an app, also when Health itself started again
+    assert.strictEqual(h.toJSON().sizes.p96_datalog.length, 4);
+    const again = new HU.HeadUnit(JSON.parse(JSON.stringify(h.toJSON())), { fs: fake, os: { cpus: () => [1], loadavg: () => [1, 1, 1] }, pid: 7 });
+    again.read(22000);
+    assert.strictEqual(again.toJSON().sizes.p96_datalog.length, 4);
+    // the files missing: nothing is shown, nothing throws
+    files = {}; procs = {};
+    assert.strictEqual(h.read(31000), null);
+    assert.strictEqual(HU.HeadUnit.free(fake), null);
+    assert.deepStrictEqual(HU.says(null), []);
+    // the Overview: very low memory takes the place of a check with nothing to say, enough memory takes none
+    const VW = require(path.join(APP, 'view')), DM = require(path.join(APP, 'demo'));
+    const cards = (mb) => VW.overviewCards(M.derive(Object.assign(DM.state(Date.now()), { freeMb: mb }), {}, () => ''));
+    const none = cards(2000), low = cards(180);
+    assert.ok(!none.some((c) => c.cap === 'memory'), 'enough memory adds no card');
+    assert.strictEqual(low.length, Math.min(6, none.length + 1));
+    assert.ok(low[low.length - 1].cap === 'memory' && low[low.length - 1].value === '180' && low.some((c) => c.cap === 'faults'), low.map((c) => c.cap).join());
 });
 
 (async () => {
