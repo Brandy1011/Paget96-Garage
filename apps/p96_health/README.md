@@ -176,6 +176,9 @@ spark plugs, air filter, gearbox oil, coolant), which you can also change by tap
 **Send a report** sits in Settings, About, and How to use explains it: a QR code that your phone opens as
 a filled-in GitHub issue, after a screen that shows every line it carries ([Send a report](../../README.md#send-a-report)).
 
+Health's own timers (its reads, its saves, the cluster's message list) go through the shared guard of every Garage app:
+one that fails is written to the log with its place, at most a line a minute with the count, and Health keeps running.
+
 <!-- howto -->
 ## How to use
 

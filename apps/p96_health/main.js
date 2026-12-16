@@ -66,6 +66,7 @@ const Keep = require('./keep');            // health.json with a .bak, a damaged
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
+const { Guard } = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // its own timers, guarded (T656)
 
 const PT = 'de.bmw.powertrain.Powertrain', VI = 'de.bmw.infrastructure.VehicleInformation', DDS = ClusterGear.DISPLAY_IFACE;
 const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
@@ -80,12 +81,10 @@ const ENGINE_STOPPED_RPM = 400;       // a hybrid's stopped engine leaves its ru
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // a timer that throws or rejects is logged with its place, at most a line a minute per name with the count, and
+        // keeps running: uncaught, the kit ends the app (F229, T656: lib/guard.js, the same guard as the other apps)
+        const guard = new Guard(log, { tag: 'health' });
+        const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
         const t0 = Date.now();
 
@@ -135,11 +134,11 @@ mgu.run({
         let saveTimer = null;
         const save = () => {
             if (saveTimer) return;
-            saveTimer = setTimeout(() => {
+            saveTimer = setTimeout(safe('save', () => {
                 saveTimer = null;
                 P.charging = charging.toJSON(); P.headunit = headunit.toJSON(); P.seenAt = Date.now();
                 try { Keep.write(fs, FILE, JSON.stringify(P)); } catch (e) { log.warn('save: ' + e); }
-            }, 2000);
+            }), 2000);
         };
         const change = (kind, text) => {
             P.changes.unshift({ t: Date.now(), kind: kind, text: text });
@@ -339,7 +338,7 @@ mgu.run({
             // the first message still too new to tell a hint from a warning: not heard yet, rather than clear
             if (on.length || !ccMenu.length || live.cc !== null) live.cc = on.length;
             found('cc', true); changed();
-            if (on.length < ccMenu.length) ccTimer = setTimeout(fromMenu, 5000);
+            if (on.length < ccMenu.length) ccTimer = setTimeout(safe('check control', fromMenu), 5000);
         }
         function watchShown(on) {
             if (on && !fg) {
