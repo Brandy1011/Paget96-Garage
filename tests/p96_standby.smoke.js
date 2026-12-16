@@ -3,11 +3,11 @@
 'use strict';
 process.env.GARAGE_MENU = 'off';
 /**
- * Standby run whole on a pretend car: main.js with the kit's own modules and a fake head unit, the clock 30 times faster.
+ * Standby run whole on a pretend car: main.js with the kit's own modules and a fake head unit, the car's clock in steps.
  * Checks the trip book (T74): a drive that ended is written down with its fuel, a refuelling is seen, one cut off by the
  * head unit is in the book after the next start, and with Trip book off nothing is written.
  *
- *   node tests/p96_standby.smoke.js       (about 25 s)
+ *   node tests/p96_standby.smoke.js       (about 40 s)
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -17,8 +17,15 @@ const ROOT = path.join(__dirname, '..');
 const RT = path.join(ROOT, 'kit', 'runtime');
 const { Recorder } = require(path.join(RT, 'record'));
 
-const realNow = Date.now.bind(Date), T0 = realNow();
-Date.now = () => T0 + (realNow() - T0) * 30;
+// F430: a free clock 30 times faster let a loaded machine end or split a drive: a stall of a few seconds was minutes of
+// silence to the app. While the car drives or stands the clock now moves only in the test's steps (2 s each, every
+// 100 ms, the app's 250 ms tick sees one every 5 s at most, inside its 10 s gap), and it runs at the real pace while the test
+// taps, so a menu does not hide between the frame that shows a target and the tap. A stall then holds the car's time too.
+const T0 = Date.now(), P0 = performance.now(), realNow = () => T0 + (performance.now() - P0);
+let pace = 30, fakeAt = T0, realAt = T0;
+Date.now = () => fakeAt + (realNow() - realAt) * pace;
+const setPace = (n) => { fakeAt = Date.now(); realAt = realNow(); pace = n; };
+const STEP_MS = 2000;
 
 // in a folder of its own: an app looks for the others beside it, and the temp folder has thousands of entries
 const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'p96sb-')), 'p96_standby');
@@ -88,6 +95,11 @@ const car = (speed, rpm) => {
     send('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: speed / 0.015625 });
     send('de.bmw.infrastructure.EnvironmentalInformation', 'ExteriorTemperature', { temperatureExterior: (8 + 40) * 2 });
 };
+/** n steps of the car's clock, fn(i) at each: the clock stands between them (F430). */
+async function steps(n, fn) {
+    setPace(0);
+    for (let i = 0; i < n; i++) { fn(i); fakeAt += STEP_MS; await sleep(100); }
+}
 async function frame() { lastCv = null; await sleep(20); await renderFn(); return lastCv; }
 async function tap(key) {
     const cv = await frame(), t = cv && cv.targets.filter((q) => q.key === key)[0];
@@ -105,20 +117,21 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     await global.__p96app.start(ctx);
     visible('MAIN', true);
     tank(40, 50000);
-    for (let i = 0; i < 80; i++) { car(90, 2000); if (i === 60) tank(37, 50006); await sleep(100); }    // 4 minutes of driving
-    for (let i = 0; i < 80; i++) { car(0, 0); await sleep(100); }                                       // 4 minutes standing: the drive ended
+    await steps(120, (i) => { car(90, 2000); if (i === 90) tank(37, 50006); });    // 4 minutes of driving: 6 km
+    await steps(120, () => car(0, 0));                                             // 4 minutes standing: the drive ended
     let b = read('trips.json');
     assert.ok(b && b.list.length === 2, 'the cut off drive and the new one: ' + JSON.stringify(b));
     assert.ok(b.list[0].km === 3.2 && b.list[0].l === null);
-    assert.ok(b.list[1].l === 3 && b.list[1].km > 4 && b.list[1].km < 9, JSON.stringify(b.list[1]));
+    assert.ok(b.list[1].l === 3 && b.list[1].km > 5 && b.list[1].km < 6.5, JSON.stringify(b.list[1]));
     tank(60, 50006);
-    for (let i = 0; i < 55; i++) { car(0, 0); await sleep(100); }
+    await steps(83, () => car(0, 0));
     process.emit('exit');
     b = read('trips.json');
     assert.ok(b.fill && b.fill.l === 23, 'a refuelling: ' + JSON.stringify(b.fill));
+    setPace(1);
     await tap('sbwake'); await tap('p96tab3'); assert.ok(await frame());
     settings.set('trips', false);
-    for (let i = 0; i < 20; i++) { car(90, 2000); await sleep(100); }
+    await steps(30, () => car(90, 2000));
     process.emit('exit');
     assert.strictEqual(read('trips.json').list.length, 2, 'Trip book off: nothing written');
     assert.ok(read('standby.json'), 'a new drive: standby.json written');
@@ -128,7 +141,7 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     process.emit('exit');
     assert.ok(!fs.existsSync(SB), 'nothing changed: standby.json not written again');
     // F401: the head unit's clock is set back two hours just after a tap: the menu still hides after its 10 s, not two hours later
-    await tap('p96tab0');
+    setPace(1); await tap('p96tab0'); setPace(30);
     const fast = Date.now;
     Date.now = () => fast() - 7200000;
     let cv = null;
