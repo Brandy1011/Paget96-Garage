@@ -24,6 +24,7 @@ const CHGV = require('./charging');
 const HU = require('./headunit');
 const ZF = require('./zf8hp');
 const CF = require('./comfort');
+const WR = require('./watch');
 const NetIp = require('./netip');
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
@@ -31,7 +32,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car', 'Compare'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car', 'Compare', 'Rules'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -1653,9 +1654,58 @@ function comparePage(cv, S, V, A) {
     } else cv.text('Two snapshots with it ON, two with it OFF, then the difference shows here.', x2 + 20, y, 14, C.dim, { literal: true });
 }
 
+/* ---------- Rules (T5, the Watchdog folded into Health): watch.js ---------- */
+
+const RULE_COL = { off: 'dim', 'no value': 'dim', armed: 'ok', waiting: 'warm', firing: 'bad', cooldown: 'warm' };
+const RULE_WORD = { off: 'OFF', 'no value': 'NO VALUE', armed: 'WATCHING', waiting: 'HOLDING', firing: 'FIRED', cooldown: 'RESTING' };
+function rulesPage(cv, S, V, A) {
+    const w = S.watch || WR.demo(Date.now()), hh = UI.hh(), gap = 14, U = UNITS.of((S.values || {}).units), live = !S.demo;
+    const w1 = Math.floor((X1 - X0 - gap) * 0.64), x2 = X0 + w1 + gap, w2 = X1 - x2;
+    UI.card(cv, X0, TOP, w1, hh, 'Rules', { info: info('rules') });
+    const rowH = Math.max(40, Math.floor((hh - 64) / WR.N));
+    w.rules.forEach((r, i) => {
+        const y = TOP + 56 + i * rowH, st = (w.states && w.states[i]) || { state: r.on ? 'armed' : 'off' };
+        const tap = (what) => (live && A.rule ? () => A.rule(i, what) : null);
+        checkBox(cv, X0 + 16, y + 2, r.on);
+        if (cv.target && tap('on')) cv.target(X0 + 10, y - 4, 40, rowH - 4, tap('on'), 'rule|on|' + i, 8);
+        const d = WR.byKey(r.value);
+        cv.text(d.name, X0 + 56, y + 21, 16, r.on ? C.text : C.dim, { font: 'bold', literal: true });
+        if (cv.target && tap('value')) cv.target(X0 + 52, y - 4, 170, rowH - 4, tap('value'), 'rule|value|' + i, 8);
+        cv.text(r.cmp, X0 + 232, y + 21, 15, C.soft, { literal: true });
+        if (cv.target && tap('cmp')) cv.target(X0 + 226, y - 4, 64, rowH - 4, tap('cmp'), 'rule|cmp|' + i, 8);
+        chev(cv, X0 + 304, y + 15, 14, 'left', live ? C.accent : C.dim);
+        cv.text(WR.shown(r.value, r.thr, U), X0 + 372, y + 21, 16, C.text, { font: 'bold', align: 'center', literal: true });
+        chev(cv, X0 + 440, y + 15, 14, 'right', live ? C.accent : C.dim);
+        if (cv.target && tap('lower')) cv.target(X0 + 290, y - 4, 30, rowH - 4, tap('lower'), 'rule|lower|' + i, 8);
+        if (cv.target && tap('higher')) cv.target(X0 + 426, y - 4, 30, rowH - 4, tap('higher'), 'rule|higher|' + i, 8);
+        cv.text(r.hold ? 'for ' + r.hold + ' s' : 'at once', X0 + 470, y + 21, 15, C.soft, { literal: true });
+        if (cv.target && tap('hold')) cv.target(X0 + 464, y - 4, 80, rowH - 4, tap('hold'), 'rule|hold|' + i, 8);
+        const now = w.values ? WR.shown(r.value, w.values[r.value], U) : '--';
+        cv.text(RULE_WORD[st.state] || '', X0 + w1 - 20, y + 14, 12, col(RULE_COL[st.state] || 'dim'), { font: 'bold', align: 'right', spacing: 1, literal: true });
+        cv.text(now, X0 + w1 - 20, y + 32, 13, C.dim, { align: 'right', literal: true });
+    });
+    // what fired, the newest first
+    UI.card(cv, x2, TOP, w2, hh, w.unseen ? 'Fired, ' + w.unseen + ' new' : 'Fired', { info: info('rulesFired') });
+    if (live && w.events.length && A.rulesClear) {
+        const bw = Math.ceil(cv.textWidth('Clear', 16, { font: 'bold' })) + 36, bx = x2 + w2 - 20 - bw;
+        ctlFace(cv, bx, TOP + 12, bw, 38, 'ctl');
+        cv.text('Clear', bx + bw / 2, TOP + 37, 16, C.accent, { font: 'bold', align: 'center', literal: true });
+        if (cv.target) cv.target(bx, TOP + 12, bw, 38, A.rulesClear, 'rulesclear', 16);
+    }
+    if (!w.events.length) { cv.text('Nothing fired yet.', x2 + 20, TOP + 80, 16, C.dim, { literal: true }); return; }
+    let y = TOP + 78;
+    w.events.forEach((e, k) => {
+        if (y > TOP + hh - 14) return;
+        const r = { value: e.key, cmp: e.cmp, thr: e.thr, hold: e.hold };
+        cv.text(M.dateText(e.at) + ', ' + UI.T.hhmm(e.at), x2 + 20, y, 13, k < w.unseen ? C.amber : C.dim, { literal: true });
+        UI.fitText(cv, WR.text(r, U) + ': ' + WR.shown(e.key, e.value, U), x2 + 20, y + 19, 14, C.text, { literal: true }, w2 - 40);
+        y += 46;
+    });
+}
+
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage, comparePage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage, comparePage, rulesPage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

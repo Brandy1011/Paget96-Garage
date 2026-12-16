@@ -77,6 +77,11 @@ unit's remote start request (22 E410), the engine unit's remote start history (2
 bear on it. ADVERTISED is not proof a remote start works. After the first round the heating is read every 5 s while
 the page is shown. Read only, 22 reads and nothing else; layouts from public descriptions of G-series units, not yet
 checked on one of our cars.
+The Rules page holds eight rules that watch the car while Health runs, also with another screen in front: engine oil,
+coolant, gearbox oil, outside, speed, engine speed, 12 V battery voltage, 12 V charge or braking, above or below a
+level, at once or held for 2, 5 or 10 s. A rule fires once, then again only after the value came back and a minute
+passed; apps cannot show a message over another screen, so each firing is kept on the page (the newest 200) with a
+count of the new ones. Only values Health already has from the car's broadcasts; nothing is asked of a unit for them.
 Compare is a developer page, off by default (Settings, Developer page). Signal Hunter listens to the broadcasts Health
 always watches: after Start the first 10 s count as noise, then a tap on Mark lists the fields that changed from 25 s
 before to 15 s after it, the noise left out; nothing is asked for it. While it runs, the body controller's two light

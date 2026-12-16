@@ -65,7 +65,8 @@ const HU = require('./headunit');          // the head unit's processor, memory 
 const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
 const ZF = require('./zf8hp');            // the ZF 8HP gearbox (T202), read only
 const CF = require('./comfort');
-const HT = require('./hunter');           // Compare, the developer page (T201, T308), read only          // seat and wheel heating, DPF, remote start (T380, T376), read only
+const HT = require('./hunter');
+const WR = require('./watch');            // Rules, the Watchdog folded into Health (T5)           // Compare, the developer page (T201, T308), read only          // seat and wheel heating, DPF, remote start (T380, T376), read only
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -174,7 +175,7 @@ mgu.run({
         const unitWatch = new Live.Units();            // which unit answers (lib/live.js, T51)
         const plaus = new PL.Plausible();              // each unit's timing and odd values (T55)
         const busc = new BC.BusCheck(P.busLearned);    // the car's own broadcasts against each other, no requests (T124)
-        bus.onChange((id, v) => { sigAt = Date.now(); if (id === 'gLong') busc.feed('gLong', v, Date.now()); });
+        bus.onChange((id, v) => { sigAt = Date.now(); if (id === 'gLong') { busc.feed('gLong', v, Date.now()); live.gLong = v; live.gLongAt = Date.now(); } });
         const reader = new Reads.Reader({
             // a read while the screen is not shown is not sent (undefined): it never counts as a unit that does not answer
             read: (addr, did) => (link.shown ? link.read(addr, did) : Promise.resolve(undefined)),
@@ -1086,6 +1087,34 @@ mgu.run({
         // on a car that never sent it
         let gearboxSeen = false;
         const gearboxNow = (now) => { const v = gearOil.sure(now); if (typeof v === 'number') gearboxSeen = true; return typeof v === 'number' ? v : gearboxSeen ? undefined : null; };
+        /*
+         * ---------- Rules (T5, the Watchdog folded into Health): every second, with or without Health's screen, on the
+         * values Health already has from the car's broadcasts; nothing is asked of a unit for them. A firing is kept on
+         * the Rules page (the newest first) and counted as new until the page is opened. ----------
+         */
+        P.rules = WR.normalize(P.rules);
+        if (!Array.isArray(P.ruleEvents)) P.ruleEvents = [];
+        const ruleEngine = new WR.Engine();
+        const fresh = (v, at, now, ms) => (typeof v === 'number' && at && now - at < ms ? v : null);
+        const ruleValues = (now) => {
+            const gb = gearboxNow(now);
+            return { oil: live.oil, coolant: live.coolant, gearbox: typeof gb === 'number' ? gb : null, outside: live.outside,
+                speed: fresh(live.speed, live.speedAt, now, 10000), rpm: fresh(live.rpm, live.rpmAt, now, 10000), volts: fresh(live.volts, live.voltsAt, now, 120000),
+                soc12: live.soc, brake: fresh(live.gLong, live.gLongAt, now, 3000) == null ? null : Math.max(0, -live.gLong) };
+        };
+        setInterval(safe('rules', () => {
+            if (useDemo()) return;
+            const now = Date.now(), fired = ruleEngine.step(P.rules, ruleValues(now), now, WR.COOLDOWN_MS);
+            if (!fired.length) return;
+            fired.forEach((f) => { P.ruleEvents = WR.addEvent(P.ruleEvents, P.rules, f); log.info('rule ' + (f.i + 1) + ' fired: ' + WR.text(P.rules[f.i])); });
+            P.rulesUnseen = shown && V.page === M.RULES_PAGE ? 0 : (P.rulesUnseen || 0) + fired.length;
+            save(); changed();
+        }), 1000);
+        const rulesView = (now) => {
+            const vals = ruleValues(now);
+            return { rules: P.rules, events: P.ruleEvents, unseen: P.rulesUnseen || 0, values: vals,
+                states: P.rules.map((r, i) => ruleEngine.state(i, r, vals, now, WR.COOLDOWN_MS)) };
+        };
         function build() {
             const now = Date.now(), vals = values(), d = useDemo();
             let S;
@@ -1094,7 +1123,7 @@ mgu.run({
                 S = Object.assign({}, demo, { demo: true, live: false, eng: DEMO.engineValues(now, demoCar()), dc: DEMO.driveCheck(now, demoCar(), UN.of(settings.get('units'))), misfires: DEMO.misfires(now, demoCar()), events: DEMO.events(now, demoCar()) });
                 S.used = demo.used;
                 S.comfort = CF.demo();
-                S.hunter = HT.demo(now); S.dev = devOn();
+                S.hunter = HT.demo(now); S.dev = devOn(); S.watch = WR.demo(now);
             } else {
                 const coolantLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /coolant|kuehlm|kühlm/i);
                 const washerLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /washer|wasch/i);
@@ -1108,7 +1137,7 @@ mgu.run({
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
-                    hunter: hunterView(now), dev: devOn(),
+                    hunter: hunterView(now), dev: devOn(), watch: rulesView(now),
                     comfort: Object.assign(CF.summary(comfort.got, live.units, comfort.wheel), { at: comfort.at, busy: comfort.busy, on: comfort.on }),
                     mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, zf: live.zf && now - live.zfAt < 10000 ? live.zf : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
@@ -1181,12 +1210,14 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); watchComfort(); watchFinder(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; if (i === M.RULES_PAGE && P.rulesUnseen) { P.rulesUnseen = 0; save(); } watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); watchComfort(); watchFinder(); changed(); },
             hunterRun: () => { if (hunt.running) hunt.stop(); else { hunt.run(Date.now()); finder.snaps = { on: [], off: [] }; } watchFinder(); changed(); },
             hunterMark: () => { hunt.mark(Date.now()); changed(); },
             learn: () => { if (useDemo()) return; finder.learning = !finder.learning; if (finder.learning && P.learn && P.learn.done) P.learn = HT.newLearn(); changed(); },
             snap: (k) => { const s = HT.snapshot(finder.got); if (!Object.keys(s).length) return; const l = finder.snaps[k]; l.push(s); if (l.length > 2) l.shift(); changed(); },
             snapClear: () => { finder.snaps = { on: [], off: [] }; changed(); },
+            rule: (i, what) => { P.rules = WR.edit(P.rules, i, what); ruleEngine.reset(i); save(); changed(); },
+            rulesClear: () => { P.ruleEvents = []; P.rulesUnseen = 0; save(); changed(); },
             comfortRead: () => { if (useDemo()) return; comfort.on = true; comfort.first = true; if (comfortTimer) readComfort(); else watchComfort(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
