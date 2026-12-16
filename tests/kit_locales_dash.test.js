@@ -32,7 +32,7 @@ files.forEach((f) => {
         : text.split(/\r?\n/).filter((l) => l.indexOf('\t') >= 0).map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]);
     pairs.forEach(([k, v]) => {
         if (typeof v === 'string' && /[\u2013\u2014]/.test(v)) bad.push(path.relative(root, f) + ': ' + k);
-        if (/[–—]/.test(k)) bad.push(path.relative(root, f) + ': key ' + k);
+        if (/[\u2013\u2014]/.test(k)) bad.push(path.relative(root, f) + ': key ' + k);
     });
 });
 if (bad.length) {
