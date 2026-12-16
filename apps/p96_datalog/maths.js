@@ -446,6 +446,44 @@ class Shifts {
 }
 
 /**
+ * One word for an upshift (I213, T282), from the highest engine speed of the second before the gear went up and the shift
+ * point of the moment (lib/warmup.js shift: the red line less 300 rpm, pulled down while the oil is cold). at = { rpm,
+ * cold } that shift point, limit = the red line, or the Warm-up page's safe limit while cold. LIMITER (COLD REV cold)
+ * within 50 rpm of the limit; more than 150 over the shift point LATE (COLD REV cold); up to 400 under SPOT ON; up to
+ * 1500 under EARLY; lower is an ordinary gentle shift: no word.
+ */
+const isNum = (x) => typeof x === 'number' && isFinite(x);
+function upshiftWord(rpm, at, limit) {
+    if (!isNum(rpm) || !at || !isNum(at.rpm)) return null;
+    const cold = !!at.cold, d = rpm - at.rpm;
+    if (isNum(limit) && rpm >= limit - 50) return cold ? 'COLD REV' : 'LIMITER';
+    if (d > 150) return cold ? 'COLD REV' : 'LATE';
+    if (d >= -400) return 'SPOT ON';
+    return d >= -1500 ? 'EARLY' : null;
+}
+
+/** Grades each upshift: feed(t ms, gear, rpm, point() -> { at, limit }) -> { t, gear, rpm, word } when a gear went up. */
+class UpshiftGrade {
+    constructor() { this.gear = null; this.revs = []; this.last = null; }
+    feed(t, gear, rpm, point) {
+        if (isNum(rpm)) { this.revs.push([t, rpm]); while (this.revs.length && t - this.revs[0][0] > 1000) this.revs.shift(); }
+        if (!isNum(gear) || !(gear >= 1 && gear <= 10)) return null;
+        const was = this.gear;
+        this.gear = gear;
+        if (was === null || gear <= was) return null;
+        // a jump of two within 0.6 s is one change, graded once
+        if (this.last && t - this.last.t < 600) { this.last.gear = gear; return null; }
+        let top = null;
+        this.revs.forEach((q) => { if (top === null || q[1] > top) top = q[1]; });
+        const p = point() || {}, word = upshiftWord(top, p.at, p.limit);
+        this.last = { t: t, gear: gear, rpm: top, word: word };
+        return word ? this.last : null;
+    }
+    /** The newest graded upshift for hold ms, else null. */
+    shown(t, hold) { const l = this.last; return l && l.word && t - l.t >= 0 && t - l.t < hold ? l : null; }
+}
+
+/**
  * The best of a list of runs by their final time (the corrected one when corrected is true), or null. Downhill runs steeper
  * than `limit` percent do not count, and only runs timed as the newest one was (with or without rollout) are compared.
  */
@@ -492,5 +530,5 @@ module.exports = {
     sae, densityAltitude, correctTime, correctTrap, airWords, boost, timeToTarget, parseMulti,
     WG_CLOSED, WG_OPEN, wastegateStory, wastegateWords, wastegateState,
     W, ZONES, zone, zoneWords, WHEELS, WHEEL_NAME, tyreNote, bestRun, sessions, heatSoaked,
-    SlopeMeter, flatTime, slopeWords, tooSteep, SpinMeter, Shifts, BankWatch,
+    SlopeMeter, flatTime, slopeWords, tooSteep, SpinMeter, Shifts, BankWatch, upshiftWord, UpshiftGrade,
 };

@@ -400,6 +400,7 @@ function cockpitTile(cv, m, key, x, y, w, h, opts) {
  * the safe limit of the Warm-up page and no yellow. Boost: 0 to the car's top boost. Both: a white tick at the peak of
  * the last 3 s and the number in the top right corner, then they follow the live value down.
  */
+const UPSHIFT_COL = { 'SPOT ON': C.green, EARLY: C.text, LATE: C.amber, 'COLD REV': C.amber, LIMITER: C.red };
 function tileBar(cv, m, key, x, y, w, h, caption) {
     const en = UI.enter(x, y), v = m.v, U = units(m);
     y += en.dy;
@@ -433,10 +434,15 @@ function tileBar(cv, m, key, x, y, w, h, caption) {
     // the peak: a tick on the bar and the number, held 3 s
     if (!m.ckPeak) m.ckPeak = new CKS.Peak(3000);
     const pk = m.ckPeak.feed(key + (m.isDemo && m.isDemo() ? '|demo' : ''), isNum(live) ? Math.max(0, live) : null);
+    // the word for the last upshift, held 3 s (T282): SPOT ON, EARLY, LATE, COLD REV or LIMITER, top left; it wins
+    // over the PEAK number when a narrow tile has no room for both
+    const up = key === 'rpm' && m.upshift ? m.upshift() : null, F16 = { font: 'bold', literal: true };
+    const upW = up ? cv.textWidth(up.word, 16, F16) : 0;
+    if (up) cv.text(up.word, x + 16, y + 30, 16, UPSHIFT_COL[up.word] || C.strong, F16);
     if (isNum(pk)) {
         cv.roundRect(fx(pk) - 1.5, by - 6, 3, bh + 12, 1.5, C.strong);
-        const s = key === 'rpm' ? rpmText(pk) : U.press(pk).toFixed(U.pressD) + ' ' + U.pressU;
-        cv.text('PEAK ' + s, x + w - 16, y + 30, 16, C.strong, { font: 'bold', align: 'right', literal: true });
+        const s = 'PEAK ' + (key === 'rpm' ? rpmText(pk) : U.press(pk).toFixed(U.pressD) + ' ' + U.pressU);
+        if (!up || upW + cv.textWidth(s, 16, F16) + 48 <= w) cv.text(s, x + w - 16, y + 30, 16, C.strong, { font: 'bold', align: 'right', literal: true });
     }
     if (en.a < 1) cv.alpha(1);
 }

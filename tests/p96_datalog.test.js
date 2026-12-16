@@ -981,6 +981,13 @@ test('Cockpit Engine speed and Boost tiles draw their bar, peak and Yellow band 
     assert.ok(!run(1, 0, 10).fills.some(yellow), 'cold oil: no yellow band');
     const set1 = run(0, 0, 100);
     assert.ok(set1.texts.some((s) => /^PEAK .* (bar|psi)$/.test(s)), 'the Boost tile of Set 1 has its peak with the unit');
+    // T282: the word of the last upshift on the Engine speed tile, beside its peak on a wide tile
+    const up = run(1, 0, 100), r = new Recorder(1920, 720), texts = [], text = r.text;
+    up.m.upDemo = { shown: () => ({ word: 'SPOT ON', rpm: 6200, gear: 3 }) };
+    r.text = function (s) { texts.push(String(s)); return text.apply(this, arguments); };
+    P.draw(r, up.m, 3);
+    assert.ok(texts.indexOf('SPOT ON') >= 0, 'the upshift word is drawn');
+    assert.ok(eng.texts.indexOf('SPOT ON') < 0, 'no word without an upshift');
 });
 
 /** Runs a DmeReader with a clock 4 s on every millisecond (every timed read due each loop) until fn(link) holds. */
@@ -1096,6 +1103,34 @@ test('the g read while standing is logged after 5 s, again only when it moves (F
     assert.deepStrictEqual(lines.filter((x) => /standing/.test(x)), ['g while standing: side 0.62 g, forward 0.02 g']);
     at(8000, 0, 0.70, 0.02);
     assert.strictEqual(lines.filter((x) => /standing/.test(x)).length, 2);
+});
+
+test('a word for each upshift from the shift point of the moment (I213, T282)', () => {
+    const warm = { rpm: 6200, cold: false }, cold = { rpm: 4200, cold: true };
+    assert.strictEqual(M.upshiftWord(6150, warm, 6500), 'SPOT ON');
+    assert.strictEqual(M.upshiftWord(5850, warm, 6500), 'SPOT ON');
+    assert.strictEqual(M.upshiftWord(5300, warm, 6500), 'EARLY');
+    assert.strictEqual(M.upshiftWord(3000, warm, 6500), null, 'a gentle shift gets no word');
+    assert.strictEqual(M.upshiftWord(6400, warm, 6500), 'LATE');
+    assert.strictEqual(M.upshiftWord(6480, warm, 6500), 'LIMITER');
+    assert.strictEqual(M.upshiftWord(4500, cold, 4500), 'COLD REV');
+    assert.strictEqual(M.upshiftWord(4400, cold, 4500), 'COLD REV');
+    assert.strictEqual(M.upshiftWord(4100, cold, 4500), 'SPOT ON');
+    assert.strictEqual(M.upshiftWord(null, warm, 6500), null);
+    const g = new M.UpshiftGrade(), point = () => ({ at: warm, limit: 6500 });
+    let t = 0;
+    const go = (gear, rpm) => { t += 50; return g.feed(t, gear, rpm, point); };
+    for (let r = 3000; r <= 6200; r += 100) go(2, r);
+    const r1 = go(3, 4300);
+    assert.strictEqual(r1.word, 'SPOT ON'); assert.strictEqual(r1.rpm, 6200); assert.strictEqual(r1.gear, 3);
+    assert.strictEqual(go(4, 4000), null, 'two gears within 0.6 s are one change');
+    assert.strictEqual(g.shown(t + 2000, 3000).gear, 4);
+    assert.strictEqual(g.shown(t + 3100, 3000), null, 'held 3 s');
+    for (let i = 0; i < 30; i++) go(4, 2000);
+    assert.strictEqual(go(3, 2500), null, 'a downshift is not graded');
+    for (let i = 0; i < 30; i++) go(3, 2400);
+    assert.strictEqual(go(4, 1800), null, 'a gentle upshift: no word');
+    assert.strictEqual(g.shown(t, 3000), null);
 });
 
 test('settings in the driver\'s units (T574): boost and tyre targets in psi, the tank in gallons, all stored metric', () => {

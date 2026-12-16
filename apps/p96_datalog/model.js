@@ -334,6 +334,10 @@ class Model {
             this.clipRec.feed(t, v);
         }
         this.lights.tick(t, this.log().state === 'ready', this.v.pedal);
+        // a word for each upshift (T282): the shift point and the limit of the moment, the same as the rev bar's
+        const ug = demo ? 'upDemo' : 'upReal';
+        if (!this[ug]) this[ug] = new M.UpshiftGrade();
+        this[ug].feed(t, num(this.v.gear), num(this.v.rpm), () => { const st = this.warmup(); return { at: st.shift, limit: st.cold ? st.rpm : st.redline }; });
         this._limitsFeed(t);
         // tyre pressures when the session started: the first full set
         const p = this.v.tyres && this.v.tyres.p;
@@ -419,6 +423,9 @@ class Model {
         st.eta = eta;
         return st;
     }
+
+    /** The newest graded upshift of the last 3 s (T282): { word, rpm, gear } or null. */
+    upshift() { const g = this[this.isDemo() ? 'upDemo' : 'upReal']; return g ? g.shown(this.lastT || Date.now(), 3000) : null; }
 
     /** The runs of the session going on now (less than 2 h since the last run), newest last. */
     sessionRuns() {
