@@ -114,6 +114,9 @@ const FULL = {
  * and its < arrow over the left 104 px of our surface; a tap there is the HMI's unless claimed, and we leave it so. */
 const FULL_EMBED = { left: 104, top: 88 };
 // FrontCCU by name (the SDK's) or number: the push button pressed, and the tilts (display.js TILT's numbers)
+// F355: with no controller gate one knob press reaches both the page (the car's FrontCCU messages) and the HMI's focused
+// bar button. An action from the HMI waits BAR_HOLD_MS and is dropped when the car's knob was pressed within BAR_NEAR_MS.
+const BAR_HOLD_MS = 150, BAR_NEAR_MS = 400;
 const CCU_PRESS = { KEINE_BETAETIGUNG: 0, DREHGEBER_KURZ_GEDRUECKT: 1, DREHGEBER_LANG_GEDRUECKT: 2 };
 const CCU_TILT = { MITTELSTELLUNG: 0, NORD_KURZ_GEDRUECKT: 1, NORD_LANG_GEDRUECKT: 2, OST_KURZ_GEDRUECKT: 4, OST_LANG_GEDRUECKT: 5,
     SUED_KURZ_GEDRUECKT: 7, SUED_LANG_GEDRUECKT: 8, WEST_KURZ_GEDRUECKT: 10, WEST_LANG_GEDRUECKT: 11 };
@@ -170,6 +173,7 @@ class Display {
         (this.screen.buttons || []).forEach((b) => {
             const c = ui.rhmi && ui.rhmi.getByName(b[0]);
             if (!c || !c.on) return;
+            this._barGate(c);
             // the bar is redrawn here at once: apps that draw only when their data changes
             // (Fault Scanner) would otherwise leave the highlight behind
             // the controller is on this screen's buttons, so no popup covers it: if the HMI never said
@@ -421,7 +425,32 @@ class Display {
         const c = this.ui.rhmi && this.ui.rhmi.getByName(id);
         if (!c || !c.emit) return;
         if (this.sheet && !this.sheet.keepOnBar) this.closeSheet();
-        c.emit('action', {});
+        this.ownClick = true;                            // the kit's own press: never held by _barGate
+        try { c.emit('action', {}); } finally { this.ownClick = false; }
+    }
+    /** The car's own controller messages drive the screen now (no controller gate, see _frontCcuWanted). */
+    _carCcu() {
+        const g = this.gpu;
+        return !!(this.ccuWatch && g && g.native && g.info && !g.info.controller && !this.onCcu && this.own());
+    }
+    /**
+     * A bar button's action from the HMI while the car's controller messages drive the screen (F355): held
+     * BAR_HOLD_MS, then dropped when the knob was pressed within BAR_NEAR_MS of it (that press already went to the
+     * page's focus); a touch tap goes on after the hold.
+     */
+    _barGate(c) {
+        const emit0 = c.emit, self = this;
+        if (typeof emit0 !== 'function') return;
+        c.emit = function (name) {
+            if (name !== 'action' || self.ownClick || !self._carCcu()) return emit0.apply(this, arguments);
+            const at = Date.now(), comp = this, args = arguments;
+            setTimeout(() => {
+                const p = self.ccuCarPressT;
+                if (p != null && Math.abs(p - at) <= BAR_NEAR_MS) { self.log.info('display: a bar click with a knob press dropped (no controller gate)'); return; }
+                emit0.apply(comp, args);
+            }, BAR_HOLD_MS);
+            return true;
+        };
     }
 
     /** The controller (held by the kit): knob, press and push, from the renderer. */
@@ -436,6 +465,7 @@ class Display {
         const down = (x) => x === 1 || x === 2;
         const press = down(pb) && !(L && down(L.pb));
         const tilt = TILT[df] && !(L && TILT[L.df] === TILT[df]) ? TILT[df] : null;
+        if (press && from === 'car') this.ccuCarPressT = Date.now();   // (_barGate)
         // a page target held down (one with long(), see below): the car's long press state or the release ends it
         const held = this.ccuHold;
         if (held && held.src === last) {
