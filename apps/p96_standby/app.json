@@ -2,7 +2,7 @@
   "id": "p96_standby",
   "title": "Standby",
   "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling",
-  "version": "1.1.153",
+  "version": "1.1.154",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGS1",
