@@ -267,7 +267,7 @@ const INFO = {
         text: 'Health keeps the score once a day and draws the weekly mean. A slow fall shows wear building up; a jump up shows a service or a fix.',
         note: '' },
     changes: { label: 'What changed', title: 'The events behind the line',
-        text: 'Every change Health noticed: a fault stored or gone, a tyre starting to lose air, a service done, the battery dropping.',
+        text: 'Every change Health noticed: a fault stored or gone, a tyre starting to lose air, a service done, the battery dropping.\n\nSet a baseline when the car is as you want it: the score, every unit\'s faults, which units answer, the resting voltage and the car\'s service items. Later the line under the list counts what differs from it, and a tap lists only those.',
         note: '' },
     qr: { label: 'Share', title: 'A report any phone reads', art: 'qr',
         text: 'The QR code holds the report as plain text. Any phone camera shows it, no app needed: show it to your mechanic or send it to yourself.\n\nNothing leaves the car by itself.',

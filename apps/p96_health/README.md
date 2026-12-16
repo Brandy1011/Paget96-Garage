@@ -86,6 +86,10 @@ Fitted today or Removed today; the date and the km go into a log on the head uni
 report you share. The km are the car's odometer when it was read in the last 3 minutes, else the km Health counted,
 and every line says which. The odometer line says where it comes from: the car, or the car's last reading plus the
 km Health counted since; without either it shows --, never a guess.
+A baseline, on the History page: Set a baseline takes a snapshot of the car as it is (the score, every unit's faults,
+which units answer, the resting voltage, the car's service items), kept on the head unit and never sent. After that
+the page counts what differs from it, and a tap lists only those, the worst first: a new fault, one gone (only when its
+unit answered), a unit that no longer answers, the score or the resting voltage moved, a service item now due.
 The Faults page's Car tab draws the car from above with every unit that answered the last scan as a dot where it
 roughly sits (green no faults, amber stored, red active) and the name and count on the units with faults; a tap opens
 that unit's faults. It reads nothing more for the picture.

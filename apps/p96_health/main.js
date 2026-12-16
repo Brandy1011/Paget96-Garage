@@ -1044,6 +1044,7 @@ mgu.run({
             S.check = { rows: check.rows, at: check.at, running: check.running };   // the head unit's own, demo or not
             S.tyreSets = M.tyreSetsOf(P.tyreSets);                        // your own, the same with the demo on (T231)
             S.downBecause = d ? 'the rear left tyre and the stored charge air fault.' : '';
+            S.baseline = baselineNow(S, d);
             if (!d && S.score.value != null && S.units) dailyScore(S.score.value);
             return S;
         }
@@ -1150,6 +1151,7 @@ mgu.run({
             askDone: (o) => askDone(o),
             askTyreSets: () => askTyreSets(),
             askMods: () => askMods(),
+            askBaseline: () => askBaseline(),
             togglePart: (p) => {
                 const on = P.parts.indexOf(p) >= 0;
                 P.parts = P.parts.filter((x) => x !== p); P.partsOff = P.partsOff.filter((x) => x !== p);
@@ -1396,6 +1398,35 @@ mgu.run({
          * Modifications (I201, T269): pick one, then Fitted today or Removed today; the date and the km go into the log
          * (the car's odometer when it was read in the last minutes). Kept in health.json, never sent to the car.
          */
+        /*
+         * A baseline (I266, T344): a snapshot taken when you tap Set baseline now on the History page, then only what
+         * differs from it. Kept in health.json, never sent. The demo shows one of a month ago and never saves.
+         */
+        function baselineNow(S0, demoOn) {
+            if (demoOn) {
+                const b = M.baselineOf(S0, S0.at - 30 * M.DAY);
+                if (b.score != null) b.score += 4;
+                if (b.faults) b.faults = b.faults.slice(1);
+                b.rest = 12.62;
+                return { t: b.t, diff: M.baselineDiff(b, S0) };
+            }
+            return P.baseline && typeof P.baseline.t === 'number' ? { t: P.baseline.t, diff: M.baselineDiff(P.baseline, S0) } : null;
+        }
+        function askBaseline() {
+            const set = () => {
+                if (useDemo()) return okDialog('Demo', 'Not saved', 'Demo data: the baseline is set from the car, with the demo off.', 'dim');
+                const S0 = build();
+                P.baseline = M.baselineOf(S0, Date.now());
+                save();
+                change('ok', 'Baseline set');
+                closeDialog();
+            };
+            const b = build().baseline;
+            openDialog({ label: 'Baseline', title: b ? 'Since your baseline of ' + M.dayMonthYear(b.t) : 'No baseline yet', w: 1080, h: 520,
+                body: VIEW.baselineBody(() => (S && S.baseline) || null),
+                buttons: [{ label: 'Close', run: closeDialog }, { label: b ? 'Set again now' : 'Set baseline now', kind: 'primary', run: set }] });
+        }
+
         let modSel = null;
         function askMods() {
             modSel = modSel || M.MODS[0];

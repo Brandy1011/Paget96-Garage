@@ -648,6 +648,56 @@ function modLine(e, units) {
 }
 
 /*
+ * A baseline (I266, T344): a snapshot you take when the car is as you want it, then only what differs from it. Kept
+ * in health.json, never sent. S: the page state after derive. Lists are null when there was no scan yet.
+ */
+function baselineOf(S, now) {
+    const units = Array.isArray(S.units) ? S.units.filter((u) => u && typeof u.addr === 'number') : null;
+    const faults = units ? [] : null;
+    if (units) units.forEach((u) => (u.dtcs || []).forEach((d) => { if (d && (d.mem === 'fault' || d.mem === 'perm')) faults.push(u.addr + '|' + d.code + '|' + d.mem); }));
+    const service = {};
+    (S.service || []).forEach((it) => { if (it && it.id != null) service[it.id] = { name: it.name, color: it.color }; });
+    return { t: now, score: S.score && typeof S.score.value === 'number' ? S.score.value : null,
+        units: units ? units.map((u) => u.addr).sort((a, b) => a - b) : null, faults: faults ? faults.sort() : null,
+        rest: S.battery && typeof S.battery.rest === 'number' ? S.battery.rest : null, service: service };
+}
+const BASE_SCORE = 3, BASE_VOLTS = 0.2, RANK = { ok: 0, warm: 1, bad: 2 };
+/**
+ * What differs now from the baseline, deviations only: [{ kind ('ok', 'warm', 'bad', 'dim'), text }], the worst first.
+ * A fault counts as gone only when its unit answered now, so a quiet unit never makes a fault look gone.
+ */
+function baselineDiff(base, S) {
+    const now = baselineOf(S, S.at || Date.now()), out = [];
+    if (!base || typeof base !== 'object') return out;
+    if (typeof base.score === 'number' && now.score != null && Math.abs(now.score - base.score) >= BASE_SCORE) {
+        out.push({ kind: now.score < base.score ? 'warm' : 'ok', text: 'Score ' + Math.round(base.score) + ' then, ' + Math.round(now.score) + ' now' });
+    }
+    if (Array.isArray(base.faults) && now.faults) {
+        const was = {}, is = {}, answered = {};
+        base.faults.forEach((k) => { was[k] = true; });
+        now.faults.forEach((k) => { is[k] = true; });
+        now.units.forEach((a) => { answered[a] = true; });
+        const words = (k) => { const p = k.split('|'); return { addr: +p[0], code: p[1], perm: p[2] === 'perm' }; };
+        now.faults.filter((k) => !was[k]).forEach((k) => { const f = words(k); out.push({ kind: 'bad', text: 'New ' + (f.perm ? 'permanent fault' : 'fault') + ' in ' + unitName(f.addr) + ': ' + f.code }); });
+        base.faults.filter((k) => !is[k] && answered[words(k).addr]).forEach((k) => { const f = words(k); out.push({ kind: 'ok', text: 'Gone from ' + unitName(f.addr) + ': ' + f.code }); });
+    }
+    if (Array.isArray(base.units) && now.units) {
+        base.units.filter((a) => now.units.indexOf(a) < 0).forEach((a) => out.push({ kind: 'warm', text: unitName(a) + ' did not answer this time' }));
+        now.units.filter((a) => base.units.indexOf(a) < 0).forEach((a) => out.push({ kind: 'dim', text: unitName(a) + ' answers now, not then' }));
+    }
+    if (typeof base.rest === 'number' && now.rest != null && Math.abs(now.rest - base.rest) >= BASE_VOLTS - 1e-9) {
+        out.push({ kind: now.rest < base.rest ? 'warm' : 'ok', text: 'Resting voltage ' + base.rest.toFixed(2) + ' V then, ' + now.rest.toFixed(2) + ' V now' });
+    }
+    const bs = base.service && typeof base.service === 'object' ? base.service : {};
+    (S.service || []).forEach((it) => {
+        const b = bs[it.id];
+        if (b && RANK[it.color] != null && RANK[b.color] != null && RANK[it.color] > RANK[b.color]) out.push({ kind: it.color, text: it.name + ': ' + it.left });
+    });
+    const order = { bad: 0, warm: 1, ok: 2, dim: 3 };
+    return out.map((x, i) => [x, i]).sort((a, b) => order[a[0].kind] - order[b[0].kind] || a[1] - b[1]).map((x) => x[0]);
+}
+
+/*
  * The km Health counts may lag (I171, T231): the car sends its speed every second while it is polled, so no speed for
  * KM_STALE_MS while the engine runs means the count stopped. Returns how long ago the last speed came (ms), or null when
  * the count is fresh or the car stands with the engine off (then the km cannot have changed).
@@ -1350,7 +1400,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE, SELFCHECK_PAGE, ZF_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, parseOdometer, odoReading, MODS, logMod, modsFitted, modLine, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, frameField, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, ODO_PID, ODO_REFUSED, ODO_LIVE_MS, parseOdometer, odoReading, MODS, logMod, modsFitted, modLine, baselineOf, baselineDiff, BASE_SCORE, BASE_VOLTS, dayMonthYear, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels, TEMP_BANDS, tempState,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

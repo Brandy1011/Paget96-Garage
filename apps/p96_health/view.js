@@ -1410,7 +1410,8 @@ function history(cv, S, V, A, t) {
         { label: 'Health score, last 12 weeks', info: info('hist'), min: 60, max: 100, yTicks: 4, yUnit: 'pts', xLabels: ['-12 w', '-9 w', '-6 w', '-3 w', 'now'] });
     const rx = X0 + lw + 14, rw = X1 - rx;
     UI.card(cv, rx, TOP, rw, UI.hh(), 'What changed', { info: info('changes') });
-    const ch = (S.changes || []).slice(0, 4);
+    // three changes, then your baseline (I266, T344): how many things differ from it, a tap for the list
+    const ch = (S.changes || []).slice(0, 3);
     ch.forEach((c, i) => {
         const yy = TOP + 62 + i * 74;
         cv.circle(rx + 26, yy + 8, 6, col(c.kind));
@@ -1419,12 +1420,38 @@ function history(cv, S, V, A, t) {
         UI.fitText(cv, c.text, rx + 48, yy + 40, 19, C.text, { literal: true }, rw - 70);
     });
     if (!ch.length) cv.text('Nothing yet: changes show here as they happen.', rx + 20, TOP + 80, 17, C.dim, { literal: true });
+    const b = S.baseline, nb = b ? b.diff.length : 0;
+    UI.textAction(cv, rx + 20, TOP + 300, 'go', !b ? 'Set a baseline' : nb ? 'Since your baseline: ' + nb + (nb === 1 ? ' difference' : ' differences') : 'Since your baseline: no difference', A.askBaseline, 'baseline');
     const first = wk.filter((v) => v != null)[0], last = wk.filter((v) => v != null).pop();
     if (first != null && last != null) {
         const d = Math.round(last - first);
         const why = d < -1 ? 'Slowly down ' + -d + ' points in 12 weeks' + (S.downBecause ? ': ' + S.downBecause : '.') : d > 1 ? 'Up ' + d + ' points in 12 weeks.' : 'Steady over 12 weeks.';
         UI.wrap(cv, why, 15, rw - 40).forEach((ln, i, a) => cv.text(ln, rx + 20, TOP + 378 - (a.length - 1 - i) * 21, 15, C.dim, { literal: true }));
     }
+}
+
+/**
+ * The body of the Baseline dialog (I266, T344): only what differs from the snapshot you took, the worst first.
+ * get(): { t, diff: [{ kind, text }] } or null.
+ */
+function baselineBody(get) {
+    return (cv, x, y, w) => {
+        const b = get();
+        if (!b) {
+            UI.wrap(cv, 'A baseline is a snapshot of this car as it is now: the score, the faults of every unit, which units answer, the resting voltage and the car\'s service items. Later this shows only what differs from it.', 17, w)
+                .forEach((ln, i) => cv.text(ln, x, y + 20 + i * 28, 17, C.soft, { literal: true }));
+            return;
+        }
+        const rows = b.diff.slice(0, 8);
+        rows.forEach((r, i) => {
+            const yy = y + 20 + i * 34;
+            cv.circle(x + 8, yy - 6, 6, col(r.kind));
+            UI.fitText(cv, r.text, x + 28, yy, 17, C.text, { literal: true }, w - 28);
+        });
+        if (b.diff.length > rows.length) cv.text('and ' + (b.diff.length - rows.length) + ' more', x + 28, y + 20 + rows.length * 34, 15, C.dim, { literal: true });
+        if (!rows.length) cv.text('Nothing differs: the car is as it was then.', x, y + 20, 17, C.soft, { literal: true });
+        UI.fitText(cv, 'Kept in Health only, never sent. A fault counts as gone only when its unit answered.', x, y + 346, 14, C.dim, { literal: true }, Math.min(w, 560));
+    };
 }
 
 /* ---------- Share ---------- */
@@ -1522,4 +1549,4 @@ function draw(cv, S, V, A, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, modsBody, tyreSetsBody, clearDialog, clearedText, info, helpTopics, MEMS };
+module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, modsBody, baselineBody, tyreSetsBody, clearDialog, clearedText, info, helpTopics, MEMS };

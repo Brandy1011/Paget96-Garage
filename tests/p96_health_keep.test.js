@@ -138,5 +138,37 @@ t('modifications: the log, what is fitted now, one line', () => {
     assert.ok(M.MODS.length >= 10 && M.MODS.indexOf('Exhaust') >= 0);
 });
 
+// a baseline and only what differs from it (I266, T344)
+t('baseline: the snapshot, then deviations only, the worst first', () => {
+    const S0 = { at: T0, score: { value: 92 }, battery: { rest: 12.62 },
+        units: [{ addr: 0x12, dtcs: [{ code: '120408', mem: 'fault' }, { code: 'AAAAAA', mem: 'info' }] }, { addr: 0x40, dtcs: [{ code: '801C20', mem: 'fault' }] }, { addr: 0x29, dtcs: [] }],
+        service: [{ id: 1, name: 'Engine oil', color: 'ok', left: '9 000 km left' }, { id: 2, name: 'Brake fluid', color: 'ok', left: '20 months left' }] };
+    const b = M.baselineOf(S0, T0);
+    assert.deepStrictEqual(b.units, [0x12, 0x29, 0x40]);
+    assert.deepStrictEqual(b.faults, ['18|120408|fault', '64|801C20|fault'], 'info memory notes are not faults');
+    assert.strictEqual(b.score, 92); assert.strictEqual(b.rest, 12.62);
+    assert.deepStrictEqual(M.baselineDiff(b, S0), [], 'nothing differs from itself');
+    // later: the score down 6, a new fault, 801C20 gone from a unit that answered, the brakes unit quiet, the
+    // voltage 0.3 V lower, the oil now due soon
+    const S1 = { at: T0 + 86400000, score: { value: 86 }, battery: { rest: 12.32 },
+        units: [{ addr: 0x12, dtcs: [{ code: '120408', mem: 'fault' }, { code: '2A8200', mem: 'fault' }] }, { addr: 0x40, dtcs: [] }],
+        service: [{ id: 1, name: 'Engine oil', color: 'warm', left: '900 km left' }, { id: 2, name: 'Brake fluid', color: 'ok', left: '19 months left' }] };
+    const d = M.baselineDiff(b, S1), texts = d.map((x) => x.kind + ' ' + x.text);
+    assert.strictEqual(d[0].kind, 'bad'); assert.ok(/^New fault in .+: 2A8200$/.test(d[0].text), d[0].text);
+    assert.ok(texts.some((x) => /^warm Score 92 then, 86 now$/.test(x)), texts.join(' | '));
+    assert.ok(texts.some((x) => /^ok Gone from .+: 801C20$/.test(x)), texts.join(' | '));
+    assert.ok(texts.some((x) => /^warm .+ did not answer this time$/.test(x)), texts.join(' | '));
+    assert.ok(texts.some((x) => x === 'warm Resting voltage 12.62 V then, 12.32 V now'), texts.join(' | '));
+    assert.ok(texts.some((x) => x === 'warm Engine oil: 900 km left'), texts.join(' | '));
+    assert.ok(!texts.some((x) => /Brake fluid/.test(x)), 'an item still fine is no deviation');
+    // a fault of a unit that did not answer is never gone
+    const S2 = Object.assign({}, S0, { units: [S0.units[0], S0.units[2]] });
+    assert.ok(!M.baselineDiff(b, S2).some((x) => /801C20/.test(x.text)));
+    // small moves are no deviation; no scan yet says nothing about faults or units
+    const S3 = { at: T0, score: { value: 90 }, battery: { rest: 12.5 }, units: null, service: S0.service };
+    assert.deepStrictEqual(M.baselineDiff(b, S3), []);
+    assert.deepStrictEqual(M.baselineDiff(null, S1), []);
+});
+
 console.log(n - failed + ' of ' + n + ' passed');
 if (failed) process.exitCode = 1;
