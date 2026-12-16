@@ -51,6 +51,19 @@ test('no value (0, 255) and a read that was not sent change nothing', async () =
     assert.strictEqual(g.misses, 0);
 });
 
+test('a broadcast not heard for a minute is no value any more (T310)', () => {
+    const g = new GearOil();
+    g.broadcast(48 + 30, 40, 0); g.broadcast(48 + 31, 42, 1000);
+    assert.strictEqual(g.sure(1000 + 60000), 31);
+    assert.strictEqual(g.sure(1000 + 60001), undefined);
+    assert.strictEqual(g.value(1000 + 60001), undefined);
+    g.broadcast(48 + 32, 44, 90000);
+    assert.strictEqual(g.sure(90000), 32);
+    const h = new GearOil();
+    h.broadcast(48 + 20, 20, 0);
+    assert.strictEqual(h.value(30000), 20);
+    assert.strictEqual(h.value(60001), undefined);
+});
 (async () => {
     for (const [name, fn] of tests) { await fn(); console.log('ok   ' + name); }
     console.log('all ' + tests.length + ' passed');
