@@ -378,8 +378,9 @@ function glanceCards(v, act, clock) {
                 // beside the big word where the card is wide, else on a row under it
                 const under = w - 40 - need < 190, gy = under ? y + 112 : y + 64;
                 let bx = under ? x + 22 : x + w - 36 - need;
-                if (isNum(s.DR)) { seatBars(cv, bx, gy, s.DR, 'driver'); bx += 118; }
-                if (isNum(s.PS)) { seatBars(cv, bx, gy, s.PS, 'passenger'); bx += 118; }
+                // as they sit in the car: the driver's first with the wheel on the left, last with it on the right
+                const sit = [['DR', 'driver'], ['PS', 'passenger']];
+                (UI.rhd() ? sit.reverse() : sit).forEach((q) => { if (isNum(s[q[0]])) { seatBars(cv, bx, gy, s[q[0]], q[1]); bx += 118; } });
                 if (wheel) wheelGlyph(cv, bx + (seats ? 2 : 0) + 20, gy + 5, !!v.wheel || !!wl, wl);
             } });
     }

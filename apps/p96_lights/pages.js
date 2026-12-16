@@ -260,7 +260,7 @@ function pageAmbient(cv, v, st, t, act) {
         if (car3d().hasSet('cab45')) { const b = viewBox(), z = 1.38; car3d().drawCar(cv, { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, cabinView(v.view), { cabin: true, lit: lit, floor: false, fit: true }); }
         else car3d().drawCar(cv, viewBox(), { yaw: 0, pitch: 0 }, { cabin: true, lit: lit, floor: false, fit: true, spin: cabinSpin(v.view) });
     } else {
-        drawCarView(cv, t, viewBox(), shown, colourOf, view);
+        drawCarView(cv, t, viewBox(), shown, colourOf, Object.assign({ rhd: UI.rhd() }, view));
         // why the rendered cabin is missing, on the screen until it is found (owner 2026-12-03 00:12: no 3D model on the car)
         const why = (car3d().packTrouble ? car3d().packTrouble() : 'car3d without packTrouble') || 'pack loaded, no cabin set';
         cv.text('3D car: ' + why, L + 20, T + UI.hh() - 40, 12, C.dim, { literal: true });
@@ -551,8 +551,8 @@ function pageParty(cv, v, st, t, act) {
     } else if (p.kind === 'flow') {
         const w = PF.flowW(v.beatF != null ? v.beatF : v.beat || 0), rgb = (v.ambient && v.ambient.scene && v.ambient.scene.upper && v.ambient.scene.upper.rgb) || [120, 200, 255];
         drawCarView(cv, t, vb, cabinLights, (l) => { const b = Math.round(100 * CVW.flowAt(CVW.lightU(l), w)); return b < 5 ? null : { rgb: rgb, bright: b }; },
-            Object.assign({}, v.view || { pitch: 0, roll: 0 }, { exterior: true, flow: w, lampCol: LAMP_COL }));
-    } else drawCarView(cv, t, vb, cabinLights, () => (amb && ambB >= 5 ? { rgb: amb, bright: ambB } : null), Object.assign({}, v.view || { pitch: 0, roll: 0 }, { exterior: true, lamps: on }));
+            Object.assign({}, v.view || { pitch: 0, roll: 0 }, { rhd: UI.rhd(), exterior: true, flow: w, lampCol: LAMP_COL }));
+    } else drawCarView(cv, t, vb, cabinLights, () => (amb && ambB >= 5 ? { rgb: amb, bright: ambB } : null), Object.assign({}, v.view || { pitch: 0, roll: 0 }, { rhd: UI.rhd(), exterior: true, lamps: on }));
     // the beats under the car: the one playing now lit
     const bw = (lw - 40) / PF.BEATS;
     for (let i = 0; i < PF.BEATS; i++) cv.roundRect(L + 20 + i * bw + 2, T + UI.hh() - 46, bw - 4, 8, 4, i === (v.beat || 0) ? C.accent : p.beats[i].length || PF.ambAt(p, i) ? UI.withAlpha(C.accent, 0.38) : C.row);   // in the page's blues, no grey (owner 2026-12-01 23:38)

@@ -418,6 +418,7 @@ and only the service items the car itself can reset get a Reset. The screenshots
 | Engine: one value at a time (misfires, rough running, ignition), a bar per cylinder bank by bank, the normal band shaded; knock, camshafts, lambda, rail | ![](docs/media/p96_health/engine.png) |
 | History: score over 12 weeks, what changed | ![](docs/media/p96_health/history.png) |
 | Share: the report as a QR code | ![](docs/media/p96_health/share.png) |
+| Head unit: how busy its processor is, the free memory, which apps use it (ours in orange) and what that means | ![](docs/media/p96_health/head-unit.png) |
 | A reminder when something is due | ![](docs/media/p96_health/reminder.png) |
 | Info popup (every card has an (i)) | ![](docs/media/p96_health/popup.png) |
 | How to use | ![](docs/media/p96_health/help.png) |
@@ -792,7 +793,7 @@ A head-up display in the OS X look. It draws only our own picture on the HUD: th
 
 #### Pages
 
-- **HUD:** the picture on the glass, and five layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn), Minimal (gear and speed) and Map (the roads). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass). Test ends by itself once the car drives, and the HUD goes to On. The arrival time shows on the turn card when the phone's time and the car's clock agree. Map layout shows, in Settings: Always, or With a route, which keeps the glass to the gear and the speed while no route runs.
+- **HUD:** the picture on the glass, and four layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn) and Minimal (gear and speed). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass). Test ends by itself once the car drives, and the HUD goes to On. The arrival time shows on the turn card when the phone's time and the car's clock agree.
 - **Position:** where the picture sits on the glass and how big it is; set Show on the HUD to Test to see the frame while you move it.
 
 After the car starts, the picture comes about half a minute after the car's display is up, because the Cluster renderer
@@ -890,7 +891,7 @@ Every Paget96 Garage app follows the same rules, so once you know one, you know 
 - **Settings like the car's.** A list of sections on the left (the app's own, All apps, Display, Demo, Time, About) and
   the chosen section's settings on the right, so every control has room.
 - **Set once, for all apps.** Settings, All apps: Theme (Sunrise / sunset, Dark or Light), Follow ambient lighting (on by
-  default), Colour (nine to pick from, used when the car has no ambient light or following is off) and Units. A change in one
+  default), Colour (nine to pick from, used when the car has no ambient light or following is off), Steering wheel (left or right, for the pictures of the car) and Units. A change in one
   Garage app reaches all the others within half a minute, and the page says so.
 
   ![Settings, All apps](docs/media/settings-all-apps.png)

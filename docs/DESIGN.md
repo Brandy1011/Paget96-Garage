@@ -267,11 +267,13 @@ targets so a button on a card is pressed before the card (the kit presses the fi
 Garage app; only what its own pages need is its own.
 
 - The section **All apps** holds Theme (`theme`: Sunrise / sunset, Dark, Light), Follow ambient lighting (`followAmbient`, on by
-  default), Colour (`appColour`, ten colours, the theme's blue by default) and Units (`units`).
+  default), Colour (`appColour`, ten colours, the theme's blue by default), Steering wheel (`wheelSide`: Left, Right) and Units (`units`).
 - The whole app takes the front ambient light's colour. A car that sends none, or Follow switched off: the colour picked. It is
   the same in Dark, Light and Sunrise / sunset, and titles hold 4.5 : 1 on the page in every one of them. Data colours (green,
   amber, red) never change.
-- The four are one choice for all apps, through the notes of `lib/units.js` (`shared()`): a change in one app is taken by the
+- Every picture that shows the driver's side (a door, a seat, a cabin light) asks `UI.rhd()` and mirrors itself when it is true: the car
+  does not tell on which side the wheel is.
+- They are one choice for all apps, through the notes of `lib/units.js` (`shared()`): a change in one app is taken by the
   others within 30 s and by an app installed later at its first start.
 - The note under them says so (`UI.SHARED_NOTE`). It is never left out.
 - An app gets all of it by calling `UI.attach(ctx)` and drawing its Settings with `UI.settingsPage()`, with `U.ROW` among its rows.
@@ -315,6 +317,7 @@ Datalog's Boost target, Tyre target and Fuel tank, Health's Tyre warning at and 
 | `fps` | Frame rate | Auto (60 touched or moving, else 30) / 15 / 30 / 60 fps | Auto |
 | `followAmbient` | Follow ambient lighting | switch | on |
 | `appColour` | Colour | Blue, White, Ice, Teal, Green, Yellow, Orange, Red, Pink, Purple | Blue |
+| `wheelSide` | Steering wheel | Left, Right | Left |
 | `theme` | Theme | Sunrise / sunset, Dark, Light | Sunrise / sunset |
 | `demo` | Demo data | Off / On (an old saved Auto reads as Off) | Off |
 | `timeZone` | Time zone | Auto, a zone, or a UTC offset (a stepper through the list) | Auto |

@@ -118,7 +118,7 @@ test('theme, follow, colour and Units sit in one section with the note under the
         UI.settingsPage(new Recorder(UI.W, UI.H), [U.ROW], { followAmbient: true }, () => {}, { title: 'X' });
     }
     Recorder.prototype.text = text;
-    ['Language', 'Theme', 'Follow ambient lighting', 'Colour', 'Units'].forEach((l) => assert(said.indexOf(l) >= 0, l + ' is not there'));
+    ['Language', 'Theme', 'Follow ambient lighting', 'Colour', 'Steering wheel', 'Units'].forEach((l) => assert(said.indexOf(l) >= 0, l + ' is not there'));
     assert(said.join(' ').indexOf('the same in every Paget96 Garage app') >= 0, 'the note: ' + said.join(' '));
     rec.targets.filter((q) => q.key === 'set|appColour|red')[0].run();
     assert.deepStrictEqual(got, [['followAmbient', false], ['appColour', 'red']]);
@@ -133,11 +133,23 @@ test('a change in one app reaches the others', () => {
         return { s: s, look: UI.sharedLook().map((x) => x.sync(s, id, path.join(d, 'data'), { tmp: tmp, noTimer: true })) };
     };
     const a = app('p96_a'), b = app('p96_b');
-    a.s.set('followAmbient', false); a.s.set('appColour', 'green'); a.s.set('theme', 'light'); a.s.set('language', 'ru');
+    a.s.set('followAmbient', false); a.s.set('appColour', 'green'); a.s.set('theme', 'light'); a.s.set('language', 'ru'); a.s.set('wheelSide', 'right');
     b.look.forEach((x) => x.check());
-    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => b.s.get(k)), ['ru', 'light', false, 'green']);
+    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => b.s.get(k)), ['ru', 'light', false, 'green', 'right']);
     const c = app('p96_c');       // installed later: it takes them at its first start
-    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => c.s.get(k)), ['ru', 'light', false, 'green']);
+    assert.deepStrictEqual(UI.SHARED_KEYS.map((k) => c.s.get(k)), ['ru', 'light', false, 'green', 'right']);
+});
+test('the steering wheel on the right: the driver\'s door is drawn on the right, on the left otherwise (F356)', () => {
+    const A = require('../apps/p96_standby/art'), amber = () => {
+        const xs = [], cv = new Proxy({}, { get: (o, k) => (k === 'line' ? (x0, y0, x1, y1, w, c) => { if (c === UI.C.amber) xs.push(x0); } : () => 0) });
+        A.carState(cv, 500, 300, 0.6, { doors: ['driver'] });
+        return xs;
+    };
+    set.wheelSide = 'left'; changed('wheelSide');
+    let x = amber(); assert(x.length === 1 && x[0] < 500, 'left: ' + x);
+    set.wheelSide = 'right'; changed('wheelSide');
+    x = amber(); assert(x.length === 1 && x[0] > 500, 'right: ' + x);
+    set.wheelSide = 'left'; changed('wheelSide');
 });
 /*
  * The hard rule for every app, the next ones too (owner, 2026-12-08 18:55): the shared Settings are the library's, the app
