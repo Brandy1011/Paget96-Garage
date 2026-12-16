@@ -24,7 +24,7 @@ const v6 = (address) => ({ address: address, family: 'IPv6', internal: false, ne
 
 t('the unit\'s IPv4 addresses with their interface, in the order the system lists them', () => {
     const l = N.list({ lo: [v4('127.0.0.1', true)], eth0: [v4('160.48.199.16'), v6('fe80::1')], wlan0: [v4('192.168.43.20')] });
-    assert.deepStrictEqual(l, [{ name: 'eth0', address: '160.48.199.16' }, { name: 'wlan0', address: '192.168.43.20' }]);
+    assert.deepStrictEqual(l, [{ name: 'eth0', address: '160.48.199.16', mask: '255.255.255.0', bits: 24 }, { name: 'wlan0', address: '192.168.43.20', mask: '255.255.255.0', bits: 24 }]);
     assert.strictEqual(N.line(l), 'Head unit IP for SSH: eth0 160.48.199.16, wlan0 192.168.43.20');
 });
 
@@ -33,7 +33,7 @@ t('loopback, IPv6 only, 0.0.0.0 and a malformed address are left out', () => {
 });
 
 t('Node 12 style family numbers count too', () => {
-    assert.deepStrictEqual(N.list({ wlan0: [{ address: '10.0.0.5', family: 4, internal: false }] }), [{ name: 'wlan0', address: '10.0.0.5' }]);
+    assert.deepStrictEqual(N.list({ wlan0: [{ address: '10.0.0.5', family: 4, internal: false }] }), [{ name: 'wlan0', address: '10.0.0.5', mask: null, bits: null }]);
 });
 
 t('at most three addresses and no address twice', () => {
@@ -43,7 +43,7 @@ t('at most three addresses and no address twice', () => {
 });
 
 t('an interface name that is not a plain Linux name is not drawn', () => {
-    assert.deepStrictEqual(N.list({ 'bad name\n': [v4('10.0.0.1')], wlan0: [v4('10.0.0.2')] }), [{ name: 'wlan0', address: '10.0.0.2' }]);
+    assert.deepStrictEqual(N.list({ 'bad name\n': [v4('10.0.0.1')], wlan0: [v4('10.0.0.2')] }), [{ name: 'wlan0', address: '10.0.0.2', mask: '255.255.255.0', bits: 24 }]);
 });
 
 t('nothing listed or nonsense given: an empty list and no line, never a throw', () => {
@@ -65,6 +65,34 @@ t('the report never carries the address, even when the state has one', () => {
     const text = M.report({ at: Date.UTC(2026, 11, 11), km: 1000, units: 'metric', score: { value: 90, word: 'Good' }, faults: [],
         ip: [{ name: 'wlan0', address: '192.168.43.20' }] });
     assert.ok(!/192\.168\.43\.20|SSH/.test(text), text);
+});
+
+t('the devices on its network come from the kernel table: complete entries on our interfaces only (T194)', () => {
+    const own = N.list({ eth0: [v4('160.48.199.16')] });
+    const arp = ['IP address       HW type     Flags       HW address            Mask     Device',
+        '160.48.199.20    0x1         0x2         aa:bb:cc:dd:ee:ff     *        eth0',
+        '160.48.199.30    0x1         0x0         00:00:00:00:00:00     *        eth0',
+        '160.48.199.16    0x1         0x2         aa:bb:cc:dd:ee:01     *        eth0',
+        '10.0.0.1         0x1         0x2         aa:bb:cc:dd:ee:02     *        wlan9',
+        'nonsense'].join('\n');
+    const nb = N.neighbours(arp, own);
+    assert.deepStrictEqual(nb, [{ name: 'eth0', address: '160.48.199.20' }]);
+    assert.strictEqual(N.seenLine(nb), 'On its network: 160.48.199.20 (eth0)');
+    assert.ok(!/aa:bb/.test(JSON.stringify(nb)), 'never a hardware address');
+    assert.deepStrictEqual(N.neighbours('', own), []);
+    assert.deepStrictEqual(N.neighbours(null, null), []);
+    assert.strictEqual(N.seenLine([]), '');
+    assert.strictEqual(typeof N.readArp(), 'string');
+});
+
+t('the range and mask a laptop needs, from the unit\'s own address and mask (T194)', () => {
+    assert.strictEqual(N.joinLine(N.list({ eth0: [v4('160.48.199.16')] })), 'A laptop on eth0: a free address in 160.48.199.0/24, mask 255.255.255.0');
+    const ll = N.list({ eth0: [{ address: '169.254.12.7', family: 'IPv4', internal: false, netmask: '255.255.0.0' }] });
+    assert.strictEqual(N.joinLine(ll), 'A laptop on eth0: a free address in 169.254.0.0/16, mask 255.255.0.0');
+    assert.strictEqual(N.joinLine([{ name: 'eth0', address: '10.0.0.5', mask: null, bits: null }]), '');
+    assert.strictEqual(N.joinLine(null), '');
+    assert.strictEqual(N.maskBits('255.0.255.0'), null);
+    assert.strictEqual(N.maskBits('255.255.255.252'), 30);
 });
 
 console.log(n - failed + '/' + n + ' passed');

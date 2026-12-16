@@ -57,6 +57,9 @@ oil and spark plugs. While the Faults page is shown, the engine unit's OBD readi
 car answers it, PID 41 for this drive): the engine light and each emission monitor the car has, ready or not. Nothing is read in the background over the diagnostic link.
 While the Head unit page is shown it reads the head unit's own system files every 10 s (processor, memory, the running
 programs); it closes nothing and sends nothing to the car. Below 300 MB of free memory the Overview shows it too.
+For people who reach the head unit over SSH, the Share page shows its own IPv4 addresses, the devices it already
+talks to on those networks (the kernel's own neighbour table, read as a file, no request sent, no hardware address
+shown) and the address range and mask a laptop needs; on screen only, never in the report or its QR code.
 The Tyres page's car from above also carries the engine oil, coolant and gearbox oil temperatures where they are, and
 each tyre's, in their state's colour (blue cold, green normal, amber high, red too hot); one the car never sent is not
 drawn, one gone quiet shows --.

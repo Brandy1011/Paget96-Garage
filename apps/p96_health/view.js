@@ -1334,11 +1334,13 @@ function share(cv, S, V, A, t) {
     UI.card(cv, rx, TOP, rw, UI.hh(), 'What the report says', { info: info('qr') });
     const lines = text.split('\n').slice(1);
     // the head unit's own address for SSH users: on screen only, never in the report or its QR code (T551, Q62)
-    const ipLine = NetIp.line(S.ip);
+    // and who else is on its network with the range a laptop needs (T194): one line under it, the same rule
+    const ipLine = NetIp.line(S.ip), netLine = ipLine ? [NetIp.seenLine(S.ipSeen), NetIp.joinLine(S.ip)].filter(Boolean).join('. ') : '';
     // the report's lines share the room above the notes at the bottom: closer together when there are many
-    const last = TOP + (ipLine ? 322 : 340), step = lines.length > 1 ? Math.min(30, Math.floor((last - (TOP + 66)) / (lines.length - 1))) : 30;
+    const last = TOP + (netLine ? 300 : ipLine ? 322 : 340), step = lines.length > 1 ? Math.min(30, Math.floor((last - (TOP + 66)) / (lines.length - 1))) : 30;
     lines.forEach((ln, i) => UI.fitText(cv, ln, rx + 20, TOP + 66 + i * step, step < 24 ? 15 : 17, C.text, { literal: true }, rw - 40));
-    if (ipLine) UI.fitText(cv, ipLine + ' (on screen only, not in the report)', rx + 20, TOP + 346, 15, C.dim, { literal: true }, rw - 40);
+    if (ipLine) UI.fitText(cv, ipLine + ' (on screen only, not in the report)', rx + 20, TOP + (netLine ? 324 : 346), 15, C.dim, { literal: true }, rw - 40);
+    if (netLine) UI.fitText(cv, netLine, rx + 20, TOP + 346, 15, C.dim, { literal: true }, rw - 40);
     cv.text(S.savedText || 'Plain text: any phone camera reads it, no app needed. Show it to your mechanic.', rx + 20, TOP + 370, 16, C.dim, { literal: true });
 }
 

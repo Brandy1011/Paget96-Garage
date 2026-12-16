@@ -880,9 +880,10 @@ mgu.run({
         let storage = null;
         const storageNow = () => storage || (storage = Storage.read());
         // the unit's addresses change when it joins a hotspot: asked again at most every 30 s, never for the report (Q62)
-        let ip = null, ipAt = 0;
+        let ip = null, ipAt = 0, ipSeen = [];
         const ipNow = (now) => {
-            if (!ip || now - ipAt > 30000) { ip = NetIp.list(); ipAt = now; }
+            // with the devices the unit already talks to, from the kernel's own table: no request sent (T194)
+            if (!ip || now - ipAt > 30000) { ip = NetIp.list(); ipSeen = NetIp.neighbours(NetIp.readArp(), ip); ipAt = now; }
             return ip;
         };
         const values = () => {
@@ -919,7 +920,7 @@ mgu.run({
                     cbs: live.cbs || [],
                     used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
-                    parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now),
+                    parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now), ipSeen: ipSeen,
                     pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
                     targets: live.targets && Date.now() - live.tgAt < 5 * 60000 ? live.targets : null,
                     fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow, gearboxTemp: gearboxNow(now),
