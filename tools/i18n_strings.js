@@ -3,7 +3,8 @@
 'use strict';
 /**
  * Every text the Garage apps draw, gathered by drawing their pages: each tools/*_shots.js runs with GARAGE_I18N_LOG set,
- * so kit/runtime/i18n.js t() writes down each text it is asked for. A catalog is then checked against that list.
+ * so kit/runtime/i18n.js t() writes down each text it is asked for. The texts no shot draws are added from the source
+ * by tools/i18n_static.js (F423). A catalog is then checked against that list.
  *
  *   node tools/i18n_strings.js                 the texts, one JSON string a line, in tools/i18n/strings.jsonl
  *   node tools/i18n_strings.js --missing ru    also the ones kit/runtime/locales/garage/ru.json does not turn
@@ -47,6 +48,8 @@ lits.forEach((s) => {
     if (piece && wholes.some((w) => w.indexOf(' ' + s.replace(/\s+/g, ' ') + ' ') >= 0 || w.indexOf(' ' + s.replace(/\s+/g, ' ')) >= 0)) return;
     seen.add(s);
 });
+// the texts no shot draws (a fault page, a unit name, a rare state), read from the source (F423)
+require('./i18n_static').scan(ROOT).forEach((s) => seen.add(s));
 const all = Array.from(seen).sort();
 fs.writeFileSync(path.join(OUT, 'strings.jsonl'), all.map((s) => JSON.stringify(s)).join('\n') + '\n');
 console.log(all.length + ' texts in tools/i18n/strings.jsonl');
