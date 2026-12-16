@@ -208,6 +208,30 @@ async function watch(iface, instance, handlers, log, opts) {
     return res;
 }
 
+/*
+ * Fields found by their unit's own name (T632): an interface's "_find" in app.json has the build add the fields of
+ * this unit's catalog whose name matches (a name that differs per firmware, T461), and write them, best first, in
+ * kit/found-signals.json ({ interface: [names] }). No file (no "_find", or nothing matched): nothing found.
+ *   signals.found(iface) -> [names, best first]
+ *   signals.watchFound(iface, instance, fn(value, name), log, opts) -> watch() of every found field, or a result
+ *       with its error when none was found
+ */
+let foundFile = path.join(__dirname, 'found-signals.json'), foundMap = null;
+function found(iface) {
+    if (!foundMap) {
+        try { foundMap = JSON.parse(fs.readFileSync(foundFile, 'utf8')) || {}; } catch (e) { foundMap = {}; }
+    }
+    const list = foundMap[iface];
+    return Array.isArray(list) ? list.filter((n) => typeof n === 'string' && n).slice() : [];
+}
+function watchFound(iface, instance, fn, log, opts) {
+    const names = found(iface);
+    if (!names.length) return Promise.resolve({ iface, available: false, proxy: null, error: 'no field of ' + iface + ' found on this unit', shutdown: () => Promise.resolve() });
+    const h = {};
+    names.forEach((n) => { h[n] = (v) => fn(v, n); });
+    return watch(iface, instance, h, log, opts);
+}
+
 /** Call a method on an interface instance (e.g. UDS over InternalTasu). */
 async function proxy(iface, instance) {
     if (!someip) throw new Error('someip native module not available');
@@ -250,4 +274,5 @@ function onAvailable(p, fn) {
         .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
 }
 
-module.exports = { MAX_WATCHES, MAX_ON, watch, watching,live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
+module.exports = { MAX_WATCHES, MAX_ON, watch, watching, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, found, watchFound,
+    _foundFrom: (f) => { foundFile = f; foundMap = null; }, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };

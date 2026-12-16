@@ -13,6 +13,7 @@ const Module = require('module');
 const IFACE = 'test.p96.Poll';
 const CFG = JSON.stringify({ fields: { level: { getter: true }, quiet: {} } });
 const realRead = fs.readFileSync;
+const realWrite = fs.writeFileSync.bind(fs);
 fs.readFileSync = function (f) {
     if (String(f).indexOf(IFACE.replace(/\./g, '_') + '.json') >= 0) return CFG;
     return realRead.apply(fs, arguments);
@@ -199,6 +200,29 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
         assert.strictEqual(got[got.length - 1], 2);
         await w.shutdown();
     });
-    console.log('8 tests, ' + failed + ' failed');
+    await test('found(iface) gives the fields the build found by the unit\'s own name, watchFound watches them (T632)', async () => {
+        const os = require('os');
+        const f = path.join(os.tmpdir(), 'p96-found-' + process.pid + '.json');
+        realWrite(f, JSON.stringify({ [IFACE]: ['level', 'quiet'], other: 'bad' }));
+        signals._foundFrom(f);
+        try {
+            assert.deepStrictEqual(signals.found(IFACE), ['level', 'quiet']);
+            assert.deepStrictEqual(signals.found('other'), [], 'not a list: nothing');
+            assert.deepStrictEqual(signals.found('none.Here'), []);
+            const none = await signals.watchFound('none.Here', '1', () => {}, null);
+            assert.ok(none.error && !none.available, 'none found: an error, no watch');
+            proxy = provider();
+            const got = [];
+            const w = await signals.watchFound(IFACE, '1', (v, n) => got.push(n + '=' + v), null);
+            await tick(10);
+            proxy.answer(5);
+            await tick(10);
+            assert.deepStrictEqual(got, ['level=5'], 'the field with a getter read, with its name');
+            await w.shutdown();
+            signals._foundFrom(path.join(os.tmpdir(), 'p96-no-such-file.json'));
+            assert.deepStrictEqual(signals.found(IFACE), [], 'no file: nothing found');
+        } finally { try { fs.unlinkSync(f); } catch (e) { /* gone */ } }
+    });
+    console.log('9 tests, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })();
