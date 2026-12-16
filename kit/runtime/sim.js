@@ -61,7 +61,7 @@ class Sim {
             rpm, speed: this.v, gear: this.v < 0.5 && throttle < 0.9 ? 0 : this.gear,
             gLong: accel / 9.81 + (Math.random() - 0.5) * 0.02, gLat: this.lat / 9.81 + (Math.random() - 0.5) * 0.02,
             coolant: this.coolant, oil: this.oil, torque: throttle > 0.9 ? 380 + 200 * Math.sin(Math.min(1, rpm / this.red) * Math.PI) : 40,
-            throttle,
+            throttle, pedal: throttle * 100,
         };
     }
 }

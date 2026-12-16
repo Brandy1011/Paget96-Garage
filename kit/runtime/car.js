@@ -20,6 +20,7 @@
  * data().stage = the selector position 'P' / 'R' / 'N' / 'D' (gearbox signal), else undefined.
  * data().condition = BMW's vehicle state number ('condition' group; 10 = drive-ready), else undefined;
  * data().conditionKnown = false while the last state sent isn't one of those (e.g. 15, no value).
+ * data().pedal = the accelerator in % 0 to 100 ('pedal' group), else undefined.
  */
 const Sim = require('./sim');
 const ClusterGear = require('./cluster-gear');
@@ -34,6 +35,8 @@ const SCALE = {
     oilTemp: { factor: 1, offset: -48, invalid: 255, min: -40, max: 170 },
     // 12 bit, 0.5 Nm per bit with 0 Nm at raw 2047 (negative = engine braking), 4095 = 'no value'
     torque: { factor: 0.5, offset: -1023.5, invalid: 65535, invalidFrom: 4095 },
+    // accelerator pedal angle, 0.025 % a step; outside -2 to 102 % is no value (as lib/bus.js reads it)
+    pedal: { factor: 0.025, offset: 0, min: -2, max: 102 },
 };
 const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
 // the binding may hand enums over as names or as wire numbers (G1 = 3 ... G10 = 12, R = 1, N_OR_P = 2)
@@ -72,6 +75,7 @@ const SIGNALS = {
     accel: ['de.bmw.infotainment.vehicle.CDS2', 'statusLongitudinalAccelerationMassCenter', 'statusLateralAccelerationMassCenter'],
     gear: ['de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', 'DataPowerTrain2'],
     torque: ['de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2'],
+    pedal: ['de.bmw.powertrain.AcceleratorPedal', 'AngleAcceleratorPedal'],
     condition: ['de.bmw.infrastructure.VehicleCondition', 'VehicleCondition'],
     clusterGear: [ClusterGear.IFACE, ClusterGear.FIELD],
     clusterDisplay: [ClusterGear.DISPLAY_IFACE, ClusterGear.DISPLAY_FIELD],
@@ -190,6 +194,8 @@ class Car {
         });
         // negative torque (engine braking while the rpm falls) counts as 0
         if (groups.includes('torque')) add('de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2', S((v) => { const tq = sc('torque', v.actualValueTorqueCrankshaft); put('torque', tq === null ? null : Math.max(0, tq)); }));
+        // the accelerator in % (0 to 100), the driver's foot (T629)
+        if (groups.includes('pedal')) add('de.bmw.powertrain.AcceleratorPedal', 'AngleAcceleratorPedal', S((v) => { const a = sc('pedal', v.actualValueAngleAcceleratorPedal); put('pedal', a === null ? null : Math.min(100, Math.max(0, a))); }));
         Object.keys(extra || {}).forEach((iface) => Object.keys(extra[iface]).forEach((f) => add(iface, f, extra[iface][f])));
         // a parked car sends nothing new for minutes (fields are notified on change), so "no data for
         // a while" doesn't mean "no car": once a signal's provider is there, stay on live data
