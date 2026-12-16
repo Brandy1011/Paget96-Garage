@@ -67,6 +67,6 @@ Continue where I stopped (on by default), and the settings every Paget96 Garage 
 - The player program itself: until it comes, the player's row is shown but cannot be pressed and the page says so.
   Links can be added and kept already.
 - The YouTube part itself (yt-dlp) in the app's package: until it is there, the YouTube page and a YouTube link's page
-  say so. When YouTube changes something, YouTube can stop working for a while, until Video is updated.
+  say so, and the field on the YouTube page takes a YouTube link to keep in place of words to search for. When YouTube changes something, YouTube can stop working for a while, until Video is updated.
 - A USB stick on a car: the places the app looks for one are a guess until a drive with a stick in shows in the log
   where the head unit mounts it.

@@ -227,7 +227,9 @@ test('the YouTube page: not there yet, looking, an error, nothing found, the vid
     assert.strictEqual(P.TABS[2], 'YouTube');
     const off = drawn({}, {});
     assert.ok(/later version/.test(off.s) && /without signing in/.test(off.s), off.s);
-    assert.ok(off.keys.indexOf('vysfield') < 0 && off.keys.indexOf('p96button|vysearch') < 0, 'nothing to press without the YouTube part');
+    // the field is never dead: without the YouTube part it opens the keyboard for a YouTube link
+    assert.ok(/Type a YouTube link/.test(off.s) && !/Search YouTube/.test(off.s), off.s);
+    assert.ok(off.keys.indexOf('vysfield') >= 0 && off.keys.indexOf('p96button|vysearch') >= 0, 'the field takes a press without the YouTube part');
     const first = drawn({ yt: { ready: true } }, {});
     assert.ok(/Tap Search/.test(first.s) && first.keys.indexOf('vysfield') >= 0 && first.keys.indexOf('p96button|vysearch') >= 0, first.s);
     assert.ok(/Looking on YouTube/.test(drawn({ yt: { ready: true, busy: true, query: 'a' } }, {}).s));

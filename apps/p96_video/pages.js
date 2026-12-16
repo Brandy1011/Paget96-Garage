@@ -13,7 +13,7 @@
  *     V:   { page: 'main' | 'help' | 'settings' | 'video' | 'type', tab, filter, more, sel, topic, ask,
  *            typed: { text, caps, sym, why, mode } (the address typed on the screen; mode 'search': YouTube's words) }
  *     act: { tab(i), help(), settings(), back(), topic(i), set(k, v), demoOff(), filter(name), more(d), open(id), close(),
- *            fav(id), remove(id), play(id), skip(s), step(id, d), type(), typeKey(k), typeCaps(), typeSym(), typeSave(), typeCancel(),
+ *            fav(id), remove(id), play(id), skip(s), step(id, d), type(tab), typeKey(k), typeCaps(), typeSym(), typeSave(), typeCancel(),
  *            search(), saveFound(id) }
  *     t:   seconds, for the illustrations
  *
@@ -134,7 +134,7 @@ function pageAdd(cv, S, V, act, t) {
     cv.circle(x + 32, T + 82 + 4 * RS, 6, C.red);
     UI.fitText(cv, 'Netflix, HBO, Disney+, Prime and other protected services do not play.', x + 50, T + 89 + 4 * RS, 17, C.dim, lit, w - 74);
     // without a phone: the address typed on the screen
-    UI.button(cv, x + 22, T + 89 + 4 * RS + 18, 'Type the link', act.type, { key: 'vtype' });
+    UI.button(cv, x + 22, T + 89 + 4 * RS + 18, 'Type the link', () => act.type(1), { key: 'vtype' });
     const ad = S.added;
     if (ad && S.now - ad.at < 20000) {
         const col = ad.ok ? C.green : C.amber;
@@ -153,13 +153,15 @@ function note(cv, x, y, w, h, title, a, b) {
 function pageYouTube(cv, S, V, act) {
     const y = S.yt || {}, on = !!y.ready, w = R - L, sw = 170, fw = w - sw - 14 - 210, words = y.query || '';
     cv.roundRect(L, T, fw, 46, 12, UI.withAlpha(C.text, 0.08));
-    UI.fitText(cv, words || 'Search YouTube', L + 20, T + 31, 22, words ? C.text : C.dim, lit, fw - 40);
-    if (on && cv.target) cv.target(L, T, fw, 46, act.search, 'vysfield', 12);
-    UI.button(cv, L + fw + 14, T, 'Search', act.search, { filled: true, key: 'vysearch', disabled: !on || !!y.busy });
+    // without the YouTube part there is nothing to search with: the field then takes a YouTube link, so it is never dead
+    const run = on ? act.search : () => act.type(2);
+    UI.fitText(cv, words || (on ? 'Search YouTube' : 'Type a YouTube link'), L + 20, T + 31, 22, words ? C.text : C.dim, lit, fw - 40);
+    if (cv.target) cv.target(L, T, fw, 46, run, 'vysfield', 12);
+    UI.button(cv, L + fw + 14, T, on ? 'Search' : 'Type a link', run, { filled: true, key: 'vysearch', disabled: on && !!y.busy });
     cv.text('without signing in', R, T + 30, 17, C.dim, right);
     const top = T + 58, h = UI.hh() - 58;
     if (!on) {
-        note(cv, L, top, w, h, 'YouTube', 'YouTube search comes with a later version of Video.', 'YouTube links can be kept already: add one in Add a link.');
+        note(cv, L, top, w, h, 'YouTube', 'YouTube search comes with a later version of Video.', 'A YouTube link can be kept already: type it above, or send it from your phone in Add a link.');
         return;
     }
     if (y.busy) { note(cv, L, top, w, h, 'YouTube', 'Looking on YouTube...', null); return; }
@@ -178,7 +180,7 @@ function pageYouTube(cv, S, V, act) {
 
 // the head unit gives an app no keyboard of its own; these rows hold what an address needs
 const KEYS = { letters: ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm_'], symbols: ['1234567890', '-_.:/?=&%#', '~+@!,;*$\'', '()[]|^'] };
-const PIECES = ['https://', 'www.', '.com', '.', '/', ':', '?', '=', '&'];
+const PIECES = ['https://', 'www.', 'youtu.be/', '.com', '.', '/', ':', '?', '=', '&'];
 const KH = 50, KG = 8;
 /** The end of a long address, where the typing is: '...' and as much of the end as fits. */
 function tailFit(cv, s, size, w) {

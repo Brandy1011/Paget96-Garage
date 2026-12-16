@@ -10,6 +10,7 @@ process.env.GARAGE_MENU = 'off';
  *   - the phone page runs only while Add a link is shown, on the car's local address (here a loopback stand-in)
  *   - a link sent from the "phone" is saved in links.json and shows on My links; a protected one is refused
  *   - a link typed with the screen's keys the same way: a protected one refused, a good one saved
+ *   - the YouTube page's field opens the keyboard although the YouTube part is not in the package; a link typed is saved
  *   - a link opened while driving says the picture comes back when parked
  *   - no request goes to any control unit; every page, How to use and Settings draw, live and in demo
  *
@@ -139,6 +140,18 @@ async function phoneAddress() {
     assert.ok(/Holiday/.test(mine) && /2 links, kept in the car/.test(mine), mine);
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'links.json'), 'utf8'));
     assert.deepStrictEqual(saved.links.map((l) => [l.name, l.folder, l.kind]), [['news', '', 'hls'], ['Holiday', 'Films', 'file']]);
+    // the YouTube page: the field and its button both open the keyboard, Cancel goes back there, a link is saved
+    await tap('p96tab2');
+    await tap('p96button|vysearch');
+    await tap('p96button|vtcancel');
+    assert.ok(/Type a YouTube link/.test(await read()), 'Cancel goes back to YouTube');
+    await tap('vysfield');
+    for (const k of ['vtp|youtu.be/', 'vtk|a', 'vtk|b', 'vtk|c', 'vtk|1']) await tap(k);
+    assert.ok(/Kept as: YouTube/.test(await read()), 'a YouTube link is known');
+    await tap('p96button|vtsave');
+    assert.ok(/Saved: /.test(await read()), 'a YouTube link typed on the YouTube page is saved');
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'data', 'links.json'), 'utf8')).links.length, 3);
+    await tap('p96tab0');
     // driving: sound only
     const keep = realInterval(() => speed(60), 30);
     await sleep(200);

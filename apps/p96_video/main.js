@@ -241,11 +241,12 @@ mgu.run({
                 if (was) act.play(to);
             },
             // an address typed on the screen: the same check as one from the phone (model.js Links.add)
-            type: () => { V.page = 'type'; V.typed = { text: '', caps: false, sym: false, why: null, mode: 'link' }; },
+            // tab: the page it was opened from (Add a link or YouTube), where Cancel goes back to
+            type: (tab) => { V.page = 'type'; V.typed = { text: '', caps: false, sym: false, why: null, mode: 'link', tab: tab === 2 ? 2 : 1 }; },
             typeKey: (k) => { const e = V.typed; if (e) { e.text = e.mode === 'search' ? YT.typeWords(e.text, k) : M.typeKey(e.text, k); e.why = null; } },
             typeCaps: () => { const e = V.typed; if (e) { e.caps = !e.caps; e.sym = false; } },
             typeSym: () => { const e = V.typed; if (e) e.sym = !e.sym; },
-            typeCancel: () => { V.page = 'main'; V.tab = V.typed && V.typed.mode === 'search' ? 2 : 1; V.typed = null; },
+            typeCancel: () => { V.page = 'main'; V.tab = V.typed && (V.typed.mode === 'search' || V.typed.tab === 2) ? 2 : 1; V.typed = null; },
             typeSave: () => {
                 const e = V.typed;
                 if (!e || !e.text) return;
@@ -254,7 +255,8 @@ mgu.run({
                 if (!r.ok) { e.why = r.why; return; }
                 if (own()) { dirty = true; save(); log.info('link typed: ' + r.link.kind); }
                 added = { ok: true, why: null, name: r.link.name, at: now() };
-                act.typeCancel();
+                // Add a link shows what was saved, wherever the typing started
+                act.typeCancel(); V.tab = 1;
             },
             // the YouTube page: the keyboard for the words (the last ones again), and one video found saved as a link
             search: () => {
