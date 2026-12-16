@@ -243,6 +243,18 @@ test('one reply with several identifiers', () => {
     // F308: the boost target at its ceiling (FFFF, 2.56 bar abs) is no value; one below it is
     assert(!('4AB0' in M.parseMulti([0x62, 0x4A, 0xB0, 0xFF, 0xFF], DIDS)), 'boost target FFFF is no value');
     near(M.parseMulti([0x62, 0x4A, 0xB0, 0xFF, 0xFE], DIDS)['4AB0'], 0xFFFE * 0.0390625 / 1000, 1e-9, 'boost target FFFE');
+    // F223, T258: every no value code is no value, either by its code or by the range; none passes as a number
+    const { RANGE } = require(path.join(APP, 'dme'));
+    const codes = (n, signed) => (n === 1 ? (signed ? [0x7F, 0x80] : [0xFF]) : (signed ? [0x7FFF, 0x8000] : [0xFFFF]));
+    const { COOL } = require(path.join(APP, 'dme')), all = Object.assign({}, DIDS, COOL);
+    Object.keys(all).forEach((k) => {
+        const d = all[k];
+        codes(d.bytes, d.signed).forEach((raw) => {
+            const bytes = d.bytes === 1 ? [raw] : [raw >> 8, raw & 0xFF], v = M.parseMulti([0x62, parseInt(k.slice(0, 2), 16), parseInt(k.slice(2), 16)].concat(bytes), all)[k];
+            const fits = typeof v === 'number' && v >= RANGE[d.name][0] && v <= RANGE[d.name][1];
+            assert(!fits, k + ' ' + d.name + ' raw ' + raw.toString(16) + ' read as ' + v);
+        });
+    });
 });
 
 /** A fake ReadOnlyDiag: answers with fixed replies, checks every request with the kit's own read only check. */

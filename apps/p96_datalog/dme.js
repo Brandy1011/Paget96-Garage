@@ -38,12 +38,13 @@ const DIDS = {
     '5891': { name: 'torque', bytes: 2, signed: true, factor: 0.5 },                       // IMOKU: actual clutch torque, Nm
     '5814': { name: 'pedal', bytes: 2, signed: true, factor: 0.01220703 },                 // accelerator pedal, %
     '5896': { name: 'egt', bytes: 2, signed: true, factor: 0.1, offset: -273.14 },         // exhaust gas after the catalyst (the engine unit's model), °C
-    '5927': { name: 'wastegate', bytes: 1, factor: 0.390625 },                             // I_EWG_POS: electric wastegate position, % (0 closed, 100 open)
-    '4AAB': { name: 'wgDuty', bytes: 2, factor: 0.001525878906 },                          // LDS_TV_ENDSTUFE: duty cycle at the wastegate actuator, %
+    // raw FF (99.6 %), FFFF (100 % duty, 327.7 bar) are the units' no value codes and fall inside the ranges (F223)
+    '5927': { name: 'wastegate', bytes: 1, factor: 0.390625, invalid: 0xFF },              // I_EWG_POS: electric wastegate position, % (0 closed, 100 open)
+    '4AAB': { name: 'wgDuty', bytes: 2, factor: 0.001525878906, invalid: 0xFFFF },        // LDS_TV_ENDSTUFE: duty cycle at the wastegate actuator, %
     // for the Bottleneck page (T36), the same reads and scales as Health's Engine page (apps/p96_health/model.js ENGINE_DIDS)
     '554C': { name: 'knock', bytes: 1, signed: true, factor: 0.375 },                      // knock control, ° ignition pulled back
     '5889': { name: 'lambda', bytes: 2, factor: 0.000244140625 },                          // lambda, bank 1
-    '58EF': { name: 'rail', bytes: 2, factor: 0.005 },                                     // fuel rail pressure, bar
+    '58EF': { name: 'rail', bytes: 2, factor: 0.005, invalid: 0xFFFF },                    // fuel rail pressure, bar
 };
 /**
  * The identifiers go out in three requests, in turn (the kit takes at most 8 in one, kit/readonly-diag.js MAX_DIDS):
@@ -56,7 +57,7 @@ const GROUPS = [['580F', '59D4', '4A2D', '4201', '4AB0', '5891', '5814', '5896']
 /** The second choice for a value the reply left out: the standard OBD PID (service 01). */
 const OBD = {
     intake: { obd: '0F', bytes: 1, factor: 1, offset: -40, min: -40, max: 120 },
-    manifold: { obd: '0B', bytes: 1, factor: 0.01, min: 0.1, max: 2.55 },                 // kPa -> bar abs
+    manifold: { obd: '0B', bytes: 1, factor: 0.01, min: 0.1, max: 2.545 },                // kPa -> bar abs; 255 is its clip, no value (F223)
     kPa: { obd: '33', bytes: 1, factor: 1, min: 50, max: 115 },
     // fuel rail pressure, gauge: 10 kPa a step (SAE J1979 PID 23), for a unit without 58EF (T119, I106)
     rail: { obd: '23', bytes: 2, factor: 0.1, min: 1, max: 3000 },
@@ -349,4 +350,4 @@ class Bank2Reader {
     }
 }
 
-module.exports = { DmeReader, Bank2Reader, DIDS, OBD, COOL, ECU, ECU2, GROUPS, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, DIDS, OBD, COOL, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
