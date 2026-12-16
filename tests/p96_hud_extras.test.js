@@ -165,6 +165,38 @@ assert.strictEqual(MH.layoutFor('eco', { modeEco: 'hidden' }), 'hidden');
 assert.strictEqual(MH.layoutFor(null, P.DEFAULTS), null);
 assert.strictEqual(P.glassLine('held: mode', { hudOn: 'on' })[0].indexOf('Hidden in this drive mode'), 0);
 
+// the maps' room (T462): at most two regions, the ones used least lately deleted first, a half download cleared, the
+// new one unpacks only into the room left; the app's disk limit holds that room
+const fs = require('fs'), os = require('os'), path = require('path');
+const MG = require('../apps/p96_hud/mapget');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p96hud-maps-'));
+try {
+    let clock = 1700000000000;
+    const mg = new MG.MapGet({ dataDir: tmp, log: { info() {}, warn() {} }, now: () => clock });
+    fs.mkdirSync(path.join(tmp, 'maps'));
+    const put = (id, bytes, tMs) => { const f = path.join(tmp, 'maps', id + '.p96l'); fs.writeFileSync(f, Buffer.alloc(bytes)); fs.utimesSync(f, new Date(tMs), new Date(tMs)); return f; };
+    put('hr', 1000, clock - 3000); const rs = put('rs', 2000, clock - 2000); put('ba', 3000, clock - 1000);
+    fs.writeFileSync(path.join(tmp, 'maps', 'si.part'), 'half');
+    assert.deepStrictEqual(mg.maps().map((m) => m.id), ['ba', 'rs', 'hr'], 'the one used last first');
+    assert.ok(mg.used(rs), 'a map in use is marked');
+    assert.deepStrictEqual(mg.maps().map((m) => m.id), ['rs', 'ba', 'hr']);
+    assert.strictEqual(mg.used(path.join(tmp, 'elsewhere.p96l')), false, 'only maps in our folder');
+    const free = mg.room('si');
+    assert.deepStrictEqual(mg.maps().map((m) => m.id), ['rs'], 'one other region kept: the one used last');
+    assert.strictEqual(free, MG.MAPS_MAX - 2000);
+    assert.ok(!fs.existsSync(path.join(tmp, 'maps', 'si.part')), 'a half download cleared');
+    // the same region fetched again does not count its old file against itself
+    assert.strictEqual(mg.room('rs'), MG.MAPS_MAX);
+    assert.strictEqual(MG.KEPT, 2);
+    // the two largest release packs (gr 52155208, ro 43723894 bytes unpacked, 2026-12-16) fit; the disk limit holds them
+    assert.ok(52155208 + 43723894 < MG.MAPS_MAX);
+    const appj = require('../apps/p96_hud/app.json');
+    assert.ok(appj.maxDiskUsage >= MG.MAPS_MAX + 16 * 1048576, 'maxDiskUsage holds the maps, the app and its logs');
+} finally {
+    fs.readdirSync(path.join(tmp, 'maps')).forEach((n) => fs.unlinkSync(path.join(tmp, 'maps', n)));
+    fs.rmdirSync(path.join(tmp, 'maps')); fs.rmdirSync(tmp);
+}
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);

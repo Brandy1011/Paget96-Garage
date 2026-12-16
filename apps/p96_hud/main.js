@@ -97,11 +97,14 @@ mgu.run({
                 limit.fix(v.latitude, v.longitude, v.heading, kmh);      // a position that jumps is left out (I380)
             },
         }, log).then((s) => log.info('signal Positioning ' + (s.error ? 'error: ' + s.error : 'subscribed')));
-        let limitWas = false;
+        let limitWas = false, usedFile = null, usedT = 0;
         setInterval(guard.wrap('speed limit', () => {
             if (!limitOn()) { if (limitWas) limit.reset(); limitWas = false; return; }
             limitWas = true;
             if (car.carPresent()) limit.step(car.data().speed);
+            // the map in use marked as used (T462): a new region deletes the ones used least lately, never this one
+            const t = now();
+            if (limit.packFile && (limit.packFile !== usedFile || t - usedT > 600000 || t < usedT)) { mapget.used(limit.packFile); usedFile = limit.packFile; usedT = t; }
         }), 500);
 
         /* ---------- the engine, found once (read only), for the rev scale: never a setting (owner 2026-12-02) ---------- */
