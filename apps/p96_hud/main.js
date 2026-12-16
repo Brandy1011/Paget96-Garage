@@ -405,13 +405,13 @@ mgu.run({
             // the Position tab shows the place in force: the drive mode's own when Place per drive mode is on (T199)
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
-            const d = usingDemo(), on = d || car.carPresent();
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)
             const cd = car.data() || {};
-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.mapLine, st.placeMode, cd.rpm, cd.speed, cd.gear]);
+            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.diag, st.mapLine, st.placeMode, cd.rpm, cd.speed, cd.gear]);
             if (!UI.frameDue(sig, t)) return;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);

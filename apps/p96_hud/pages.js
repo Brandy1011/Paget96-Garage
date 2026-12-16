@@ -90,7 +90,7 @@ const INFO = {
 };
 const TOPICS = [
     { title: 'Put it on the glass', draw: ART.showArt, note: 'New, seen on one car so far: start with Test.',
-        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
+        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.\n\nWhile Test is on, the page shows the frame the HUD gets and seven lines on how it went: a photo of them helps a report.\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
     { title: 'Drive', draw: ART.driveArt,
         text: 'The gear big in the middle, up to four values beside it and the revs as a bar: a yellow mark at your shift point, the red zone always shown.\n\nWhile the oil is cold the red zone starts lower and climbs as it warms.\n\nThe gear is the car\'s own. A manual that does not send it gets it from the revs and the speed, in mint.' },
     { title: 'Track', draw: ART.trackArt, note: 'Only on a closed track, never on the road.',
@@ -177,10 +177,29 @@ function glassLine(glass, s) {
         : ['HUD: ' + g, C.amber];
 }
 
+/*
+ * The Test pattern on the app's screen (T424, I370): the very picture the HUD gets (glass.js testPattern, the whole HUD
+ * scene with the frame where the picture sits), drawn once per place, and beside it the seven lines of glass.diag(), one
+ * photo for a report. No position, no VIN.
+ */
+const TEST_ID = 0x6b0d0015;
+let testKey = '';
+function testSample(cv, x, y, w, h, st) {
+    const G = require('./glass'), sc = st.scene || G.SCENE, s = st.settings;
+    // the picture on top, the seven lines under it at the card's full width (a longer language stays on one line each)
+    const lines = st.diag || [], step = 19, ph = Math.max(60, Math.min(Math.round(w * sc.h / sc.w), h - 7 * step - 10)), pw = Math.round(ph * sc.w / sc.h);
+    const r = G.rectOf({ size: s.hudSize, x: s.hudX, y: s.hudY }, sc), key = [sc.w, sc.h, r.x, r.y, r.w, r.h].join(',');
+    if (key !== testKey) { REC.setImage(TEST_ID, sc.w, sc.h, G.testPattern(r, sc).d); testKey = key; }
+    cv.roundRect(x, y, pw, ph, 6, [0, 0, 0, 255]);
+    if (cv.image) cv.image(TEST_ID, x, y, pw, ph);
+    lines.forEach((ln, i) => UI.fitText(cv, ln, x, y + ph + 22 + i * step, 13, i === 4 && /confirmed/.test(ln) ? C.green : C.text, lit, w));
+}
+
 function pageHud(cv, f, st, act) {
     const s = st.settings, lw = UI.pw(760), hh = UI.hh();
     UI.card(cv, L, T, lw, hh, 'On the glass', { info: INFO.glass });
-    PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106, Object.assign({}, f, { layout: s.hudOn === 'test' ? f.layout : s.hudLayout }), placeOf(s));
+    if (s.hudOn === 'test') testSample(cv, L + 20, T + 56, lw - 40, hh - 126, st);
+    else PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106, Object.assign({}, f, { layout: s.hudLayout }), placeOf(s));
     const on = glassLine(st.glass, s);
     UI.fitText(cv, on[0], L + 20, T + hh - 20, 14, on[1], lit, lw - 40);
     // what the cluster says now (panel.js), while Instrument cluster is on

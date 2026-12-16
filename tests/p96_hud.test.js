@@ -155,6 +155,12 @@ console.log('ok   p96_hud glass');
     cr.emit('layer', g.layer, 'shown');
     assert.strictEqual(g.says(), 'shown', 'confirmed: shown');
     assert.strictEqual(P.glassLine(g.says(), { hudOn: 'test' })[0], 'Test pattern on the HUD');
+    // the seven lines for one photo: renderer, scene, the HUD's word, display, the test frame, refusal, the car; no position
+    const dg = g.diag(0);
+    assert.strictEqual(dg.length, 7, 'seven lines');
+    assert.ok(/^Cluster renderer: connected/.test(dg[0]) && dg[1] === 'HUD scene: 800 x 480' && /^The HUD says: shown/.test(dg[2]), dg.join(' | '));
+    assert.ok(dg[3] === 'Car\'s display: ready' && /^Test frame: \d+ x \d+ at \d+, \d+, confirmed$/.test(dg[4]) && dg[5] === 'Last refusal: none' && dg[6] === 'Car: standing', dg.join(' | '));
+    assert.ok(/moving, 30 km\/h/.test(g.diag(30)[6]) && /not known/.test(g.diag(null)[6]), 'the car line');
     // moved: a new frame, confirmed again; the renderer's own word when it gives way
     g.show('test', { x: 20 }, f, 35000);
     assert.strictEqual(g.says(), 'test: sent');

@@ -229,6 +229,26 @@ class Glass {
         return !this.cr || !this.cr.ready ? 'test: no answer' : 'test: not shown: ' + (!this.layer ? 'no layer made' : /^shown/.test(s) ? 'no word for this frame' : s);
     }
 
+    /**
+     * The Test pattern's seven lines for the page (T424, I370): what the renderer, the HUD and the test frame say now, so
+     * one photo of the screen tells what went wrong. No position, no VIN. speed: the car's km/h, or null when not known.
+     */
+    diag(speed) {
+        const cr = this.cr, s = (ms) => Math.round(ms / 1000) + ' s';
+        const r = this.rect ? this.rect.split(',').map(Number) : null, sc = this.scene;
+        const may = this.may === 'ok' ? 'ready' : this.may === 'wait' ? 'waiting for it to be up' : this.may === 'blocked' ? 'the renderer turned the HUD off' : 'not known yet';
+        const sp = typeof speed === 'number' && isFinite(speed) ? speed : null;
+        return [
+            'Cluster renderer: ' + (cr && cr.ready ? 'connected' + (cr.backend ? ' (' + cr.backend + ')' : '') : this.openAt === null ? 'not asked' : this.heard ? 'reconnecting' : 'no answer for ' + s(this.now - this.openAt)),
+            'HUD scene: ' + sc.w + ' x ' + sc.h,
+            'The HUD says: ' + this.state,
+            'Car\'s display: ' + may,
+            'Test frame: ' + (!r ? 'not made' : r[2] + ' x ' + r[3] + ' at ' + r[0] + ', ' + r[1] + (this.own ? ', confirmed' : this.testAt !== null ? ', no word for ' + s(this.now - this.testAt) : '')),
+            'Last refusal: ' + (this.why || 'none'),
+            'Car: ' + (sp === null ? 'speed not known' : sp <= 1 ? 'standing' : 'moving, ' + Math.round(sp) + ' km/h: the Test ends'),
+        ];
+    }
+
     /** Each frame: mode, where it sits, and the frame f to draw (hud-draw.js). Sends only what changed, at most FPS.
      * now: only for the tests, else the clock that is never set. */
     show(mode, place, f, now) {
