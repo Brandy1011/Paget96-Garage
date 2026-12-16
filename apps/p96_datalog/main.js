@@ -20,6 +20,7 @@
  */
 const mgu = require('./kit/mgu');
 const Car = require('./kit/car');
+const CarMap = require('./carmap');   // the car's broadcast fields to values, each tested against a known value (F230)
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { Model } = require('./model');
 const { clockWatch, BoostGate } = require('./maths');
@@ -73,19 +74,15 @@ mgu.run({
             // (the steering wheel's angle and the sport display's boost come from lib/bus.js, one watch each, F111)
             // how fast the car turns, 0.005 degrees a second a step from -163.84, 65535 = no value
             'de.bmw.infotainment.vehicle.CDS2': {
-                statusYawVelocityVehicle: (v) => { const raw = v && v.yawVelocityVehicle; if (typeof raw === 'number' && raw !== 65535) { L.yaw = raw * 0.005 - 163.84; L.yawT = Date.now(); } },
+                statusYawVelocityVehicle: (v) => { const y = CarMap.yaw(v); if (y !== null) { L.yaw = y; L.yawT = Date.now(); } },
             },
             // each wheel's speed as a raw number; its scale is learned against the car's speed (slide.js)
             'de.bmw.powertrain.Powertrain': {
-                ActualValueRPMWheel: (v) => {
-                    const w = v ? { FL: v.actualValueRPMWheelFLH, FR: v.actualValueRPMwheelFRH, RL: v.actualValueRPMWheelRLH, RR: v.actualValueRPMWheelRRH } : {};
-                    const ok = Object.keys(w).length === 4 && Object.keys(w).every((k) => typeof w[k] === 'number' && w[k] >= 0 && w[k] < 65534);
-                    L.wheelsRaw = ok ? w : null; L.wheelsT = Date.now();
-                },
+                ActualValueRPMWheel: (v) => { L.wheelsRaw = CarMap.wheels(v); L.wheelsT = Date.now(); },
             },
             'de.bmw.infrastructure.EnvironmentalInformation': {
                 // the mirror sensor: 0.5 °C a step from -40, 255 = no value (as Drag Timer reads it)
-                ExteriorTemperature: (v) => { const raw = v && v.temperatureExterior; if (typeof raw === 'number' && raw !== 255) L.outside = raw * 0.5 - 40; },
+                ExteriorTemperature: (v) => { const c = CarMap.outside(v); if (c !== null) L.outside = c; },
             },
             'de.bmw.infrastructure.analytics.BasicDataSet': {
                 // gearbox oil (lib/gearoil.js), in Warm-up from the start (owner 2026-12-04 03:16), but only a value known
