@@ -21,6 +21,21 @@ const tests = [];
 function test(name, fn) { tests.push([name, fn]); }
 const near = (a, b, d, msg) => assert.ok(Math.abs(a - b) <= (d || 0.01), (msg || '') + ': ' + a + ' not near ' + b);
 
+/* ---------- the app's own timers and callbacks, guarded (F286, T659) ---------- */
+test('guard: every timer and the exit save of main.js go through the shared guard', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/require\('\.\/garage_guard'\)/.test(src) && /new G\.Guard\(log/.test(src), 'main.js uses lib/guard.js');
+    const timers = src.match(/set(Interval|Timeout)\(/g) || [];
+    const wrapped = src.match(/set(Interval|Timeout)\(safe\(/g) || [];
+    assert.ok(timers.length > 0 && timers.length === wrapped.length, wrapped.length + ' of ' + timers.length + ' timers guarded');
+    assert.ok(/process\.on\('exit', safe\(/.test(src), 'the exit save is guarded');
+    // the guard itself: a throw and a rejection are logged, never thrown on
+    const G = require(path.join(__dirname, '..', 'lib', 'guard'));
+    const lines = [], g = new G.Guard({ warn: (t) => lines.push(t) }, { tag: 'electric' });
+    g.wrap('save', () => { throw new Error('disk'); })();
+    assert.ok(lines.length === 1 && /electric: save failed: disk/.test(lines[0]), lines.join('|'));
+});
+
 /* ---------- the drive system ---------- */
 test('kind: nothing answered and no hint is unknown, never a guess', () => {
     assert.strictEqual(M.kindOf('auto', {}, null), 'unknown');

@@ -35,6 +35,7 @@ const { DriveMode } = require('./garage_drivemode');
 const M = require('./model');
 const Modes = require('./modes');
 const P = require('./pages');
+const G = (function () { try { return require('./garage_guard'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require('../../lib/guard'); } })();
 
 const KW_HIST = 120;
 const SOH_EVERY = 7 * 86400000;
@@ -42,12 +43,10 @@ const SOH_EVERY = 7 * 86400000;
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // a timer or callback of the app's own that throws or rejects is logged (once a minute per name, with the count) and
+        // keeps running: uncaught, the app ends, and on the head unit a crash wipes its data folder (F229, F286, T659)
+        const guard = new G.Guard(log, { tag: 'electric' });
+        const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);
         const cfg = ctx.spec.config || {}, SC = cfg.scaling || {};
         const sc = (k, raw) => { const c = SC[k]; if (!c || typeof raw !== 'number' || raw === c.invalid) return null; return raw * c.factor + (c.offset || 0); };
@@ -432,7 +431,7 @@ mgu.run({
             await ui.image('MAIN_GFX', cv);
         }
         ctx.loop('MAIN', 60, render);
-        process.on('exit', () => { drives.finish(); dirty = true; save(); });
+        process.on('exit', safe('save at exit', () => { drives.finish(); dirty = true; save(); }));
         log.info('Electric started, system: ' + kind());
     },
 });
