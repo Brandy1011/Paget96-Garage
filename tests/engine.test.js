@@ -89,6 +89,31 @@ test('AdBlue level from OBD 01 85', () => {
     assert.strictEqual(E.parseCatTemp([0x41, 0x3C, 0x1B, 0x58], 0x3C), 660);
 });
 const vinReply = (vin) => [0x62, 0xF1, 0x90].concat(vin.split('').map((c) => c.charCodeAt(0)));
+test('engine warnings (T626, I325): steady engine first, at once past a limit, off only after 2 s back inside, never on old data', () => {
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'p96ew-')), 'w.json');
+    E.shareEngine(fs, { knock: 5, rpm: 3000, lambda: NaN, coolant: 95 }, 1000, f);
+    const got = E.engineShare(fs, 1500, f);
+    assert.deepStrictEqual(got, { t: 1000, knock: 5, rpm: 3000, coolant: 95 }, 'only numbers are shared');
+    assert.strictEqual(E.engineShare(fs, 4000, f), null, 'older than 3 s: none');
+    assert.strictEqual(E.engineShare(fs, 1500, f + '.none'), null);
+    const w = new E.EngineWarn(), ids = (a) => a.map((x) => x.id);
+    const v = (o) => Object.assign({ rpm: 3000, knock: 0.5, lambda: 1, coolant: 95, boost: 1.2, pedal: 80 }, o);
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 6 }), 0)), [], 'not steady yet');
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 6 }), 4999)), []);
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 6, coolant: 120 }), 5000)), ['knock', 'coolant'], 'priority order');
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 4 }), 5100)), ['knock', 'coolant'], 'knock under the limit but not back inside the margin; coolant back, waiting its 2 s');
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 3 }), 5200)), ['knock', 'coolant']);
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 3 }), 7199)), ['knock']);
+    assert.deepStrictEqual(ids(w.feed(v({ knock: 3 }), 7200)), [], 'off after 2 s inside');
+    assert.deepStrictEqual(ids(w.feed(v({ lambda: 1.4, pedal: 20 }), 7300)), [], 'mixture not judged under 50 percent pedal');
+    assert.deepStrictEqual(ids(w.feed(v({ lambda: 1.4 }), 7400)), ['mixture']);
+    assert.deepStrictEqual(ids(w.feed(v({ lambda: undefined }), 7500)), [], 'a value not sent: its alert goes');
+    assert.deepStrictEqual(ids(w.feed(null, 7600)), [], 'no feed');
+    assert.deepStrictEqual(ids(w.feed(v({ boost: 2.3 }), 7700)), [], 'the stop reset the steady wait');
+    assert.deepStrictEqual(ids(w.feed(v({ boost: 2.3 }), 12700)), ['boost']);
+    assert.deepStrictEqual(ids(w.feed(v({ boost: 2.3, rpm: 700 }), 12800)), [], 'idle: nothing judged');
+});
 test('the model gated red line (T624, I352): only named M models, the car\'s own figure never above their nominal one', () => {
     const six = { fuel: 'petrol', cylinders: 6, units: 1 };
     assert.strictEqual(E.revScale(E.profile(Object.assign({ typeVehicle: 58 }, six))).redline, 7600);    // F82, S55
