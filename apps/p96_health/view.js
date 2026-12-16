@@ -821,9 +821,9 @@ function fluids(cv, S, V, A, t) {
         fluid && ['Brake fluid', fluid ? fluid.frac : null, fluid ? 'due in ' + fluid.left.replace(' left', '') : 'from the service list', fluid ? fluid.color : 'dim'],
     ];
     const shownRows = rows.filter(Boolean);
-    const warmCol = M.has(cp, 'oilTemp') || M.has(cp, 'coolantTemp');
+    const warmCol = M.has(cp, 'oilTemp') || M.has(cp, 'coolantTemp'), md = M.has(cp, 'mdiff');
     if (!shownRows.length) lw = X1 - X0;
-    if (!warmCol) lw = X1 - X0;
+    if (!warmCol && !md) lw = X1 - X0;
     if (shownRows.length) UI.card(cv, X0, TOP, lw, UI.hh(), 'Levels', { info: info('levels') });
     shownRows.forEach((r, i) => {
         const yy = TOP + 52 + i * 76;
@@ -831,19 +831,47 @@ function fluids(cv, S, V, A, t) {
         cv.text(r[2], X0 + lw - 20, yy + 24, 17, col(r[3]), { align: 'right', literal: true });
         UI.bar(cv, X0 + 20, yy + 44, lw - 40, 12, r[1] == null ? 0 : r[1], r[3], 'lvl|' + i);
     });
-    if (!warmCol) return;
+    if (!warmCol && !md) return;
     const wx = shownRows.length ? X0 + lw + 14 : X0;
+    // the rear M differential (T448) under the warm-up, or the whole column without it
+    const mh = md ? (warmCol ? 150 : UI.hh()) : 0;
+    if (md) mdiffCard(cv, S, wx, TOP + UI.hh() - mh, X1 - wx, mh);
+    if (!warmCol) return;
     const wu = S.warm || {}, n = Math.max(2, (wu.oil || []).length), mins = wu.minutes || 10, u = UNITS.of((S.values || {}).units);
     const xl = []; for (let k = 0; k <= 5; k++) xl.push(k === 5 ? Math.round(mins) + ' min' : String(Math.round(mins * k / 5)));
     const temps = (a) => (a && a.length > 1 ? a.map(u.temp) : new Array(n).fill(null));
     // a temperature the car stopped giving says why it is not drawn on (T420), beside the legend
     const nv = fl.noValue || {}, why = [['Oil', 'oilTemp', 'oil'], ['Coolant', 'coolantTemp', 'coolant']]
         .filter((r) => M.has(cp, r[1]) && fl[r[1]] == null && nv[r[2]]).map((r) => r[0] + ' --: ' + noValueText(nv[r[2]], S));
-    UI.chart(cv, wx, TOP, X1 - wx, UI.hh(), [
+    UI.chart(cv, wx, TOP, X1 - wx, UI.hh() - (md ? mh + 14 : 0), [
         M.has(cp, 'oilTemp') && { name: 'oil', color: 'ok', values: temps(wu.oil) },
         M.has(cp, 'coolantTemp') && { name: 'coolant', color: 'info', values: temps(wu.coolant) },
     ].filter(Boolean), Object.assign({ label: 'Warm-up, ' + (wu.when || 'today'), info: info('warmup'), min: u.imperial ? 32 : 0, max: u.imperial ? 248 : 120, yTicks: 6, yUnit: u.tempU, xLabels: xl, fill: false },
         why.length ? { legend: 'right', note: why.join('. ') } : {}));
+}
+/**
+ * The rear M differential's lock (T448), read only: how hard the clutch holds now and what the unit asks for, its oil
+ * and how far the rear wheels turn apart. In Nm, as the clutch's capacity is not published (no percent).
+ */
+function mdiffCard(cv, S, x, y, w, h) {
+    const d = S.mdiff, u = UNITS.of((S.values || {}).units);
+    UI.card(cv, x, y, w, h, 'Rear M differential', { info: info('mdiff') });
+    if (!d) { cv.text(S.demo ? 'Not in the demo car.' : 'Reading from the rear differential...', x + 20, y + 84, 17, C.dim, { literal: true }); return; }
+    const tq = (nm) => (nm == null ? '--' : String(Math.round(u.torque(nm))));
+    const cells = [
+        ['Lock now', tq(d.lock), u.torqueU, d.target != null ? 'asks ' + tq(d.target) + ' ' + u.torqueU : d.running === false ? 'not running' : ''],
+        ['Rear wheels apart', d.slip == null ? '--' : String(Math.abs(d.slip)), 'rpm', ''],
+        d.oil != null || d.state != null ? ['Oil', d.oil == null ? '--' : String(Math.round(u.temp(d.oil))), u.tempU, ''] : null,
+    ].filter(Boolean);
+    const cw = (w - 40) / cells.length;
+    cells.forEach((c, i) => {
+        const cx = x + 20 + i * cw;
+        cv.text(c[0], cx, y + 64, 14, C.dim, { literal: true });
+        const vw = Math.ceil(cv.textWidth(c[1], 30, { font: 'bold' }));
+        cv.text(c[1], cx, y + 102, 30, C.text, { font: 'bold', literal: true });
+        cv.text(c[2], cx + vw + 6, y + 102, 15, C.dim, { literal: true });
+        if (c[3]) UI.fitText(cv, c[3], cx, y + 128, 14, C.dim, { literal: true }, cw - 12);
+    });
 }
 /** Why a temperature shows "--" (T420), in the user's units. */
 function noValueText(why, S) {

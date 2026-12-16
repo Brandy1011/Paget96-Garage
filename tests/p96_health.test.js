@@ -1101,6 +1101,42 @@ test('no value: the last good reading stays 10 s, then shows as not known; a goo
     assert.strictEqual(live.noValue.coolant, undefined);
     assert.strictEqual(M.noValueWords(null), null);
 });
+test('rear M differential (T448): only the known variants, no value is never a number, drawn on Fluids', () => {
+    const MD = require(path.join(APP, 'mdiff'));
+    const r = (did, bytes) => [0x62, did >> 8, did & 0xFF].concat(bytes);
+    assert.strictEqual(MD.variantOf(r(0xF150, [0x0F, 0x25, 0x50])), '0F2550');
+    assert.strictEqual(MD.variantOf([0x7F, 0x22, 0x31]), null);
+    assert.strictEqual(MD.plan('0F9999'), null, 'a variant we do not know is not read');
+    assert.deepStrictEqual(MD.plan('0F2550').dids, [0x4013, 0x4005, 0x4012, 0x4007, 0x401B, 0xDC47]);
+    // GSD_F90: lock 241 raw -> 119 Nm, target 0x00FF none, position 3100 -> 100, 134 -> 12 rpm, oil 64 C
+    const g = { 0x4013: r(0x4013, [2]), 0x4005: r(0x4005, [0, 241]), 0x4012: r(0x4012, [0, 0xFF]), 0x4007: r(0x4007, [0x0C, 0x1C]),
+        0x401B: r(0x401B, [134]), 0xDC47: r(0xDC47, [0, 64]) };
+    assert.deepStrictEqual(MD.decode('0F2550', g), { state: 2, running: true, lock: 119, target: null, position: 100, slip: 12, oil: 64 });
+    const none = MD.decode('0F2550', { 0x4005: r(0x4005, [0xFF, 0xFF]), 0x4012: r(0x4012, [0x17, 0x80]), 0xDC47: r(0xDC47, [0xFF, 0x00]), 0x401B: r(0x401B, [0xFF]) });
+    assert.strictEqual(none, null, 'every value marked none: nothing to show');
+    const half = MD.decode('0F2550', { 0x4005: r(0x4005, [0, 41]), 0x4012: r(0x4012, [0x17, 0x80]), 0xDC47: r(0xDC47, [0xFF, 0x00]), 0x401B: r(0x401B, [0xFF]) });
+    assert.ok(half.lock === 19 && half.target === null && half.oil === null && half.slip === null, JSON.stringify(half));
+    assert.strictEqual(MD.decode('0F2550', { 0x4005: r(0x4005, [0, 0]) }).lock, 0, 'an open clutch is 0, not -1.5');
+    assert.strictEqual(MD.decode('0F2550', {}), null, 'nothing answered: nothing to show');
+    // GHAS10: DC4C Nm, 4012 x10 -10, 4007 x4 -100, 401B s8 x2
+    assert.deepStrictEqual(MD.decode('0F1720', { 0xDC4C: r(0xDC4C, [0x01, 0xF4]), 0x4012: r(0x4012, [16]), 0x4007: r(0x4007, [30]), 0x401B: r(0x401B, [0xFB]) }),
+        { state: null, running: null, lock: 500, target: 150, position: 20, slip: -10, oil: null });
+    assert.strictEqual(MD.decode('0F1720', { 0xDC4C: r(0xDC4C, [0x0A, 0x00]) }), null, 'over 2500 Nm is no value');
+    // the page: Fluids comes for a car with only the differential, and the card says its values
+    assert.ok(M.pagesFor({ mdiff: true }).indexOf(5) >= 0);
+    const VIEW = require(path.join(APP, 'view'));
+    const S = DEMO.state(Date.now());
+    S.demo = false; S.caps = Object.assign({}, M.ALL_CAPS, { mdiff: true });
+    M.derive(S, {}, () => '');
+    S.mdiff = { lock: 119, target: 150, slip: 12, oil: 64, running: true, state: 2 };
+    const tc = textCanvas(), A = new Proxy({}, { get: () => () => {} });
+    VIEW.draw(tc.cv, S, { page: 5, mode: 'main', values: {} }, A, 0);
+    ['Lock now', '119', 'asks 150 Nm', 'Rear wheels apart', '12', '64'].forEach((s) => assert.ok(tc.texts.indexOf(s) >= 0, s + ' in ' + tc.texts.join(' | ')));
+    S.mdiff = null;
+    const tc2 = textCanvas();
+    VIEW.draw(tc2.cv, S, { page: 5, mode: 'main', values: {} }, A, 0);
+    assert.ok(tc2.texts.indexOf('Reading from the rear differential...') >= 0);
+});
 
 (async () => {
     for (const t of tests) {

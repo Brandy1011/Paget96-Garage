@@ -976,7 +976,7 @@ function pagesFor(caps, S) {
     if (has(caps, 'volts')) out.push(CHARGING_PAGE);   // Charging, beside Battery (owner 2026-12-10)
     if (has(caps, 'cbs') || (S && S.ours && S.ours.length)) out.push(3);
     if (has(caps, 'tpms')) out.push(4);
-    if (has(caps, 'oilLevel') || has(caps, 'cc') || has(caps, 'oilTemp') || has(caps, 'coolantTemp')) out.push(5);
+    if (has(caps, 'oilLevel') || has(caps, 'cc') || has(caps, 'oilTemp') || has(caps, 'coolantTemp') || has(caps, 'mdiff')) out.push(5);
     // Engine and Drive check: unless the car has shown it has none of their values (or no engine); until it has
     // answered they stay, and the pages say they are still waiting for the engine unit
     const engineNo = ENGINE_CAPS.every((k) => caps && caps[k] === false) && !caps.misfireWay;

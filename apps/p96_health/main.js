@@ -62,6 +62,7 @@ const UN = require('./garage_units');
 const { HealthLink, ENGINE } = require('./diaglink');
 const BODY = 0x40;                     // the body unit (BDC), the second VIN (I271)
 const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
+const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
 
@@ -747,6 +748,36 @@ mgu.run({
             if (!on && readyTimer) { clearInterval(readyTimer); readyTimer = null; }
         }
 
+        /*
+         * ---------- Rear M differential (T448): its variant once per start, its lock every 2 s while Fluids is shown ----------
+         * Only the variants mdiff.js knows are read; a unit that names another one, or refuses 22 F150, is not asked again
+         * for this car. Silence (no such unit) is asked again at the next start only.
+         */
+        let mdTimer = null, mdAsked = false, mdBusy = false;
+        function watchMdiff() {
+            const on = shown && V.page === 5 && caps().mdiff !== false;
+            if (on && !mdTimer) { readMdiff(); mdTimer = setInterval(safe('rear differential', readMdiff), 2000); }
+            if (!on && mdTimer) { clearInterval(mdTimer); mdTimer = null; }
+        }
+        async function readMdiff() {
+            if (useDemo() || !shown || mdBusy) return;
+            mdBusy = true;
+            try {
+                await getLink();
+                if (!caps().mdiffVariant && !mdAsked) {
+                    mdAsked = true;
+                    const got = await reader.read(MDIFF.UNIT, [MDIFF.VARIANT_DID]);
+                    const v = MDIFF.variantOf(got[MDIFF.VARIANT_DID]);
+                    if (v && MDIFF.plan(v)) { caps().mdiffVariant = v; found('mdiff', true); save(); }
+                    else if (v || reader.none(MDIFF.UNIT, MDIFF.VARIANT_DID)) found('mdiff', false);
+                }
+                const v = caps().mdiffVariant, p = v && MDIFF.plan(v);
+                if (!p) return;
+                const d = MDIFF.decode(v, await reader.read(MDIFF.UNIT, p.dids));
+                if (d) { live.mdiff = Object.assign(d, { variant: p.name }); live.mdiffAt = Date.now(); changed(); }
+            } catch (e) { log.warn('rear differential: ' + e); } finally { mdBusy = false; }
+        }
+
         /* ---------- Head unit: every 10 s while its page is shown, the second reading a second after the first ---------- */
         let huTimer = null, huFirst = null, huNone = false, freeMb = null, freeAt = 0;
         function watchHeadUnit() {
@@ -876,7 +907,8 @@ mgu.run({
                     battery: { rest: P.rest, restAt: P.restAt, startMin: P.startMin, soc: live.soc, nights: P.nights, starts: P.starts, socHist: P.socHist.map((p) => p[1]),
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
-                    charging: chargingState(now), headunit: headunit.now, headunitNone: huNone, freeMb: freeNow(now),
+                    charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
+                    mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
                     used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
@@ -943,7 +975,7 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             misfires: (off) => { V.mfOff = off; changed(); },
             evSel: (i) => { V.evSel = i; changed(); },
@@ -1304,6 +1336,7 @@ mgu.run({
             watchEngine();
             watchCharging();
             watchHeadUnit();
+            watchMdiff();
             clearInterval(engineTimer); engineTimer = null;
             if (on) {
                 getLink().then(() => {
