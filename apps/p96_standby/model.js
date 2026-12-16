@@ -11,6 +11,8 @@
  *   menu      menuAlpha(): the header and tabs stay for the set delay after a tap, then fade out
  *   outside   iceRisk(): the shared ice rule (lib/ice.js), from 3 °C down the road can freeze
  *   body      doorsOf(), windowsOf(), lockOf(): the car's door panel struct in words
+ *   cabin     cabinOf(), setPointOf(), cabinMode(): the cabin temperature and what the climate does to it
+ *   fuel      FuelMean (the tank litres), fuelBand() and tankRangeColour(): the colours of consumption and range
  *   drives    Drives: this drive and today's, from the speed signal, kept across restarts
  *   Seen      which values this car reports (owner rule 2026-11-26: show only what the car supports)
  *   Demo      sample values for the PC preview and Demo data
@@ -388,6 +390,66 @@ class FuelMean {
     }
 }
 
+/* ---------- the cabin ---------- */
+
+/** Climate2.statusTemperatureInside's temperatureInside: raw 0..250 is raw x 0.1 + 6.0 °C, 251 and up no value (I183). */
+function cabinOf(v) {
+    const raw = one(v, 'temperatureInside');
+    return typeof raw === 'number' && raw >= 0 && raw <= 250 ? Math.round((raw * 0.1 + 6) * 10) / 10 : null;
+}
+// the zone a value belongs to: the driver's first, then one zone for the whole car (ALL_ZONES or 0), then any
+const zoneRank = (z) => (z === undefined || z === null ? 2 : /DRIVER|FAHRER|(^|_)DR$/i.test(String(z)) ? 0 : z === 0 || /ALL/i.test(String(z)) ? 1 : 3);
+/**
+ * The set temperature from ClimateMaster.statusTemperature: a field named like a temperature (not inside or outside)
+ * that holds 14 to 34 °C, the driver's zone preferred. null when the car sends none.
+ */
+function setPointOf(v) {
+    const found = [];
+    (function walk(o, zone) {
+        if (!o || typeof o !== 'object') return;
+        const z = o.operationZone !== undefined ? o.operationZone : zone;
+        Object.keys(o).forEach((k) => {
+            const x = o[k];
+            if (typeof x === 'number' && /temperature/i.test(k) && !/inside|outside|exterior/i.test(k) && x >= 14 && x <= 34) found.push([x, zoneRank(z)]);
+            else if (x && typeof x === 'object') walk(x, z);
+        });
+    })(v, undefined);
+    if (!found.length) return null;
+    found.sort((a, b) => a[1] - b[1]);
+    return found[0][0];
+}
+const CABIN_BAND = 0.5;     // °C: within this of the set temperature the climate holds it
+/**
+ * What the climate does to the cabin, for the Cabin card's colour: 'cool' (blue), 'heat' (orange), 'fan' (grey, fan
+ * only or holding), 'off' (grey), or null when the car says nothing about its climate. From the cabin temperature,
+ * the set temperature, the climate on or off and the A/C, each as the car reports it (null when it does not).
+ */
+function cabinMode(inside, target, climate, ac) {
+    if (climate === false) return 'off';
+    if (isNum(inside) && isNum(target)) {
+        if (inside > target + CABIN_BAND) return ac === false ? 'fan' : 'cool';
+        if (inside < target - CABIN_BAND) return 'heat';
+        return 'fan';
+    }
+    if (ac === true) return 'cool';
+    return climate === true ? 'fan' : null;
+}
+
+/**
+ * The trip average's colour band in l/100 km (T224): to 9.9 blue ('info'), 10 to 12.9 white ('text'), 13 to 15.9
+ * yellow ('warm'), from 16 red ('bad'); null without a value.
+ */
+function fuelBand(l100) {
+    if (!isNum(l100) || l100 <= 0) return null;
+    return l100 < 10 ? 'info' : l100 < 13 ? 'text' : l100 < 16 ? 'warm' : 'bad';
+}
+/** The range card's colour on a car with a tank (T224): yellow under 70 km, red under 50, else green. */
+const RANGE_WARM_KM = 70, RANGE_LOW_KM = 50;
+function tankRangeColour(km) {
+    if (!isNum(km)) return 'dim';
+    return km < RANGE_LOW_KM ? 'bad' : km < RANGE_WARM_KM ? 'warm' : 'ok';
+}
+
 /* ---------- demo ---------- */
 
 /**
@@ -402,6 +464,7 @@ const Demo = {
             outside: 2.4 - s / 600 * 0.6, volts: 12.6 + 0.02 * Math.sin(t / 7000), charge: 82, range: 410, fuelL: 41,
             doors: [], hood: false, trunk: false, windows: { open: 0, of: 4 }, locked: true, lockedAt: null,
             speed: 0, seats: { DR: 2, PS: 1 }, wheel: true, climate: true, ac: false, blower: 3, night: null,
+            cabin: 19.4, cabinSet: 22,
         };
         if (car && car.engine === false) { delete v.fuelL; v.range = 362; v.electric = { kind: 'bev', soc: 64, range: 362, charging: false }; }
         else if (car && car.hybrid) v.electric = { kind: 'phev', soc: 58, range: 22, charging: false };
@@ -450,4 +513,5 @@ module.exports = {
     MENU_FADE_MS, menuAlpha, ICE_AT, iceRisk,
     doorsOf, windowsOf, roofOf, lockOf, hoodOf, trunkOf, seatLevel, one,
     Drives, Seen, Demo, dayKey, FuelMean, FUEL_MEAN_MS, FUEL_STEP_L,
+    cabinOf, setPointOf, cabinMode, fuelBand, tankRangeColour, RANGE_WARM_KM, RANGE_LOW_KM,
 };

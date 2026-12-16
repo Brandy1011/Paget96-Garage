@@ -79,16 +79,20 @@ const INFO = {
         text: 'The voltage of the 12 V battery, from the engine unit\'s battery sensor, read only while this page is shown. Standing with the engine off, 12.4 V and more is healthy; under 12.2 V it needs a charge or a drive. While the engine runs the alternator charges it to about 14 V.\n\n' +
             'The charge in % is the car\'s own figure, when it sends one.' },
     range: { label: 'Range', title: 'How far the tank takes you', draw: A.rangeArt,
-        text: 'The range the car computes from the fuel in the tank and your recent consumption, the same as on the dash. The fuel in litres is the tank sender\'s reading, averaged over 10 seconds so it does not jump while the fuel sloshes.' },
+        text: 'The range the car computes from the fuel in the tank and your recent consumption, the same as on the dash. The fuel in litres is the tank sender\'s reading, averaged over 10 seconds so it does not jump while the fuel sloshes.\n\n' +
+            'With a tank the litres turn yellow under 70 km of range and red under 50.' },
     doors: { label: 'Doors and windows', title: 'Is everything closed?', draw: A.doorsArt,
         text: 'Each door\'s switch as the car reports it, the windows, the sunroof and the central locking when the car sends them. If a door is open, it is named here.' },
     heat: { label: 'Seats and wheel', title: 'Seat and steering wheel heating', draw: A.heatArt,
         text: 'The seat heating level of each front seat (1 to 3), and the steering wheel: a small wheel, orange while its heating is on, grey when off (with its level when the car gives one). As the climate control reports them; a car without wheel heating shows no wheel. Standby only shows them; it never switches anything.' },
     climate: { label: 'Climate', title: 'The climate control', draw: A.climateArt,
         text: 'Whether the climate control is on, the A/C compressor, and the blower level, as the car reports them.' },
+    cabin: { label: 'Cabin', title: 'How warm it is inside', draw: A.climateArt,
+        text: 'The temperature inside the car, as the climate control measures it. Its colour is what the climate does: blue while it cools the cabin to the set temperature, orange while it heats it, grey with only the fan or the climate off.\n\n' +
+            'Standby judges that from the cabin and the set temperature and the A/C, as the car reports them; a car that sends no set temperature shows blue only while the A/C is on. Standby only reads; it never sets the climate.' },
     drive: { label: 'This drive', title: 'The drive in numbers', draw: A.driveArt,
         text: 'A drive starts when the car moves and ends when it has stood for 3 minutes. The distance comes from the car\'s speed, added up many times a second. The average is the distance over the time from start to the last moment the car moved.\n\n' +
-            'Fuel is the car\'s own trip computer average (trip 1), when the car sends it.' },
+            'Fuel is the car\'s own trip computer average (trip 1), when the car sends it: blue up to 9.9 l/100 km, white to 12.9, yellow to 15.9 and red from 16.' },
     electric: { label: 'Battery', title: 'The high-voltage battery', draw: A.batteryArt,
         text: 'A plug-in hybrid\'s or an electric car\'s battery: its charge, the electric range and, while it charges, the power going in and the time to the charge target. These come from the Paget96 Garage app Electric, when it is installed; Standby asks the car nothing for them.' },
     today: { label: 'Today', title: 'Every drive of the day', draw: A.dayArt,
@@ -117,6 +121,8 @@ const deg = (c, d) => f(U.temp(c), d) + ' ' + U.tempU;
 const dist = (km, d) => f(U.dist(km), d) + ' ' + U.distU;
 /** The ice warning's words: the rule is 3 °C, said in the chosen units. */
 function iceText(r) { return r && r.level === 'possible' ? 'ice possible from ' + deg(M.ICE_AT) + ' down' : r ? r.text : ''; }
+/** The Cabin card's colour by what the climate does (model.js cabinMode). */
+const CABIN_COLOUR = { cool: 'info', heat: 'accent', fan: 'dim', off: 'dim' };
 function iceColour(t) { const r = M.iceRisk(t); return !r ? 'dim' : r.level === 'none' ? 'ok' : 'info'; }
 /** The 12 V battery's colour by lib/engine.js batteryLevel, the same levels as Health (F69). */
 function voltColour(v) { return E.batteryLevel(v) || 'dim'; }
@@ -342,7 +348,10 @@ function glanceCards(v, act, clock) {
     }
     // a range warning per drive type (F69): under 60 km with a tank, under 50 km on an electric car (lib/engine.js)
     const el = v.has('electric') && v.electric && isNum(v.electric.soc) ? v.electric : null, warnKm = E.rangeWarnKm(el ? el.kind : null);
-    if (v.has('range')) out.push({ kind: 'stat', g: { label: 'Range', value: U.dist(v.range), unit: U.distU, sub: v.has('fuelL') ? 'fuel ' + f(v.fuelL) + ' l' : 'the car\'s own estimate', color: v.range < warnKm ? 'warm' : 'ok', info: INFO.range } });
+    // with a tank the litres say it in colour too (T224): yellow under 70 km of range, red under 50
+    const tank = v.has('fuelL') && !el;
+    if (v.has('range')) out.push({ kind: 'stat', g: { label: 'Range', value: U.dist(v.range), unit: U.distU, sub: v.has('fuelL') ? 'fuel ' + f(v.fuelL) + ' l' : 'the car\'s own estimate',
+        color: tank ? M.tankRangeColour(v.range) : v.range < warnKm ? 'warm' : 'ok', info: INFO.range } });
     // the high-voltage battery (from the Electric app): charge, electric range, charging
     if (el) {
         const sub = el.charging ? 'charging' + (isNum(el.kw) ? ' ' + f(Math.abs(el.kw), 1) + ' kW' : '') + (isNum(el.eta) ? ', ' + hm(el.eta) + ' to ' + (el.target || 80) + ' %' : '')
@@ -398,7 +407,19 @@ function glanceCards(v, act, clock) {
                 UI.button(cv, x + w - 20 - bw, y + h - 62, label, act && act.noteOpen ? act.noteOpen : null, { key: 'sbpark' });
             } });
     }
-    if (v.has('climate')) {
+    if (v.has('cabin')) {
+        // the cabin temperature takes the Climate card's place (one card, so the page keeps two rows): its colour is what
+        // the climate does, blue cooling, orange heating, grey fan only or off (T248)
+        const clim = v.has('climate') ? v.climate : null, ac = v.ac === true || v.ac === false ? v.ac : null;
+        const set = isNum(v.cabinSet) ? v.cabinSet : null, mode = M.cabinMode(v.cabin, set, clim, ac);
+        const words = { cool: set !== null ? 'cooling to ' + deg(set) : 'A/C on', heat: 'heating to ' + deg(set),
+            fan: set !== null && clim !== false ? 'set to ' + deg(set) : 'fan only', off: 'climate off' };
+        const parts = [];
+        if (mode) parts.push(words[mode]);
+        if (clim !== false && isNum(v.blower)) parts.push('fan ' + v.blower);
+        out.push({ kind: 'stat', g: { label: 'Cabin', value: U.temp(v.cabin), decimals: 1, unit: U.tempU, sub: parts.join(', '),
+            color: CABIN_COLOUR[mode] || 'dim', info: INFO.cabin } });
+    } else if (v.has('climate')) {
         const parts = [];
         if (v.ac === true || v.ac === false) parts.push('A/C ' + (v.ac ? 'on' : 'off'));
         if (isNum(v.blower)) parts.push('fan ' + v.blower);
@@ -437,13 +458,14 @@ function pageDrive(cv, v, st) {
     } else {
         const rows = [['Distance', dist(s.km, 1)], ['Time', hm(s.min)]];
         if (isNum(s.avg)) rows.push(['Average', f(U.speed(s.avg), 0) + ' ' + U.speedU]);
-        if (isNum(s.fuel)) rows.push(['Fuel (trip computer)', f(s.fuel, 1) + ' l/100 km']);
+        // the average in its colour band (T224): blue to 9.9, white to 12.9, yellow to 15.9, red from 16 l/100 km
+        if (isNum(s.fuel)) { const b = M.fuelBand(s.fuel); rows.push(['Fuel (trip computer)', f(s.fuel, 1) + ' l/100 km', b && b !== 'text' ? UI.STATUS[b] : C.text]); }
         if (isNum(s.lo)) { const lo = U.temp(s.lo), hi = U.temp(s.hi); rows.push(['Outside', Math.round(lo) === Math.round(hi) ? deg(s.lo) : f(lo) + ' to ' + deg(s.hi)]); }
         rows.push(['Started', M.shortTime(s.start, st.settings.clock) + (s.live ? ', still going' : '')]);
         rows.forEach((r, i) => {
             const y = T + 76 + i * 52;
             cv.text(r[0], L + 20, y, 18, C.dim, lit);
-            cv.text(r[1], L + lw - 20, y, 22, C.text, { font: 'bold', align: 'right', literal: true });
+            cv.text(r[1], L + lw - 20, y, 22, r[2] || C.text, { font: 'bold', align: 'right', literal: true });
             if (i < rows.length - 1) cv.fillRect(L + 20, y + 22, lw - 40, 1, C.hair);
         });
     }
@@ -494,7 +516,7 @@ const TOPICS = [
     { title: 'Seconds', draw: A.colonArt,
         text: 'Small seconds beside the time, a colon that blinks, or neither. With the colon only its colour changes; the hours and the minutes keep their places.' },
     { title: 'Glance', draw: A.iceArt,
-        text: 'The car at a glance: outside with the ice warning (from 3 °C down), the 12 V battery, range, doors and windows, seat and wheel heating, and the climate. A card shows only when your car reports its value.' },
+        text: 'The car at a glance: outside with the ice warning (from 3 °C down), the 12 V battery, range, doors and windows, seat and wheel heating, and the climate, or the cabin temperature in the colour of what the climate does where your car sends it. A card shows only when your car reports its value.' },
     { title: 'Last drive', draw: A.dayArt,
         text: 'This drive (or the last one): distance, time, average, fuel and the outside temperature on the way. Today: every drive of the day on one line, kept across restarts.' },
     { title: 'Trips', draw: TP.art,

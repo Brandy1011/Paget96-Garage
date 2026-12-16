@@ -199,6 +199,68 @@ test('tank litres: a fill moves the value once its mean is far enough, an old re
     assert.strictEqual(f.push(null, 61000), 50);           // no number: nothing changes
 });
 
+test('fuel colours (T224): the average in bands, the range with a tank yellow under 70 km and red under 50', () => {
+    assert.strictEqual(M.fuelBand(8.1), 'info');
+    assert.strictEqual(M.fuelBand(9.99), 'info');
+    assert.strictEqual(M.fuelBand(10), 'text');
+    assert.strictEqual(M.fuelBand(12.9), 'text');
+    assert.strictEqual(M.fuelBand(13), 'warm');
+    assert.strictEqual(M.fuelBand(15.9), 'warm');
+    assert.strictEqual(M.fuelBand(16), 'bad');
+    assert.strictEqual(M.fuelBand(null), null);
+    assert.strictEqual(M.fuelBand(0), null);
+    assert.strictEqual(M.tankRangeColour(410), 'ok');
+    assert.strictEqual(M.tankRangeColour(70), 'ok');
+    assert.strictEqual(M.tankRangeColour(64), 'warm');
+    assert.strictEqual(M.tankRangeColour(50), 'warm');
+    assert.strictEqual(M.tankRangeColour(42), 'bad');
+    const card = (v) => P.glanceCards(Object.assign({ has: (k) => v[k] !== undefined, seats: {} }, v)).find((c) => c.g && c.g.label === 'Range');
+    assert.strictEqual(card({ range: 64, fuelL: 6.5 }).g.color, 'warm');
+    assert.strictEqual(card({ range: 42, fuelL: 4 }).g.color, 'bad');
+    assert.strictEqual(card({ range: 410, fuelL: 41 }).g.color, 'ok');
+    // without the litres the range keeps the drive type's warning (F69: under 60 km)
+    assert.strictEqual(card({ range: 64 }).g.color, 'ok');
+    assert.strictEqual(card({ range: 55 }).g.color, 'warm');
+});
+
+/* ---------- the cabin ---------- */
+
+test('cabin (T248): raw x 0.1 + 6.0 °C, 251 and up no value; the set temperature from 14 to 34, the driver first', () => {
+    assert.strictEqual(M.cabinOf({ temperatureInside: 134 }), 19.4);
+    assert.strictEqual(M.cabinOf([{ temperatureInside: 0 }]), 6);
+    assert.strictEqual(M.cabinOf({ temperatureInside: 250 }), 31);
+    assert.strictEqual(M.cabinOf({ temperatureInside: 251 }), null);
+    assert.strictEqual(M.cabinOf({}), null);
+    assert.strictEqual(M.setPointOf({ temperature: 22 }), 22);
+    assert.strictEqual(M.setPointOf({ temperature: 254 }), null);          // out of 14..34: no value
+    assert.strictEqual(M.setPointOf([{ operationZone: 'PASSENGER', temperature: 19 }, { operationZone: 'DRIVER', temperature: 21.5 }]), 21.5);
+    assert.strictEqual(M.setPointOf([{ operationZone: 'REAR', temperature: 18 }, { operationZone: 'ALL_ZONES', temperature: 23 }]), 23);
+    assert.strictEqual(M.setPointOf({ temperatureInside: 20 }), null);     // the cabin's own temperature is no set point
+});
+
+test('cabin (T248): blue cooling, orange heating, grey fan only or off', () => {
+    assert.strictEqual(M.cabinMode(24.8, 21, true, true), 'cool');
+    assert.strictEqual(M.cabinMode(24.8, 21, true, false), 'fan');        // warmer than set, no A/C: the fan only
+    assert.strictEqual(M.cabinMode(19.4, 22, true, false), 'heat');
+    assert.strictEqual(M.cabinMode(21.2, 21, true, true), 'fan');         // at the set temperature: holding
+    assert.strictEqual(M.cabinMode(19.4, 22, false, false), 'off');
+    assert.strictEqual(M.cabinMode(24, null, null, true), 'cool');        // no set temperature: blue only with the A/C on
+    assert.strictEqual(M.cabinMode(24, null, true, false), 'fan');
+    assert.strictEqual(M.cabinMode(24, null, null, null), null);
+    // the card takes the Climate card's place, so the page keeps its count
+    const v = M.Demo.values(at(21, 47).getTime()); v.has = (k) => v[k] !== undefined && v[k] !== null;
+    const cards = P.glanceCards(v), cab = cards.find((c) => c.g && c.g.label === 'Cabin');
+    assert.ok(cab, 'a Cabin card');
+    assert.ok(!cards.some((c) => c.label === 'Climate'), 'no Climate card beside it');
+    assert.strictEqual(cab.g.color, 'accent');
+    assert.ok(/heating to 22 °C/.test(cab.g.sub) && /fan 3/.test(cab.g.sub), cab.g.sub);
+    const off = P.glanceCards(Object.assign({}, v, { climate: false })).find((c) => c.g && c.g.label === 'Cabin');
+    assert.strictEqual(off.g.color, 'dim'); assert.strictEqual(off.g.sub, 'climate off');
+    // a car without the cabin temperature keeps the Climate card
+    const old = Object.assign({}, v, { cabin: null }); old.has = (k) => old[k] !== undefined && old[k] !== null;
+    assert.ok(P.glanceCards(old).some((c) => c.label === 'Climate'));
+});
+
 /* ---------- drives ---------- */
 
 test('drives: a car gone silent while moving ends its drive at its last sign of life, not joined to the next (F276)', () => {

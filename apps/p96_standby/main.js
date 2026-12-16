@@ -15,6 +15,7 @@
  *   Vehicle.statusDayNightChangeOver                     the car's day / night, for the night colour
  *   DoorsWindowsRoofMirrors.CentralLockingSystemAndPanelStatus   doors (windows and lock when present)
  *   Climate.statusSeatHeatingDR / PS, SteeringWheelClimate.heatingState, ClimateMaster, Climate2   comfort states
+ *   Climate2.statusTemperatureInside, ClimateMaster.statusTemperature   the cabin temperature and the set one (Cabin card)
  *   VehicleCondition.VehicleCondition                    locked and left: no request at all, so the car can sleep; the ignition
  *                                                        off after a drive: the parking note's card (parked.js, kept here only)
  * From the Electric app (lib/engine.js electricShare, a file it writes): a hybrid's or an electric car's charge, electric
@@ -105,7 +106,8 @@ mgu.run({
 
         /* ---------- live values ---------- */
         const live = { outside: null, volts: null, charge: null, range: null, fuelL: null, fuelAvg: null, speed: null, carNight: null,
-            odo: null, doors: null, windows: null, locked: null, seats: {}, wheel: null, climate: null, ac: null, blower: null, left: false, cond: null, electric: null };
+            odo: null, doors: null, windows: null, locked: null, seats: {}, wheel: null, climate: null, ac: null, blower: null, left: false, cond: null, electric: null,
+            cabin: null, cabinSet: null };
         const hist = { outside: [], volts: [], seq: 0 };
         let lastCar = 0;
         const fuelMean = new M.FuelMean();
@@ -178,11 +180,17 @@ mgu.run({
             ['de.bmw.infotainment.climate.climatemaster.ClimateMaster', {
                 statusClimateSystemOn: (v) => { const on = anyOn(v, 'airConditioningOn'); if (on !== null) put('climate', on); },
                 statusAirCondAC: (v) => { const on = anyOn(v, 'acButton'); if (on !== null) live.ac = on; },
+                // the set temperature, the driver's zone first (model.js setPointOf): the Cabin card's colour
+                statusTemperature: (v) => { const s = M.setPointOf(v); if (s !== null) live.cabinSet = s; },
             }],
-            ['de.bmw.infotainment.climate.Climate2', { statusAirConditionDRStatus: (v) => {
-                const b = M.one(v, 'statusBlowerSettingDR');
-                if (typeof b === 'number' && b < 255) live.blower = b;
-            } }],
+            ['de.bmw.infotainment.climate.Climate2', {
+                statusAirConditionDRStatus: (v) => {
+                    const b = M.one(v, 'statusBlowerSettingDR');
+                    if (typeof b === 'number' && b < 255) live.blower = b;
+                },
+                // the cabin temperature (I183): raw x 0.1 + 6.0 °C, 251 and up no value
+                statusTemperatureInside: (v) => { const c = M.cabinOf(v); if (c !== null) put('cabin', c); },
+            }],
             ['de.bmw.infrastructure.VehicleCondition', {
                 // 1 to 3: parked, nobody in the car; a car may send only one of the two fields (kit/sleep.js)
                 // and 5 or 12 (ignition off, drive ended) after a drive: the parking note's card (parked.js)

@@ -31,14 +31,17 @@ reads.
 - **Glance:** outside with the ice warning (possible from 3 °C down, likely from 0 °C down), the 12 V
   battery, range and fuel, doors (the windows, the sunroof and the lock where the car sends them), seat heating (a level per
   seat) and the steering wheel (a small wheel, orange while its heating is on, shown only when the car has
-  wheel heating), and the climate (on or off, A/C, fan). On a plug-in hybrid or an electric car with
+  wheel heating), and the climate (on or off, A/C, fan). Where the car sends the cabin temperature, a Cabin card takes
+  the climate's place: the temperature inside, blue while the climate cools to the set temperature, orange while it heats,
+  grey with the fan only or the climate off. On a plug-in hybrid or an electric car with
   the Electric app installed, also its battery: the charge, the electric range and, while charging, the
   power and the time to the charge target (Standby reads them from Electric and asks the car nothing).
-  The range turns amber under 60 km with a tank, under 50 km on an electric car.
+  With a tank the range and its litres turn yellow under 70 km and red under 50 km; without the litres the range turns
+  amber under 60 km, under 50 km on an electric car.
   After a drive, a Parked here card: tap Write and type where you left the car (the level, the spot, the street, up to
   100 characters) on the screen's keyboard. The Clock shows the note above the time until the car drives off.
 - **Last drive:** this drive, or the last one: distance, time, average, the trip computer's fuel
-  figure and the outside temperature on the way. Today: every drive of the day on one line.
+  figure (blue up to 9.9 l/100 km, white to 12.9, yellow to 15.9, red from 16) and the outside temperature on the way. Today: every drive of the day on one line.
 - **Trips:** a trip book that writes itself. Every drive with its date, time, distance and, from 2 litres on, the fuel; the
   distance of the last six months; and the distance, litres and consumption since you last refuelled. The newest 400 trips are
   kept on the head unit and go nowhere else. For this Standby now starts with the head unit.
@@ -50,7 +53,7 @@ Every card has an (i) that explains it, and How to use walks through the app.
 Only broadcast signals, except one read: the outside temperature, the 12 V charge (CDS), range and
 fuel in the tank, the odometer and the trip computer's average (KombiIF), speed (Vehicle2), the car's day or night
 (Vehicle), the door switches (DoorsWindowsRoofMirrors), seat heating (Climate), steering wheel heating,
-the climate control and A/C (ClimateMaster), the blower (Climate2) and whether the car is locked and
+the climate control, A/C and the set temperature (ClimateMaster), the blower and the cabin temperature (Climate2) and whether the car is locked and
 left or has its ignition off after a drive (VehicleCondition). The 12 V voltage has no broadcast signal, so it is read from the engine
 unit's battery sensor (22 5853), or where a car has none (diesels, some M engines, electric cars) from the supply of the
 engine, gearbox or high-voltage battery unit (22 F442), through the kit's read-only link, every 10 seconds and only while
@@ -131,7 +134,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_standby/howto/glance.gif" width="400" alt="Glance"></td>
-<td><b>6. Glance</b><br><br>The car at a glance: outside with the ice warning (from 3 °C down), the 12 V battery, range, doors and windows, seat and wheel heating, and the climate. A card shows only when your car reports its value.</td>
+<td><b>6. Glance</b><br><br>The car at a glance: outside with the ice warning (from 3 °C down), the 12 V battery, range, doors and windows, seat and wheel heating, and the climate, or the cabin temperature in the colour of what the climate does where your car sends it. A card shows only when your car reports its value.</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_standby/howto/last-drive.gif" width="400" alt="Last drive"></td>

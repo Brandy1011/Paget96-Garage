@@ -57,9 +57,10 @@
       ]
     },
     "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
-      "_optional": "climate control and A/C on or off, and the wheel heating level; requestSteeringWheelHeating only on a press of a favourite button with When Standby opens set (off by default)",
+      "_optional": "climate control and A/C on or off, the set temperature, and the wheel heating level; requestSteeringWheelHeating only on a press of a favourite button with When Standby opens set (off by default)",
       "statusClimateSystemOn": "rs",
       "statusAirCondAC": "rs",
+      "statusTemperature": "rs",
       "statusSteeringWheelHeating": "rs",
       "statusAvailableSteeringWheelHeating": "rs",
       "_methods": [
@@ -67,8 +68,9 @@
       ]
     },
     "de.bmw.infotainment.climate.Climate2": {
-      "_optional": "the blower level",
-      "statusAirConditionDRStatus": "rs"
+      "_optional": "the blower level and the cabin temperature",
+      "statusAirConditionDRStatus": "rs",
+      "statusTemperatureInside": "rs"
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "_optional": "the car locked and left: no request to any unit, so it can sleep; the ignition off after a drive: the parking note card",
