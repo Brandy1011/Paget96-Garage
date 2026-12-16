@@ -16,6 +16,7 @@
  *   DoorsWindowsRoofMirrors.CentralLockingSystemAndPanelStatus   doors (windows and lock when present)
  *   Climate.statusSeatHeatingDR / PS, SteeringWheelClimate.heatingState, ClimateMaster, Climate2   comfort states
  *   Climate2.statusTemperatureInside, ClimateMaster.statusTemperature   the cabin temperature and the set one (Cabin card)
+ *   CDS.statusEngineSpeed2                               the engine speed, for the valet log only (valet.js)
  *   VehicleCondition.VehicleCondition                    locked and left: no request at all, so the car can sleep; the ignition
  *                                                        off after a drive: the parking note's card (parked.js, kept here only)
  * From the Electric app (lib/engine.js electricShare, a file it writes): a hybrid's or an electric car's charge, electric
@@ -42,6 +43,7 @@ const Trips = require('./trips');
 const PK = require('./parked');
 const WH = require('./wheelheat');
 const { WheelHeat } = WH;
+const VL = require('./valet');
 
 const HIST_MS = 10000, HIST_N = 60;          // 10 minutes of outside and battery, one sample each 10 s
 const VOLT_MS = 10000;
@@ -80,6 +82,9 @@ mgu.run({
         // the parking note (parked.js): kept here only, never written to the log
         const parked = new PK.Parked(saved.parked);
         let demoPark = null;
+        // the valet log (T188, valet.js): kept here only, the PIN as a salted hash, never written to the log
+        const valet = new VL.Valet(saved.valet);
+        let demoValet = null;
         // the trip book in its own file: written when a drive ends or the tank changes, not every minute
         const BOOK = path.join(ctx.dataDir, 'trips.json');
         let savedBook = null;
@@ -96,9 +101,9 @@ mgu.run({
         let dirty = false;
         function save() {
             saveBook();
-            if (!dirty && !seen.dirty && !parked.dirty) return;
-            dirty = false; seen.dirty = false; parked.dirty = false;
-            const text = JSON.stringify({ seen: seen.list(), drives: drives.toJSON(), parked: parked.toJSON() });
+            if (!dirty && !seen.dirty && !parked.dirty && !valet.dirty) return;
+            dirty = false; seen.dirty = false; parked.dirty = false; valet.dirty = false;
+            const text = JSON.stringify({ seen: seen.list(), drives: drives.toJSON(), parked: parked.toJSON(), valet: valet.toJSON() });
             if (text === written) return;   // nothing changed since the last write: spare the head unit's storage
             try { durable.writeWhole(FILE, text); written = text; }
             catch (e) { log.warn('save: ' + e); }
@@ -107,7 +112,8 @@ mgu.run({
         /* ---------- live values ---------- */
         const live = { outside: null, volts: null, charge: null, range: null, fuelL: null, fuelAvg: null, speed: null, carNight: null,
             odo: null, doors: null, windows: null, locked: null, seats: {}, wheel: null, climate: null, ac: null, blower: null, left: false, cond: null, electric: null,
-            cabin: null, cabinSet: null };
+            cabin: null, cabinSet: null, rpm: null };
+        let rpmAt = 0;
         const hist = { outside: [], volts: [], seq: 0 };
         let lastCar = 0;
         const fuelMean = new M.FuelMean();
@@ -134,6 +140,12 @@ mgu.run({
             ['de.bmw.infotainment.vehicle.CDS', { statusBattery2: (v) => {
                 const c = v && v.conditionBatteryChargingCondition;
                 if (typeof c === 'number' && c >= 0 && c <= 100) put('charge', c);
+            },
+            // the engine speed, for the valet log only (raw x 0.25 rpm, 65535 no value)
+            statusEngineSpeed2: (v) => {
+                const r = v && v.actualValueRPMEngineCrankshaft;
+                live.rpm = typeof r === 'number' && r >= 0 && r < 65535 && r * 0.25 <= 12000 ? r * 0.25 : null;
+                rpmAt = now();
             } }],
             ['de.bmw.infotainment.KombiIF', {
                 statusRangeTankStatus: (v) => {
@@ -263,7 +275,9 @@ mgu.run({
                 if (c) c.odo1 = live.odo;
                 if (was && !c) ended(was);
                 parked.feed(t, drives.cur, live.cond);
-                if (parked.dirty) save();    // the card came or went: kept at once, the head unit may switch off soon
+                // the valet log: the speed as the drives take it, the engine speed while the car still talks
+                if (valet.on) valet.feed(t, speedNow(t), t - busAt <= BUS_QUIET_MS && t - rpmAt <= SPEED_OLD_MS ? live.rpm : null);
+                if (parked.dirty || valet.dirty) save();    // the card came or went, a limit passed: kept at once, the head unit may switch off soon
             }
             const m = mono();
             if (!histAt || m - histAt >= HIST_MS) {
@@ -285,6 +299,13 @@ mgu.run({
             return demoPark;
         }
         const parkShown = () => (val('parkNote') !== false ? park().shown() : null);
+        /** The valet log: the car's, or the demo's (in memory only). */
+        function vlt() {
+            if (!usingDemo()) return valet;
+            if (!demoValet) demoValet = VL.demo(now());
+            return demoValet;
+        }
+        const limits = () => ({ speed: val('valetSpeed'), rpm: val('valetRpm'), dist: val('valetDist') });
 
         /* ---------- the values the pages draw ---------- */
         function values(t) {
@@ -295,12 +316,14 @@ mgu.run({
                 d.voltsHist = hist.volts.length > 1 ? hist.volts : [d.volts, d.volts];
                 d.book = M.Demo.book(t, demoCar()); d.drives = demoDrives; d.histSeq = hist.seq;
                 d.parked = parkShown();
+                d.valet = vlt().report();
                 d.has = (k) => d[k] !== undefined && d[k] !== null;
                 return d;
             }
             const v = Object.assign({}, live);
             v.outsideHist = hist.outside; v.voltsHist = hist.volts; v.histSeq = hist.seq; v.drives = drives; v.book = book;
             v.parked = parkShown();
+            v.valet = valet.report();
             v.has = (k) => seen.has(k) && live[k] !== null && live[k] !== undefined;
             return v;
         }
@@ -322,6 +345,33 @@ mgu.run({
             noteSave: () => { if (st.noteEdit) { park().write(st.noteEdit.text); st.noteEdit = null; save(); touch(); } },
             noteCancel: () => { st.noteEdit = null; touch(); },
             noteRemove: () => { park().remove(); st.noteEdit = null; save(); touch(); },
+            // the valet log's PIN pad (pages.js pinDialog): the digits live in st.pin until OK, never in the log
+            valetOn: () => { if (!vlt().on) { st.pin = { mode: 'new', text: '', first: null, msg: '' }; touch(); } },
+            valetOff: () => { if (vlt().on) { st.pin = { mode: 'stop', text: '', msg: '' }; touch(); } },
+            valetClear: () => { if (vlt().clear()) save(); touch(); },
+            pinKey: (k) => {
+                const p = st.pin;
+                if (!p) return;
+                if (k === 'delete') p.text = p.text.slice(0, -1);
+                else if (/^[0-9]$/.test(k) && p.text.length < 4) p.text += k;
+                touch();
+            },
+            pinCancel: () => { st.pin = null; touch(); },
+            pinOk: () => {
+                const p = st.pin, v = vlt();
+                if (!p) return;
+                touch();
+                if (p.mode !== 'stop' && p.text.length !== 4) { p.msg = 'Four digits'; return; }
+                if (p.mode === 'new') { st.pin = { mode: 'again', text: '', first: p.text, msg: '' }; return; }
+                if (p.mode === 'again') {
+                    if (p.text !== p.first) { st.pin = { mode: 'new', text: '', first: null, msg: 'The two differed' }; return; }
+                    v.start(p.text, limits(), now()); st.pin = null; save(); return;
+                }
+                const r = v.stop(p.text, now(), mono());
+                if (r === 'ok') { st.pin = null; save(); return; }
+                p.text = '';
+                p.msg = r === 'wait' || v.waitS(mono()) > 0 ? '' : 'Wrong PIN, ' + v.triesLeft() + ' left';
+            },
         };
         ui.onClick('BTN_PAGE', () => go(st.tab + 1));
         ui.onClick('BTN_PREV', () => go(st.tab - 1));
@@ -368,8 +418,10 @@ mgu.run({
             const tick = st.page === 'main' && st.tab === 0 && st.settings.secs !== 'none' ? Math.floor(t / 1000) : 0;
             const msgA = st.wheelMsg ? UI.anim('sbwheelmsg', t - st.wheelMsg.t < 4000 ? 1 : 0, 250) : 0;
             // the open keyboard's text and the parking note: a key press or a new card shows at once
+            // the PIN pad: its countdown after 5 wrong PINs; only the number of digits goes into the signature
+            if (st.pin) st.pin.wait = vlt().waitS(mono());
             const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, tick, st.hasWheel, st.wheelMsg && st.wheelMsg.text, Math.round(msgA * 20),
-                st.noteEdit, parkShown()]);
+                st.noteEdit, parkShown(), st.pin && [st.pin.mode, st.pin.text.length, st.pin.msg, st.pin.wait], vlt().sig()]);
             if (!UI.frameDue(sig, t)) return;
             const v = values(t);
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));

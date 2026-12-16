@@ -45,12 +45,16 @@ reads.
 - **Trips:** a trip book that writes itself. Every drive with its date, time, distance and, from 2 litres on, the fuel; the
   distance of the last six months; and the distance, litres and consumption since you last refuelled. The newest 400 trips are
   kept on the head unit and go nowhere else. For this Standby now starts with the head unit.
+- **Valet:** a valet log. Before you hand the car to a valet or a garage, tap Valet on and choose a 4 digit PIN. While it
+  is on, Standby notes the top speed, the top engine speed, the distance driven and every time a limit was passed (speed,
+  engine speed, distance driven), with its peak and how long it lasted. Back at the car, Valet off and the PIN show the
+  log and switch it off; Clear the log empties it. Five wrong PINs, then a minute's wait.
 
 Every card has an (i) that explains it, and How to use walks through the app.
 
 ## What it reads from the car
 
-Only broadcast signals, except one read: the outside temperature, the 12 V charge (CDS), range and
+Only broadcast signals, except one read: the outside temperature, the 12 V charge and the engine speed for the valet log (CDS), range and
 fuel in the tank, the odometer and the trip computer's average (KombiIF), speed (Vehicle2), the car's day or night
 (Vehicle), the door switches (DoorsWindowsRoofMirrors), seat heating (Climate), steering wheel heating,
 the climate control, A/C and the set temperature (ClimateMaster), the blower and the cabin temperature (Climate2) and whether the car is locked and
@@ -78,6 +82,9 @@ A card, a row or a small value appears only once your car has sent its value.
   says; a car that does not send it gets the card once it has stood for 3 minutes, or when Standby stops. The note is
   kept in the app's data folder only, never in the log or a report. The keyboard has digits, letters A to Z and a dash.
 - Last drive keeps today's drives, Trips the newest 400 and two years of months, both in the app's data folder.
+- The valet log keeps its PIN only as a salted hash, and the log in the app's data folder, never in the log or a report.
+  No position is read: its distance is the one driven, from the speed. Its limits are in km/h, rpm and metres, taken when
+  it goes on. It is a log, not a lock: it notes what happened and stops nothing. Nothing has been tested on a car yet.
 - The head unit sends no word before it switches off, so a drive is saved every minute and the last minute can be missing;
   such a drive goes into Trips at the next start. The head unit's clock can be wrong for a few seconds after a start: a drive
   moves with the clock when it is set, and nothing is dated by a clock before 2025.
@@ -103,6 +110,7 @@ broadcasts. On an electric car the range card has no fuel line. Settings, Demo c
 - **Hide the menu after:** 5, 10 or 30 seconds, or Never.
 - **Trip book:** on or off. Off, no new trip is written down; those already there stay.
 - **Parking note:** on or off, on by default. Off, Glance has no Parked here card and the Clock no note.
+- **Valet log: speed, engine speed, distance:** the limits, 45 km/h, 3500 rpm and 500 m driven by default.
 - **Units:** Metric, Metric with psi, Mph with °C or Imperial, one setting shared with the other Garage apps. The outside
   temperature, range, distances and the average speed follow it; the ice warning still goes by 3 °C and 0 °C.
 
@@ -154,7 +162,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_standby/howto/read-only.gif" width="400" alt="Read only"></td>
-<td><b>11. Read only</b><br><br>Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit's battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.</td>
+<td><b>11. Read only</b><br><br>Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit's battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.<br><br>The Valet tab notes the speed, the engine speed and the distance while the car is with a valet, behind a PIN of yours, on this head unit only.</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/howto/demo-data.gif" width="400" alt="Demo data"></td>

@@ -261,6 +261,87 @@ test('cabin (T248): blue cooling, orange heating, grey fan only or off', () => {
     assert.ok(P.glanceCards(old).some((c) => c.label === 'Climate'));
 });
 
+/* ---------- the valet log (T188) ---------- */
+
+const VL = require(path.join(APP, 'valet'));
+test('valet: a PIN of 4 digits switches it on, kept only as a salted hash; the limits are taken then', () => {
+    const v = new VL.Valet(null, () => 'ab12');
+    assert.strictEqual(v.start('12a4', {}, 1000), false);
+    assert.strictEqual(v.start('123', {}, 1000), false);
+    assert.ok(v.start('1234', { speed: 60, rpm: 99999, dist: '1000' }, 1000));
+    assert.deepStrictEqual(v.limits, { speed: 60, rpm: 3500, dist: 1000 });     // out of range: the default
+    const j = JSON.stringify(v.toJSON());
+    assert.ok(!/1234/.test(j), 'no PIN digits in what is saved');
+    assert.ok(/"salt":"ab12"/.test(j) && /"hash":"[0-9a-f]{64}"/.test(j));
+    assert.strictEqual(v.start('5678', {}, 2000), false, 'no second start while on');
+    const back = new VL.Valet(JSON.parse(j));
+    assert.ok(back.on);
+    assert.strictEqual(back.check('1234', 0), 'ok');
+});
+test('valet: 5 wrong PINs, then 60 s before the next try; the right PIN switches it off and the log shows', () => {
+    const v = new VL.Valet(null);
+    v.start('2468', {}, 0);
+    for (let i = 0; i < 4; i++) assert.strictEqual(v.stop('0000', 1000, 1000), 'wrong');
+    assert.strictEqual(v.triesLeft(), 1);
+    assert.strictEqual(v.stop('1111', 1000, 1000), 'wrong');
+    assert.strictEqual(v.waitS(1000), 60);
+    assert.strictEqual(v.stop('2468', 2000, 30000), 'wait', 'even the right PIN waits');
+    assert.ok(v.on && !v.hasLog());
+    assert.strictEqual(v.stop('2468', 70000, 61001), 'ok');
+    assert.ok(!v.on && v.hasLog());
+    assert.strictEqual(v.toJSON().hash, null);
+    assert.ok(v.clear() && !v.hasLog());
+});
+test('valet: top speed and engine speed, the distance driven, each limit passed with its peak and length', () => {
+    const v = new VL.Valet(null), t0 = 1e12;
+    v.start('1234', { speed: 45, rpm: 3500, dist: 500 }, t0);
+    let t = t0;
+    const run = (secs, kmh, rpm) => { for (let i = 0; i < secs; i++) { t += 1000; v.feed(t, kmh, rpm); } };
+    run(30, 30, 2000);                 // about 250 m at 30 km/h; about 940 m in all
+    run(20, 60, 3000);                 // over 45 km/h for 20 s
+    run(10, 40, 3900);                 // back under 45; over 3500 rpm for 10 s
+    run(30, 30, 1500);
+    const r = v.report();
+    assert.strictEqual(r.top.speed, 60); assert.strictEqual(r.top.rpm, 3900);
+    assert.ok(r.km > 0.9 && r.km < 1, String(r.km));
+    const sp = r.events.find((e) => e.kind === 'speed'), rp = r.events.find((e) => e.kind === 'rpm'), di = r.events.find((e) => e.kind === 'dist');
+    assert.strictEqual(sp.peak, 60); assert.strictEqual(sp.ms, 20000);
+    assert.strictEqual(rp.peak, 3900); assert.strictEqual(rp.ms, 10000);
+    assert.ok(di && di.end === null && di.peak > 700, 'the distance stays passed to the end');
+    assert.strictEqual(r.events.filter((e) => e.kind === 'speed').length, 1);
+    v.feed(t + 1000, null, null);      // the car silent: nothing breaks, nothing added
+    assert.strictEqual(v.stop('1234', t + 5000, 0), 'ok');
+    assert.ok(v.report().events.every((e) => e.end !== null));
+    // a restart while on keeps the log and its open excess
+    const w = new VL.Valet(null); w.start('1234', { speed: 45 }, t0); w.feed(t0 + 1000, 50, null); w.feed(t0 + 2000, 55, null);
+    const w2 = new VL.Valet(JSON.parse(JSON.stringify(w))); w2.feed(t0 + 3000, 70, null);
+    assert.strictEqual(w2.report().events.length, 1); assert.strictEqual(w2.report().events[0].peak, 70);
+});
+test('valet: the page draws off, on, the log and the PIN pad; every pad key is a target', () => {
+    const base = { has: () => false, drives: new M.Drives(), seats: {} }, now = at(21, 47).getTime();
+    const st = Object.assign({}, baseSt, { tab: 4 });
+    const pact = Object.assign({}, ACT, { pinKey() {}, pinOk() {}, pinCancel() {}, valetOn() {}, valetOff() {}, valetClear() {} });
+    const draw = (valet, extra) => { const rec = new Recorder(1600, 520); P.draw(rec, Object.assign({}, base, { valet: valet }), Object.assign({}, st, extra || {}), 1, pact); return rec; };
+    draw(new VL.Valet(null).report());
+    const on = new VL.Valet(null); on.start('1234', {}, now); draw(on.report());
+    draw(VL.demo(now).report());
+    const empty = new VL.Valet(null); empty.start('1234', {}, now); empty.stop('1234', now + 60000, 0); draw(empty.report());
+    // the pad opens over the motion's time, as the parking note's keyboard: frames a 60th of a second apart
+    const clock = Date.now, from = clock();
+    let rec;
+    try {
+        for (let i = 0; i < 30; i++) { Date.now = () => from + i * 1000 / 60; rec = draw(on.report(), { pin: { mode: 'stop', text: '12', msg: 'Wrong PIN, 4 left' } }); }
+    } finally { Date.now = clock; }
+    for (let k = 0; k <= 9; k++) assert.ok(rec.targets.some((q) => q.key === 'sbpin|' + k), 'key ' + k);
+    assert.ok(rec.targets.some((q) => q.key === 'sbpin|delete'));
+    // closed again, to its end: the next test's pages are pressable
+    try {
+        for (let i = 0; i < 40; i++) { Date.now = () => from + 1000 + i * 1000 / 60; draw(on.report()); }
+    } finally { Date.now = clock; }
+    assert.strictEqual(P.TABS[4], 'Valet');
+    ['valetSpeed', 'valetRpm', 'valetDist'].forEach((k) => assert.ok(P.DEFAULTS[k] !== undefined, k));
+});
+
 /* ---------- drives ---------- */
 
 test('drives: a car gone silent while moving ends its drive at its last sign of life, not joined to the next (F276)', () => {
@@ -342,7 +423,7 @@ test('drives: a clock not yet set or set while driving (F204)', () => {
 const ACT = { tab() {}, help() {}, settings() {}, back() {}, topic() {}, set() {}, wake() {} };
 function drawAll(v, st) {
     const out = [];
-    [0, 1, 2, 3].forEach((tab) => {
+    [0, 1, 2, 3, 4].forEach((tab) => {
         const rec = new Recorder(1600, 520);
         P.draw(rec, v, Object.assign({}, st, { tab: tab }), 1, ACT);
         out.push(rec);
@@ -434,7 +515,7 @@ test('pages: the Seats and wheel card draws the wheel only when the car reports 
 test('pages: Settings and How to use draw', () => {
     const v = { has: () => false, drives: new M.Drives(), seats: {} };
     ['settings', 'help'].forEach((p) => { const rec = new Recorder(1600, 520); P.draw(rec, v, Object.assign({}, baseSt, { page: p }), 1, ACT); });
-    assert.deepStrictEqual(P.APP_ROWS.map((r) => r.key), ['clock', 'night', 'nightLook', 'bright', 'under', 'secs', 'menuDelay', 'trips', 'parkNote', 'openWheel', 'units']);
+    assert.deepStrictEqual(P.APP_ROWS.map((r) => r.key), ['clock', 'night', 'nightLook', 'bright', 'under', 'secs', 'menuDelay', 'trips', 'parkNote', 'openWheel', 'valetSpeed', 'valetRpm', 'valetDist', 'units']);
 });
 
 /* ---------- the parking note (parked.js) ---------- */

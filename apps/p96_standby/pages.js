@@ -30,6 +30,7 @@ const A = require('./art');
 const M = require('./model');
 const TP = require('./tripspage');
 const PK = require('./parked');
+const VL = require('./valet');
 const E = (function () { try { return require('./garage_engine'); } catch (e) { return require('../../lib/engine'); } })();
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 // the shared Units choice (lib/units.js, T52), set each frame by draw(): values stay metric, only the screen converts
@@ -38,7 +39,8 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN, CW = R 
 const isNum = M.isNum;
 const lit = { literal: true };
 const TITLE = 'STANDBY';
-const TABS = ['Clock', 'Glance', 'Last drive', 'Trips'];
+const TABS = ['Clock', 'Glance', 'Last drive', 'Trips', 'Valet'];
+const distWord = (m) => (m >= 1000 ? m / 1000 + ' km' : m + ' m');
 
 const APP_ROWS = [
     { key: 'clock', label: 'Clock', hint: '24 hours, or 12 with AM and PM', type: 'choice', default: '24',
@@ -61,6 +63,13 @@ const APP_ROWS = [
     // Off: nothing is sent
     { key: 'openWheel', label: 'When Standby opens', hint: 'Put Standby on a favourite button: one press switches the wheel heating', type: 'choice', default: 'none',
         options: [['none', 'Nothing'], ['toggle', 'Wheel heating on / off'], ['on', 'Wheel heating on']], wheel: true },
+    // the valet log's limits (T188, valet.js): taken when it goes on, so a change meanwhile does not touch a running log
+    { key: 'valetSpeed', label: 'Valet log: speed', hint: 'Taken when the valet log goes on', type: 'choice', default: VL.LIMITS.speed.def,
+        options: VL.LIMITS.speed.options.map((n) => [n, n + ' km/h']) },
+    { key: 'valetRpm', label: 'Valet log: engine speed', hint: 'Taken when the valet log goes on', type: 'choice', default: VL.LIMITS.rpm.def,
+        options: VL.LIMITS.rpm.options.map((n) => [n, n + ' rpm']) },
+    { key: 'valetDist', label: 'Valet log: distance', hint: 'Driven since it went on', type: 'choice', default: VL.LIMITS.dist.def,
+        options: VL.LIMITS.dist.options.map((n) => [n, distWord(n)]) },
     // the one Units choice of every Garage app (lib/units.js, T52)
     UNITS.ROW,
 ];
@@ -104,6 +113,10 @@ const INFO = {
     parked: { label: 'Parked here', title: 'Where did I leave the car?', draw: A.doorsArt,
         text: 'After a drive, write where you parked: the level, the spot, the street. Up to 100 characters, typed on the screen. The note is kept with the time and the distance of the drive before it, on this head unit only, and nothing is sent.\n\n' +
             'The card comes once the car has really driven and then stands with the ignition off, or has stood for 3 minutes; never while it is only parked with the climate on. The next drive ends the note.' },
+    valet: { label: 'Valet log', title: 'What happened while you were away', draw: A.driveArt,
+        text: 'Before you hand the car to a valet or a garage, tap Valet on and choose a 4 digit PIN. While it is on, Standby notes the top speed, the top engine speed, the distance driven, and every time a limit was passed: with its peak and how long it lasted.\n\n' +
+            'Back at the car, tap Valet off and type the PIN: the log shows and the valet log is off. Five wrong PINs, then a minute\'s wait. The limits are in Settings and are taken when it goes on.',
+        note: 'The PIN is kept only as a salted hash. The log stays on this head unit and nothing is sent; no position is read, the distance is the one driven.' },
     refuel: { label: 'Since refuelling', title: 'What this tank gives', draw: A.rangeArt,
         text: 'A refuelling is the tank rising by 5 litres or more and staying there for two minutes, so a car parked on a slope does not count as one. From then on: the distance, the litres used and, from 5 litres on, the consumption.' },
 };
@@ -501,6 +514,105 @@ function pageTrips(cv, v, st) {
         info: { list: INFO.trips, month: INFO.months, fuel: INFO.refuel } });
 }
 
+/* ---------- Valet (T188) ---------- */
+
+/** A button with its right edge at right; returns its width. */
+function btnAt(cv, right, y, label, fn, key, opts) {
+    const bw = Math.ceil(cv.textWidth(label, 17, { font: 'label' })) + 48;
+    UI.button(cv, right - bw, y, label, fn || null, Object.assign({ key: key }, opts || {}));
+    return bw;
+}
+function msWord(ms) {
+    const s = Math.max(1, Math.round(ms / 1000));
+    return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '') : hm(s / 60);
+}
+/** One excess in words: what, when, how long, its peak. */
+function valetEvent(e, lim, time) {
+    if (e.kind === 'speed') return [time(e.at) + '  speed over ' + f(U.speed(lim.speed)) + ' ' + U.speedU, 'for ' + msWord(e.ms) + ', peak ' + f(U.speed(e.peak)) + ' ' + U.speedU];
+    if (e.kind === 'rpm') return [time(e.at) + '  engine over ' + lim.rpm + ' rpm', 'for ' + msWord(e.ms) + ', peak ' + f(e.peak) + ' rpm'];
+    return [time(e.at) + '  more than ' + distWord(lim.dist) + ' driven', 'in all ' + dist(e.peak / 1000, 1)];
+}
+const limitsWord = (l) => f(U.speed(l.speed)) + ' ' + U.speedU + ', ' + l.rpm + ' rpm, ' + distWord(l.dist) + ' driven';
+
+function pageValet(cv, v, st, act) {
+    const r = v.valet, time = (ms) => M.shortTime(ms, st.settings.clock), H = UI.hh();
+    if (!r) return;
+    if (r.on || !isNum(r.since)) {
+        UI.card(cv, L, T, CW, H, 'Valet log', { info: INFO.valet });
+        const cx = L + 40;
+        cv.text(r.on ? 'On since ' + time(r.since) : 'Off', cx, T + 104, 40, r.on ? C.orange : C.text, { font: 'bold', literal: true });
+        const lim = r.on ? r.limits : { speed: st.settings.valetSpeed, rpm: st.settings.valetRpm, dist: st.settings.valetDist };
+        cv.text('Limits: ' + limitsWord(lim), cx, T + 150, 20, C.text, lit);
+        cv.text(r.on ? 'The log shows when your PIN is typed again; that also switches it off.'
+            : 'Before you hand the car over, switch it on with a 4 digit PIN of your choice.', cx, T + 186, 18, C.dim, lit);
+        cv.text(r.on ? 'Top speed, engine speed, the distance driven and every limit passed are noted.' : 'The limits are in Settings. Nothing leaves this head unit.', cx, T + 214, 18, C.dim, lit);
+        btnAt(cv, R - 24, T + H - 72, r.on ? 'Valet off' : 'Valet on', r.on ? act.valetOff : act.valetOn, 'sbvalet', { filled: true });
+        return;
+    }
+    // the log, after the PIN: what happened, then each limit passed
+    const lw = UI.pw(560), lim = r.limits;
+    UI.card(cv, L, T, lw, H, 'While you were away', { info: INFO.valet });
+    const rows = [['Time', time(r.since) + ' to ' + time(r.until)],
+        ['Top speed', r.top.speed === null ? '--' : f(U.speed(r.top.speed)) + ' ' + U.speedU, r.top.speed > lim.speed],
+        ['Top engine speed', r.top.rpm === null ? '--' : f(r.top.rpm) + ' rpm', r.top.rpm > lim.rpm],
+        ['Driven', dist(r.km, 1), r.km * 1000 > lim.dist]];
+    rows.forEach((q, i) => {
+        const y = T + 76 + i * 52;
+        cv.text(q[0], L + 20, y, 18, C.dim, lit);
+        cv.text(q[1], L + lw - 20, y, 22, q[2] ? C.red : C.text, { font: 'bold', align: 'right', literal: true });
+        if (i < rows.length - 1) cv.fillRect(L + 20, y + 22, lw - 40, 1, C.hair);
+    });
+    const bw = btnAt(cv, L + lw - 20, T + H - 66, 'Valet on', act.valetOn, 'sbvalet');
+    btnAt(cv, L + lw - 32 - bw, T + H - 66, 'Clear the log', act.valetClear, 'sbvalclr');
+    const rx = L + lw + 14, rw = R - rx;
+    UI.card(cv, rx, T, rw, H, 'Limits passed');
+    if (!r.events.length) {
+        cv.text('No limit passed', rx + rw / 2, T + H / 2, 28, C.green, { font: 'bold', align: 'center', literal: true });
+        cv.text('Limits: ' + limitsWord(lim), rx + rw / 2, T + H / 2 + 34, 16, C.dim, { align: 'center', literal: true });
+        return;
+    }
+    // the newest first, as many as fit, and how many more
+    const per = 62, fit = Math.max(1, Math.floor((H - 70) / per)), list = r.events.slice().reverse();
+    const shown = list.length > fit ? list.slice(0, fit - 1) : list;
+    shown.forEach((e, i) => {
+        const w = valetEvent(e, lim, time), y = T + 74 + i * per;
+        cv.fillRect(rx + 20, y - 18, 4, 44, C.red);
+        cv.text(w[0], rx + 36, y, 19, C.text, { font: 'bold', literal: true });
+        cv.text(w[1], rx + 36, y + 24, 16, C.dim, lit);
+    });
+    if (shown.length < list.length) cv.text('and ' + (list.length - shown.length) + ' more', rx + 36, T + 74 + shown.length * per, 17, C.dim, lit);
+}
+
+/**
+ * The PIN pad: four places, the digits 1 to 9, 0 and delete; every key a touch target and a controller stop.
+ * p = st.pin { mode: 'new' | 'again' | 'stop', text, msg, wait }, act: pinKey(k), pinOk(), pinCancel().
+ */
+const PIN_TITLE = { new: 'Choose a 4 digit PIN', again: 'Type the same PIN again', stop: 'Type your PIN' };
+function pinDialog(p, act) {
+    const body = (c, x, y, w) => {
+        const fy = y - 30, bw = 52;
+        for (let i = 0; i < 4; i++) {
+            const bx = x + i * (bw + 12);
+            c.roundRect(bx, fy, bw, 52, 10, C.glassFill);
+            if (i < p.text.length) c.circle(bx + bw / 2, fy + 26, 9, C.text);
+        }
+        const msg = p.wait ? 'Wait ' + p.wait + ' s' : p.msg || '';
+        if (msg) c.text(msg, x + w, fy + 34, 17, C.amber, { align: 'right', literal: true });
+        const keys = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['delete', '0', '']], kw = Math.floor((w - 2 * 10) / 3), kh = 46;
+        keys.forEach((row, ri) => row.forEach((k, ci) => {
+            if (!k) return;
+            const kx = x + ci * (kw + 10), ky = fy + 66 + ri * (kh + 8);
+            c.roundRect(kx, ky, kw, kh, 10, C.glassFill);
+            c.text(k, kx + kw / 2, ky + kh / 2 + (k === 'delete' ? 6 : 8), k === 'delete' ? 18 : 22, k === 'delete' ? C.dim : C.text, { font: 'label', align: 'center', literal: true });
+            if (c.target && act.pinKey) c.target(kx, ky, kw, kh, () => act.pinKey(k), 'sbpin|' + k, 8);
+        }));
+    };
+    return {
+        label: 'Valet log', title: PIN_TITLE[p.mode] || '', w: 560, h: 470, body: body,
+        buttons: [{ label: 'Cancel', run: act.pinCancel }, { label: p.mode === 'stop' ? 'Show the log' : 'OK', kind: 'primary', run: act.pinOk }],
+    };
+}
+
 /* ---------- How to use ---------- */
 
 const TOPICS = [
@@ -528,14 +640,15 @@ const TOPICS = [
         text: 'On a car that has steering wheel heating, Settings, When Standby opens can switch it: put Standby on one of the car\'s favourite buttons, and one press opens Standby and switches the heating on and off (or only on). Made for a heated wheel without its own switch.\n\n' +
             'It sends one request through the head unit\'s own climate service, else the wheel\'s own, and shows for a few seconds what the car says. Nothing is sent while the setting is Nothing, the default.' },
     { title: 'Read only', draw: A.doorsArt,
-        text: 'Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit\'s battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.' },
+        text: 'Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit\'s battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.\n\n' +
+            'The Valet tab notes the speed, the engine speed and the distance while the car is with a valet, behind a PIN of yours, on this head unit only.' },
     UI.DEMO_TOPIC,
 ];
 
 // How to use: Standby's topics, then Send a report (the same in every app)
 const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
 
-const PAGES = [pageClock, pageGlance, pageDrive, pageTrips];
+const PAGES = [pageClock, pageGlance, pageDrive, pageTrips, pageValet];
 
 function draw(cv, v, st, t, act) {
     U = UNITS.of((st.settings || {}).units);
@@ -552,6 +665,8 @@ function draw(cv, v, st, t, act) {
     }
     // the parking note's keyboard over the page; null once closed, so it fades out
     UI.dialogHold(cv, 'sbnote', st.page === 'main' && st.noteEdit ? noteDialog(st.noteEdit, act) : null, t);
+    // the valet log's PIN pad over the page
+    UI.dialogHold(cv, 'sbpin', st.page === 'main' && st.pin ? pinDialog(st.pin, act) : null, t);
     UI.overlay(cv, t);
 }
 
@@ -570,4 +685,4 @@ function wheelNote(cv, msg, a) {
 const DEFAULTS = {};
 UI.DISPLAY_SETTINGS.concat(APP_ROWS, [E.DEMO_ROW]).forEach((r) => { DEFAULTS[r.key] = r.default; });
 
-module.exports = { draw, wheelNote, TABS, TOPICS, APP_ROWS, INFO, PAGES, DEFAULTS, glanceCards, TITLE };
+module.exports = { draw, wheelNote, TABS, TOPICS, APP_ROWS, INFO, PAGES, DEFAULTS, glanceCards, TITLE, pinDialog };

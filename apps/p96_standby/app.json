@@ -1,8 +1,8 @@
 {
   "id": "p96_standby",
   "title": "Standby",
-  "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling",
-  "version": "1.1.155",
+  "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN",
+  "version": "1.1.156",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGS1",
@@ -23,8 +23,9 @@
       "ExteriorTemperature": "s"
     },
     "de.bmw.infotainment.vehicle.CDS": {
-      "_optional": "the 12 V battery's charge in % as the car sends it",
-      "statusBattery2": "rs"
+      "_optional": "the 12 V battery's charge in % as the car sends it, and the engine speed for the valet log",
+      "statusBattery2": "rs",
+      "statusEngineSpeed2": "rs"
     },
     "de.bmw.infotainment.KombiIF": {
       "_optional": "range, fuel in the tank and the odometer (Trips), the trip computer's average consumption, and the time the cluster shows (Time zone, Auto)",
@@ -128,6 +129,9 @@
      "options": [[5, "5 s"], [10, "10 s"], [30, "30 s"], [0, "Never"]]},
     {"key": "trips", "label": "Trip book", "type": "bool", "default": true},
     {"key": "parkNote", "label": "Parking note", "type": "bool", "default": true},
+    {"key": "valetSpeed", "label": "Valet log: speed", "type": "choice", "default": 45, "options": [[20, "20 km/h"], [30, "30 km/h"], [45, "45 km/h"], [60, "60 km/h"], [80, "80 km/h"], [100, "100 km/h"], [120, "120 km/h"], [140, "140 km/h"]]},
+    {"key": "valetRpm", "label": "Valet log: engine speed", "type": "choice", "default": 3500, "options": [[2000, "2000 rpm"], [2500, "2500 rpm"], [3000, "3000 rpm"], [3500, "3500 rpm"], [4000, "4000 rpm"], [5000, "5000 rpm"], [6000, "6000 rpm"], [7000, "7000 rpm"]]},
+    {"key": "valetDist", "label": "Valet log: distance", "type": "choice", "default": 500, "options": [[100, "100 m"], [250, "250 m"], [500, "500 m"], [1000, "1 km"], [2000, "2 km"], [5000, "5 km"], [10000, "10 km"]]},
     {"key": "openWheel", "label": "When Standby opens", "type": "choice", "default": "none", "options": [["none", "Nothing"], ["toggle", "Wheel heating on / off"], ["on", "Wheel heating on"]]},
     {"key": "units", "label": "Units", "type": "choice", "default": "metric", "options": [["metric", "Metric"], ["metric_psi", "Metric, psi"], ["uk", "Mph, °C"], ["imperial", "Imperial"]]}
   ],
