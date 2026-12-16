@@ -153,9 +153,12 @@ class Diag extends EventEmitter {
     /**
      * Physical request to one ECU; resolves with its UDS reply (null on timeout).
      * accept(uds) (optional) skips replies that aren't ours - another app may be
-     * talking to the same ECU at the same time.
+     * talking to the same ECU at the same time. Without one, replyTo(sid, data) decides: this service's positive
+     * reply with its echo, or a refusal of this service; another app's answer from the same unit is never this one's
+     * (F251, the upstream PR #50 fix).
      */
     async physical(target, sid, data, timeoutMs, accept, opts) {
+        if (typeof accept !== 'function') accept = replyTo(sid, data);
         // taken: the transport has taken this request. A refusal (7F <sid> <nrc>) names no identifier, so one that comes
         // before then is another request's (another app reading the same unit) and is never this one's answer: taken as
         // ours, it made a value the unit has look refused, and the apps hid it as "not on this car" (F111)
@@ -185,7 +188,7 @@ class Diag extends EventEmitter {
                     t = setTimeout(() => finish(null), opts && opts.pendingTimeoutMs || 10000);
                     return;
                 }
-                if (accept && !accept(f.uds)) return;
+                if (!accept(f.uds)) return;
                 if (!taken && f.uds[0] === 0x7F) return;
                 finish(f.uds);
             };
