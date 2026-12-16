@@ -467,6 +467,34 @@ test('wastegate: in the run trace, on the Boost page only when the car reports i
     assert(withWg.split(' ').length > without.split(' ').length, 'one more card with its (i): ' + without + ' / ' + withWg);
 });
 
+test('clip channels (T244): four always, the ticked ones in order, at most 16, a clip being saved keeps its set', () => {
+    const MD = require(path.join(APP, 'model'));
+    const vals = { demo: 'off', clipRec: 'on' }, settings = { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } };
+    const m = new MD.Model({ settings, demo: () => false });
+    assert.deepStrictEqual(m.clipChannels(), ['speed', 'rpm', 'pedal', 'gear', 'gLong', 'gLat', 'boost', 'torque', 'oil', 'coolant'], 'the set every clip had before');
+    assert.deepStrictEqual(m.clipRec.ring.names, m.clipChannels());
+    const rows = MD.APP_ROWS.filter((r) => r.group === 'Clip channels');
+    assert.strictEqual(rows.length, MD.CLIP_PICK.length);
+    assert(rows.every((r) => r.type === 'bool' && /^clip_/.test(r.key) && r.hint.split('').every((ch) => ch.charCodeAt(0) !== 0x2013 && ch.charCodeAt(0) !== 0x2014)), 'bool rows, no long dashes');
+    MD.CLIP_PICK.forEach((c) => { vals['clip_' + c[0]] = true; });
+    assert.strictEqual(m.clipChannels().length, MD.CLIP_MAX, 'at most ' + MD.CLIP_MAX);
+    assert.deepStrictEqual(m.clipChannels().slice(0, 4), MD.CLIP_ALWAYS);
+    MD.CLIP_PICK.forEach((c) => { vals['clip_' + c[0]] = false; });
+    vals.clip_egt = true;
+    assert.deepStrictEqual(m.clipChannels(), ['speed', 'rpm', 'pedal', 'gear', 'egt']);
+    // a clip still recording its last seconds keeps its columns; the new set comes once it is saved
+    const rec = m.clipRec;
+    rec.pending = { at: 0, reason: 'test', due: Infinity };
+    m._clipSet(5000);
+    assert.strictEqual(m.clipRec, rec, 'kept while saving');
+    rec.pending = null;
+    m._clipSet(7000);
+    assert.notStrictEqual(m.clipRec, rec, 'a new recorder');
+    assert.deepStrictEqual(m.clipRec.ring.names, ['speed', 'rpm', 'pedal', 'gear', 'egt']);
+    const same = m.clipRec;
+    m._clipSet(9000);
+    assert.strictEqual(m.clipRec, same, 'no change, no new recorder');
+});
 test('steering and sideways g that stopped coming are no value once quiet through a turn, a wheel held still is kept (F302)', () => {
     const { Model } = require(path.join(APP, 'model'));
     const vals = { demo: 'off' }, settings = { get: (k) => vals[k], set: (k, v) => { vals[k] = v; } };

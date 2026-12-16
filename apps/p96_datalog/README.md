@@ -364,7 +364,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/clips.gif" width="400" alt="Clips"></td>
-<td><b>16. Clips</b><br><br>Clip recording keeps the last minute of driving in memory and saves it when you brake hard or the g forces pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back.<br><br><b>Clip recording is off until you turn it on in Settings.</b></td>
+<td><b>16. Clips</b><br><br>Clip recording keeps the last minute of driving in memory and saves it when you brake hard or the g forces pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back. Settings, Clip channels picks what a clip keeps besides speed, revs, pedal and gear, which are always in it: 16 values at most, and a change starts with the next clip.<br><br><b>Clip recording is off until you turn it on in Settings.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/fuel-mix.gif" width="400" alt="Fuel mix"></td>

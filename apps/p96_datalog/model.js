@@ -50,6 +50,19 @@ const Clip = need('./garage_clip', '../../lib/clip');
 const FIELDS = ['speed', 'rpm', 'torque', 'gear', 'oil', 'coolant', 'gearbox', 'outside', 'intake', 'charge', 'manifold',
     'ambient', 'kPa', 'boost', 'boostTarget', 'egt', 'pedal', 'wastegate', 'wgDuty', 'boost2', 'wastegate2', 'knock', 'lambda', 'rail', 'steer', 'gLong', 'gLat', 'yaw', 'ethanol',
     'coolantTarget', 'thermostat', 'fan', 'fanRpm', 'fuelRate', 'fuelLow', 'timing'];
+/**
+ * A clip's channels (T244, I179): CLIP_ALWAYS in every clip; CLIP_PICK offered in Settings, Clip channels, the six of
+ * CLIP_ON ticked by default (the set every clip had before); at most CLIP_MAX in a clip (60 s at 10 a second: 2.4 kB a
+ * channel in memory, and a column more in the clips file).
+ */
+const CLIP_ALWAYS = ['speed', 'rpm', 'pedal', 'gear'];
+const CLIP_PICK = [['gLong', 'G forward'], ['gLat', 'G sideways'], ['boost', 'Boost'], ['torque', 'Torque'], ['oil', 'Oil temperature'],
+    ['coolant', 'Coolant temperature'], ['boostTarget', 'Boost target'], ['intake', 'Intake air'], ['charge', 'Charge air'], ['egt', 'Exhaust gas'],
+    ['wastegate', 'Wastegate'], ['knock', 'Knock pull back'], ['lambda', 'Lambda'], ['rail', 'Fuel rail pressure'], ['steer', 'Steering angle'],
+    ['yaw', 'Yaw rate'], ['gearbox', 'Gearbox oil'], ['timing', 'Ignition timing']];
+const CLIP_ON = ['gLong', 'gLat', 'boost', 'torque', 'oil', 'coolant'];
+const CLIP_MAX = 16;
+const clipKey = (k) => 'clip_' + k;
 /** A petrol engine's cooling from the engine unit (T102, dme.js COOL). */
 const COOLING = ['coolantTarget', 'thermostat', 'fan', 'fanRpm'];
 const HIST = ['kPa', 'intake', 'outside', 'charge', 'boost', 'manifold', 'ambient', 'oil', 'coolant', 'gearbox', 'speed', 'wastegate', 'boost2', 'wastegate2'];
@@ -108,9 +121,13 @@ class Model {
         // the last minute (T58, I48): nothing is kept while Clip recording is Off (the default)
         const clipOn = (demo) => () => this.setting('clipRec') === 'on' && this.isDemo() === demo;
         this.clipStore = new Clip.Store({ file: this.o.dataDir ? path.join(this.o.dataDir, 'datalog_clips.json') : null, log: this.o.log });
-        this._clipRec = () => new Clip.Recorder({ store: this.clipStore, on: clipOn(false) });
+        // its channels (T244, I179): the four always kept and the ones ticked in Settings, Clip channels, at most CLIP_MAX
+        this._clipRec = () => new Clip.Recorder({ store: this.clipStore, on: clipOn(false), channels: this.clipChannels() });
         this.clipRec = this._clipRec();
-        this.demoClipRec = new Clip.Recorder({ store: new Clip.Store({}), on: clipOn(true) });
+        this.demoClipStore = new Clip.Store({});
+        this._demoClipRec = () => new Clip.Recorder({ store: this.demoClipStore, on: clipOn(true), channels: this.clipChannels() });
+        this.demoClipRec = this._demoClipRec();
+        this.clipSetAt = 0;
         this.demoLog = null;
         this.demoLimits = null;
         // the hard stretches the Bottleneck page judges, kept over drives (T36)
@@ -238,6 +255,26 @@ class Model {
     /** The car answers (or the demo runs): LIVE in the header, else WAIT. */
     isLive() { return this.isDemo() || !!(this.o.live && this.o.live()); }
     log() { return this.isDemo() && this.demoLog ? this.demoLog : this.real; }
+    /**
+     * The channels a clip keeps (T244, I179): speed, revs, pedal and gear always (the clip page and its peaks need
+     * them), then the ones ticked in Settings, Clip channels, in that list's order, at most CLIP_MAX in all.
+     */
+    clipChannels() {
+        const out = CLIP_ALWAYS.slice();
+        CLIP_PICK.forEach((c) => { if (out.length < CLIP_MAX && this.setting(clipKey(c[0])) !== false) out.push(c[0]); });
+        return out;
+    }
+    /**
+     * A changed set of clip channels (checked once a second): a recorder that is not saving a clip starts again with the
+     * new set; one still recording the seconds after an event keeps its columns until that clip is saved.
+     */
+    _clipSet(t) {
+        if (t - this.clipSetAt < 1000 && t >= this.clipSetAt) return;
+        this.clipSetAt = t;
+        const want = this.clipChannels().join(',');
+        if (this.clipRec.ring.names.join(',') !== want && !this.clipRec.pending) this.clipRec = this._clipRec();
+        if (this.demoClipRec.ring.names.join(',') !== want && !this.demoClipRec.pending) this.demoClipRec = this._demoClipRec();
+    }
     /** The clip recorder shown: the demo's (in memory only) or the car's. */
     clipRecorder() { return this.isDemo() ? this.demoClipRec : this.clipRec; }
     clips() { return this.clipRecorder().store.clips; }
@@ -340,6 +377,7 @@ class Model {
             this.demoLog.idle(t);
             this.demoBrakes.sample(t, this.v.speed, this.v.gLong);
             this.demoDyno.feed(t, this.v);
+            this._clipSet(t);
             this.demoClipRec.feed(t, this.v);
         } else {
             const L = this.live, v = { demo: false, tyres: L.tyres };
@@ -367,6 +405,7 @@ class Model {
             this._derive(t);
             this._see(v);
             this.real.idle(t);
+            this._clipSet(t);
             this.clipRec.feed(t, v);
         }
         // a creep before the green is too early only from one foot or 5 km/h (T478): the run's distance and the speed
@@ -578,6 +617,9 @@ const APP_ROWS = [
     // the driver's own warnings (T590, warnings.js): Off until a limit is set
     ...WR.settingRows(),
     { key: 'clipRec', label: 'Clip recording', hint: 'The last minute, saved on a hard brake or a large g', type: 'choice', default: 'off', options: [['off', 'Off'], ['on', 'On']] },
+    // what a clip keeps (T244, I179): speed, revs, pedal and gear always; a change starts with the next clip
+    ...CLIP_PICK.map((c) => ({ key: clipKey(c[0]), group: 'Clip channels', label: c[1], type: 'bool', default: CLIP_ON.indexOf(c[0]) >= 0,
+        hint: 'Speed, revs, pedal and gear are always kept; at most ' + CLIP_MAX + ' in a clip, the first ticked in this list. A clip being saved keeps its set' })),
     // the one Units choice of every Garage app (lib/units.js, T52)
     U.ROW,
     // DSC on, DTC and DSC off as buttons on the Drift page (T138, stability.js): Off by default, turning it on asks first
@@ -592,4 +634,4 @@ const DEFAULTS = {};
 APP_ROWS.forEach((r) => { DEFAULTS[r.key] = r.default; });
 Object.assign(DEFAULTS, { renderer: 'auto', fps: 60, layout: 'full', followAmbient: true, demo: 'off', demoCar: 'b48' });
 
-module.exports = { Model, APP_ROWS, DEFAULTS, FIELDS, HIST, demoHas };
+module.exports = { Model, APP_ROWS, DEFAULTS, FIELDS, HIST, demoHas, CLIP_ALWAYS, CLIP_PICK, CLIP_MAX };

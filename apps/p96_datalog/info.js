@@ -523,7 +523,9 @@ const TOPICS = [
             'There, drag any of the tiles onto the cockpit, or tap it; drag a tile to move it, x takes it away.' },
     { title: 'Clips', draw: HW.clipsArt, note: 'Clip recording is off until you turn it on in Settings.',
         text: 'Clip recording keeps the last minute of driving in memory and saves it when you brake hard or the g forces ' +
-            'pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back.' },
+            'pass 1 g. The Clips page lists the saved minutes with their highest speed, g and boost, and plays one back. ' +
+            'Settings, Clip channels picks what a clip keeps besides speed, revs, pedal and gear, which are always in it: ' +
+            '16 values at most, and a change starts with the next clip.' },
     { title: 'Fuel mix', needs: 'petrol', draw: FM.fuelArt, note: 'Only run a blend your engine and its tune are made for.',
         text: 'Fuel mix shows the ethanol share in the tank when your engine reports it. Most do not; then it says so. ' +
             'With an MHD map, Ethanol from an MHD map in Settings reads it from the map (off until you turn it on).\n\n' +
