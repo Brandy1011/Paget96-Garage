@@ -273,6 +273,52 @@ test('Settings page: Boost scale and Fuel rail scale show and step in psi, and s
     assert.ok(/1\.50 bar/.test(s.words) && /350 bar/.test(s.words), 'Metric as before');
 });
 
+test('Power (T221): Match speed gives hp with mph and kW with km/h; hp or kW holds in any Units', () => {
+    assert.strictEqual(U.POWER_ROW.key, 'powerUnit');
+    assert.strictEqual(U.POWER_ROW.default, 'match');
+    assert.deepStrictEqual(U.POWER_OPTIONS.map((o) => o[0]), ['match', 'hp', 'kw']);
+    // no Power chosen: Match speed
+    assert.strictEqual(U.of('metric').powerU, 'kW');
+    assert.strictEqual(U.of('metric').power(140), 140);
+    assert.strictEqual(U.of('imperial').powerU, 'hp');
+    near(U.of('imperial').power(140), 187.74, 'kW to hp');
+    assert.strictEqual(U.of('uk', 'match').powerU, 'hp', 'mph in the UK: hp');
+    assert.strictEqual(U.of('metric_psi').powerU, 'kW', 'km/h with psi: kW');
+    // a choice of its own wins over the speed
+    assert.strictEqual(U.of('metric', 'hp').powerU, 'hp');
+    near(U.of('metric', 'hp').power(100), 134.10, 'kW to hp in Metric');
+    assert.strictEqual(U.of('imperial', 'kw').powerU, 'kW');
+    assert.strictEqual(U.of('imperial', 'kw').power(100), 100);
+    // a broken saved value is Match speed; a missing value stays missing
+    assert.strictEqual(U.of('metric', 'PS').powerValue, 'match');
+    assert.strictEqual(U.of('metric', 'hp').power(null), null);
+    // Units' own converters are as before with a Power choice beside them
+    near(U.of('imperial', 'kw').speed(100), 62.14, 'speed untouched');
+});
+
+test('Power (T221): a choice made in one app reaches another through its own notes, Units untouched', () => {
+    const f = folders(['p96_datalog', 'p96_exhaust']);
+    let t = 1000;
+    const now = () => t;
+    const sa = settings({ units: 'metric', powerUnit: 'match' }), sb = settings({ units: 'metric', powerUnit: 'match' });
+    U.POWER.sync(sa, 'p96_datalog', f.p96_datalog, { tmp: f.tmp, now: now, noTimer: true });
+    const b = U.POWER.sync(sb, 'p96_exhaust', f.p96_exhaust, { tmp: f.tmp, now: now, noTimer: true });
+    t = 2000; sa.set('powerUnit', 'hp');
+    assert.ok(fs.existsSync(path.join(f.tmp, 'p96-powerUnit-p96_datalog.json')), 'its own /tmp note');
+    assert.ok(!fs.existsSync(path.join(f.tmp, 'p96-units-p96_datalog.json')), 'no Units note for a Power change');
+    assert.strictEqual(b.check(), 'hp');
+    assert.strictEqual(sb.get('powerUnit'), 'hp');
+    assert.strictEqual(sb.get('units'), 'metric');
+});
+
+test('Settings page: Power listed by an app sits in All apps beside Units, not in the app\'s own section', () => {
+    const UI = require(path.join(__dirname, '..', 'lib', 'ui'));
+    const secs = UI.settingsSections([Object.assign({ group: 'Dyno' }, { key: 'x', label: 'X', type: 'bool', default: true }), U.ROW, U.POWER_ROW], [], { title: 'Units test' });
+    const all = secs.filter((s) => s.n === 'All apps')[0], own = secs.filter((s) => s.n === 'Dyno')[0];
+    assert.deepStrictEqual(all.rows.map((r) => r.key), ['units', 'powerUnit']);
+    assert.deepStrictEqual(own.rows.map((r) => r.key), ['x']);
+});
+
 (async () => {
     for (const [name, fn] of tests) {
         try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n')[0]); }
