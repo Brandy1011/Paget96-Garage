@@ -521,7 +521,7 @@ const TOPICS = [
             'power and torque over the rpm, corrected to standard air.\n\nThe Dyno page shows the widest pull of the session, ' +
             'its peaks marked.' },
     { title: 'Shift times', needs: 'gear', draw: A.shiftArt, note: 'Only on closed roads for full throttle. Never in traffic.',
-        text: 'The Gearbox page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.\n\n' +
+        text: 'The Shifts page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.\n\n' +
             'Drive as you always do. Each change fills its row; Best 10 % shows from ten shifts on. Kickdown is timed per driving mode, ' +
             'and "Held" counts the times the gearbox answered without changing down.\n\n' +
             'By gearbox oil shows the same shifts by how warm the oil was. Pull per gear fills in as you drive at full throttle.' },

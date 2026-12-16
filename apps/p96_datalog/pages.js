@@ -44,7 +44,7 @@ const SB = need('./garage_shiftband', '../../lib/shiftband');
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
 // Warm-up second, under Now (owner, Q7 and Q8, 2026-12-02)
-const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Gearbox', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
+const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Shifts', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
     // Incline (T447) and Steering (T278) only once the menu has an icon of its own for each (ICON_OF in lib/ui.js, lane A's)
     .filter((n) => (n !== 'Incline' && n !== 'Steering') || UI.iconFor(n) !== 'list');
 /** Warm-up needs a combustion engine that reports its engine oil, its gearbox oil or its coolant. */
@@ -77,8 +77,8 @@ function tabsFor(m) {
         Drift: () => m.has('slip'),
         // Steering (T278): the steering wheel at least; the turn and the g come once the car sends them
         Steering: () => m.has('steer'),
-        // Gearbox, the shift times (T200): the gear and the revs
-        Gearbox: () => m.has('gear') && m.has('rpm'),
+        // Shifts, the shift times (T200): the gear and the revs
+        Shifts: () => m.has('gear') && m.has('rpm'),
         // Fuel mix (I49): a petrol engine; never a diesel, an electric car or one whose fuel is not known yet
         'Fuel mix': () => hasPetrol(m),
         // xDrive (owner 2026-12-10): only a car whose transfer case answered (xdview.js); never a rear wheel drive car
@@ -2110,7 +2110,7 @@ function dscWarning(m) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Gearbox: pageShifts, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
+const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Shifts: pageShifts, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
 
 /** Draw one frame of what model.ui shows. t: seconds (the animations). */
 function draw(cv, m, t) {

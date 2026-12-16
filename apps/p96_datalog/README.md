@@ -103,7 +103,7 @@ road, with the best of each kept. A lift or a brake ends the try; where the acce
 throttle, a gear change aside. The button on the Runs page goes from Runs today to Brakes to Rolling.
 Only on closed roads or a strip.
 
-**Gearbox: shift times.** The Gearbox page after Dyno, from what the car sends anyway (revs, speed, gear, torque, pedal, forward g); nothing is
+**Shifts: shift times.** The Shifts page after Dyno, from what the car sends anyway (revs, speed, gear, torque, pedal, forward g); nothing is
 asked of the gearbox. Each upshift under load is timed from where the revs stop climbing in the old gear to where they
 match the new gear (within 3 %), with each gear's ratio learned only under load: the count, the average, the quickest
 tenth from ten shifts on and the last, per change. Kickdown: the time from the pedal to full throttle to the torque at
@@ -350,7 +350,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/shift-times.gif" width="400" alt="Shift times"></td>
-<td><b>9. Shift times</b><br><br>The Gearbox page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.<br><br>Drive as you always do. Each change fills its row; Best 10 % shows from ten shifts on. Kickdown is timed per driving mode, and "Held" counts the times the gearbox answered without changing down.<br><br>By gearbox oil shows the same shifts by how warm the oil was. Pull per gear fills in as you drive at full throttle.<br><br><b>Only on closed roads for full throttle. Never in traffic.</b></td>
+<td><b>9. Shift times</b><br><br>The Shifts page times every upshift under load and every kickdown, from what the car sends anyway: nothing is asked of the gearbox.<br><br>Drive as you always do. Each change fills its row; Best 10 % shows from ten shifts on. Kickdown is timed per driving mode, and "Held" counts the times the gearbox answered without changing down.<br><br>By gearbox oil shows the same shifts by how warm the oil was. Pull per gear fills in as you drive at full throttle.<br><br><b>Only on closed roads for full throttle. Never in traffic.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/weather-correction.gif" width="400" alt="Weather correction"></td>

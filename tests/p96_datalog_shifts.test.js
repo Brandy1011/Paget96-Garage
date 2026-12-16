@@ -128,7 +128,7 @@ function kick(opts) {
     const before = m.realShifts.buf.length;
     m.carSample(tv[0] + 5000, { speed: 90, rpm: 3000, gear: 3, torque: 300, pedalBus: 100, gLong: 0.4 });
     assert(m.realShifts.buf.length > 0 && m.realShifts.pull['3'] && m.realShifts.pull['3'][4] === 0.4, 'carSample feeds the Shifts log ' + before);
-    m.seen.gear = m.seen.rpm = true; m.ui.page = 'Gearbox';
+    m.seen.gear = m.seen.rpm = true; m.ui.page = 'Shifts';
     const r = new Recorder(1920, 720), out = [], text = r.text;
     r.text = function (s) { out.push(String(s)); return text.apply(this, arguments); };
     P.draw(r, m, 1);
