@@ -95,5 +95,9 @@ Settings, Preferred connections. (apps #79, #94; Store #320, #331, #349)
   scan it with the phone camera, check the text on GitHub and press Submit. Nothing is sent before that.
 - **The Store's own QR log:** take photos of the codes and send the photos: a phone app that turns a code into text
   can lose part of it. (Store #142, #147)
+- **With a computer, when an app does not open or the Store is gone:** `python tools/support_zip.py root@<the head
+  unit's address>` makes a ZIP of versions, service states and the newest log lines over SSH, reading only. VINs,
+  addresses, e-mails, positions and keys are taken out first, and its SUMMARY.txt lists every piece as taken, cut or
+  missing. `--show` prints the commands it would run, without running them. Attach the ZIP to your issue.
 - **With SSH:** an app's log is in `/var/opt/public/oap/oap_<uid>/data/<app>.log`; the renderer's lines come from
   `journalctl -b | grep mgu-renderd`. (apps #42)
