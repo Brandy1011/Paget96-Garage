@@ -369,6 +369,7 @@ mgu.run({
                 }
                 const r = v.stop(p.text, now(), mono());
                 if (r === 'ok') { st.pin = null; save(); return; }
+                save();    // the wrong try is kept (F455): a restart gives no fresh tries
                 p.text = '';
                 p.msg = r === 'wait' || v.waitS(mono()) > 0 ? '' : 'Wrong PIN, ' + v.triesLeft() + ' left';
             },

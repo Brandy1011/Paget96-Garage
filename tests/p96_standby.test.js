@@ -292,6 +292,29 @@ test('valet: 5 wrong PINs, then 60 s before the next try; the right PIN switches
     assert.strictEqual(v.toJSON().hash, null);
     assert.ok(v.clear() && !v.hasLog());
 });
+test('valet: the wrong tries and the wait are saved, so a restart gives no fresh tries (F455)', () => {
+    const v = new VL.Valet(null);
+    v.start('2468', {}, 0); v.dirty = false;
+    for (let i = 0; i < 3; i++) v.stop('0000', 1000, 1000);
+    assert.ok(v.dirty, 'a wrong try is written at once');
+    const a = new VL.Valet(JSON.parse(JSON.stringify(v)));
+    assert.strictEqual(a.triesLeft(), 2, 'the count came back');
+    a.stop('0000', 1000, 5); a.stop('0000', 1000, 5);
+    assert.strictEqual(a.waitS(5), 60);
+    // a restart during the wait: the steady clock starts over, so the wait runs again in full from the first look
+    const b = new VL.Valet(JSON.parse(JSON.stringify(a)));
+    assert.strictEqual(b.waitS(100), 60);
+    assert.strictEqual(b.stop('2468', 2000, 30000), 'wait');
+    assert.strictEqual(b.waitS(60100), 0);
+    assert.strictEqual(b.toJSON().locked, false, 'the wait is over and saved so');
+    assert.strictEqual(b.triesLeft(), 5);
+    assert.strictEqual(b.stop('2468', 3000, 60200), 'ok');
+    const off = b.toJSON();
+    assert.strictEqual(off.tries, 0); assert.strictEqual(off.locked, false);
+    // an old saved state without the fields: as before
+    const old = new VL.Valet({ on: true, salt: 's', hash: 'h' });
+    assert.strictEqual(old.triesLeft(), 5); assert.strictEqual(old.waitS(0), 0);
+});
 test('valet: top speed and engine speed, the distance driven, each limit passed with its peak and length', () => {
     const v = new VL.Valet(null), t0 = 1e12;
     v.start('1234', { speed: 45, rpm: 3500, dist: 500 }, t0);

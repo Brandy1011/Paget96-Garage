@@ -48,7 +48,7 @@ reads.
 - **Valet:** a valet log. Before you hand the car to a valet or a garage, tap Valet on and choose a 4 digit PIN. While it
   is on, Standby notes the top speed, the top engine speed, the distance driven and every time a limit was passed (speed,
   engine speed, distance driven), with its peak and how long it lasted. Back at the car, Valet off and the PIN show the
-  log and switch it off; Clear the log empties it. Five wrong PINs, then a minute's wait.
+  log and switch it off; Clear the log empties it. Five wrong PINs, then a minute's wait; restarting the app does not reset the count or the wait.
 
 Every card has an (i) that explains it, and How to use walks through the app.
 
