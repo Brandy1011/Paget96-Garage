@@ -23,44 +23,58 @@ function pretend(sent) {
 }
 async function link(sent) { const d = new Diag(pretend(sent), quiet); await d.init(); d.quiet = true; d.sleep.now = () => Date.now() + 1e9; return d; }
 
+// The waits are read from yieldTo itself, not from the wall clock: on a busy Windows a test process stalls for
+// seconds even where nothing waits (F468: one run in four failed on timing alone).
+const waits = [];
+const realYield = LC.yieldTo;
+LC.yieldTo = async () => { const ms = await realYield(); waits.push(ms); return ms; };
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 test('a write says so: its claim is there for the other apps, never in its own way', async () => {
-    clear();
+    clear(); waits.length = 0;
     const sent = [], d = await link(sent);
     await d.send(0x63, 0x2E, [0xDA, 0x5E, 1], { urgent: true });
     assert.ok(fs.existsSync(path.join(DIR, String(process.pid))), 'no claim written');
     assert.strictEqual(LC.others(), false, 'its own claim held it back');
-    const t = Date.now(); await d.send(0x63, 0x22, [0xDA, 0x5E]);
-    assert.ok(Date.now() - t < 100, 'own read waited ' + (Date.now() - t) + ' ms');
+    await d.send(0x63, 0x22, [0xDA, 0x5E]);
+    assert.deepStrictEqual(waits, [], 'own read waited');
+    assert.strictEqual(sent.length, 2);
 });
 test('a read waits while another app writes, and goes once the write is done', async () => {
-    clear(); other(Date.now());
+    clear(); other(Date.now()); waits.length = 0;
     const sent = [], d = await link(sent);
-    setTimeout(() => fs.unlinkSync(path.join(DIR, '999999')), 300);
+    let gone = 0;
+    setTimeout(() => { fs.unlinkSync(path.join(DIR, '999999')); gone = Date.now(); }, 300);
     const t = Date.now(); await d.send(0x12, 0x22, [0x58, 0x53]);
-    const ms = Date.now() - t;
-    assert.ok(ms >= 250 && ms < 800, 'waited ' + ms + ' ms');
+    assert.strictEqual(waits.length, 1, 'it did not wait');
+    assert.strictEqual(sent.length, 1);
+    // before the claim was gone it went only once its own second was up; a claim gone well inside that second let it
+    // go before the second was up (a late timer on a busy machine only moves which of the two is checked)
+    if (!gone || sent[0].at < gone) assert.ok(waits[0] >= LC.YIELD_MAX_MS - 50, 'went after ' + waits[0] + ' ms while the claim was still there');
+    else if (gone - t < LC.YIELD_MAX_MS - 300) assert.ok(waits[0] < LC.YIELD_MAX_MS - 50, 'waited the whole ' + waits[0] + ' ms though the write was done after ' + (gone - t) + ' ms');
 });
 test('a read waits at most a second for a long show', async () => {
-    clear();
+    clear(); waits.length = 0;
     const keep = setInterval(() => other(Date.now()), 100); other(Date.now());
     const sent = [], d = await link(sent);
-    const t = Date.now(); await d.send(0x12, 0x22, [0x58, 0x53]);
+    await d.send(0x12, 0x22, [0x58, 0x53]);
+    const still = LC.others();
     clearInterval(keep);
-    const ms = Date.now() - t;
-    assert.ok(ms >= LC.YIELD_MAX_MS - 50 && ms < LC.YIELD_MAX_MS + 300, 'waited ' + ms + ' ms');
+    // the claim never went away, so the send coming back at all is the cap at work
+    assert.strictEqual(still, true, 'the show claim was not seen to the end');
+    assert.ok(waits[0] >= LC.YIELD_MAX_MS - 50, 'waited only ' + waits[0] + ' ms');
     assert.strictEqual(sent.length, 1);
 });
 test('an old claim (its app stopped) holds nothing back, and a write never waits', async () => {
-    clear(); other(Date.now() - LC.FRESH_MS - 500);
+    clear(); other(Date.now() - LC.FRESH_MS - 500); waits.length = 0;
     const sent = [], d = await link(sent);
-    let t = Date.now(); await d.send(0x12, 0x22, [0x58, 0x53]);
-    assert.ok(Date.now() - t < 100, 'waited for a stale claim');
+    await d.send(0x12, 0x22, [0x58, 0x53]);
+    assert.deepStrictEqual(waits, [], 'waited for a stale claim');
     clear(); other(Date.now());
-    t = Date.now(); await d.send(0x63, 0x2E, [0xDA, 0x5E, 1], { urgent: true });
-    assert.ok(Date.now() - t < 100, 'a write waited');
+    await d.send(0x63, 0x2E, [0xDA, 0x5E, 1], { urgent: true });
+    assert.deepStrictEqual(waits, [], 'a write waited');
+    assert.strictEqual(sent.length, 2);
 });
 test('no folder to write in: nothing waits', async () => {
     LC.reset();
