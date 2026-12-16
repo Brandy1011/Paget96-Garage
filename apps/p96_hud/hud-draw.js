@@ -29,7 +29,8 @@
  *       letter: null | 'D' | 'S' | 'M' (the drive letter before the gear, T397),
  *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal),
  *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213),
- *       lightStyle: 'segments' | 'stages' (the Track layout's shift lights, T433), blink4: the 4 Hz flash at the limit }
+ *       lightStyle: 'segments' | 'stages' (the Track layout's shift lights, T433), blink4: the 4 Hz flash at the limit,
+ *       launch: null | { label, time, delta } (the launch time for 5 s, over every layout, launch.js, T118) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -338,6 +339,15 @@ function minimal(cv, f) {
     coldWord(cv, cx, 300, f, 'center');
 }
 
+/** The launch time (launch.js, T118) for its 5 s, over the layout: f.launch { label, time (s), delta (s) | null }. */
+function launchCard(cv, f) {
+    const l = f.launch, cx = 400;
+    T(cv, l.label, cx, 118, 30, P.sub, { align: 'center' });
+    T(cv, l.time.toFixed(2) + ' s', cx, 200, 80, P.text, { font: 'bold', align: 'center' });
+    if (isNum(l.delta)) T(cv, (l.delta > 0 ? '+' : '') + l.delta.toFixed(2) + ' to your best', cx, 250, 28, l.delta <= 0 ? P.good : P.high, { font: 'bold', align: 'center' });
+    else T(cv, 'Your first this drive', cx, 250, 24, P.sub, { align: 'center' });
+}
+
 const LAYOUTS = { drive, track, turn, minimal };
 /** The layout to draw for a saved choice: one this app no longer has (Map, until 0.1.147) shows as Minimal. */
 const layoutOf = (chosen) => (LAYOUTS[chosen] ? chosen : 'minimal');
@@ -365,6 +375,12 @@ function start(canvas, layout) {
     canvas.d.set(s.d);
 }
 function draw(canvas, f) {
+    if (f.launch && isNum(f.launch.time)) {
+        canvas.clear(BLACK);
+        launchCard(scaled(canvas), f);
+        fade(canvas);
+        return canvas;
+    }
     start(canvas, f.layout);
     (LAYOUTS[f.layout] || drive)(scaled(canvas), f);
     // the turn arrows over every layout but Track (its lap tiles sit where they would)

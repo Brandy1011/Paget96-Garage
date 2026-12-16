@@ -197,6 +197,29 @@ try {
     fs.rmdirSync(path.join(tmp, 'maps')); fs.rmdirSync(tmp);
 }
 
+// the launch time (T118): from the last standing sample to the crossing of the target, best of the drive, a slowing run void
+const { Launch, SHOW_MS } = require('../apps/p96_hud/launch');
+const la = new Launch();
+const drive = (t0, rate, until) => { let t = t0; la.feed(t, 0, 100); la.feed(t + 600, 0, 100); t += 600; for (let v = 0; v < until;) { t += 100; v = Math.min(until, v + rate); la.feed(t, v, 100); } return t; };
+let end = drive(0, 2.5, 110);            // 25 km/h a second: 100 at 4.0 s
+assert.ok(Math.abs(la.view(end).time - 4.0) < 1e-9, 'interpolated crossing: ' + la.view(end).time);
+assert.strictEqual(la.view(end).delta, null, 'the first of the drive');
+assert.strictEqual(la.view(end + SHOW_MS), null, 'shown for 5 s');
+end = drive(end + 1000, 2, 110);         // 20 km/h a second: 5.0 s, 1.0 slower
+assert.ok(Math.abs(la.view(end).delta - 1.0) < 1e-9);
+end = drive(end + 1000, 3.125, 110);     // 3.2 s: the new best
+assert.ok(la.view(end).delta < 0);
+// rolling without standing first, or a run that slows down, never counts
+la.reset();
+la.feed(0, 5, 100); for (let t = 100, v = 5; v < 110; t += 100) { v += 2.5; la.feed(t, v, 100); }
+assert.strictEqual(la.view(5000), null, 'a rolling start');
+la.reset();
+la.feed(0, 0, 100); la.feed(600, 0, 100); la.feed(700, 10, 100); la.feed(800, 20, 100); la.feed(900, 15, 100); la.feed(1000, 100, 100);
+assert.strictEqual(la.view(1000), null, 'slowed on the way');
+// drawn over every layout for its 5 s
+H.LAYOUTS.forEach((layout) => { const c = new Canvas(H.IW, H.IH); H.draw(c, Object.assign(D.frameAt(1200), { layout, launch: { label: '0 to 100 km/h', time: 4.62, delta: -0.08 } })); });
+assert.strictEqual(P.DEFAULTS.launchTime, true);
+
 // the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);

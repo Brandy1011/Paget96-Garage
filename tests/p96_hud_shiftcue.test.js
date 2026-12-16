@@ -4,7 +4,7 @@
 // The HUD's shift cue a little early on a fast pull (T227): a lead only while the revs climb faster than 1000 rpm a
 // second, capped, and a flash that stays on until the revs fall 50 rpm under the shift point.
 const assert = require('assert');
-const { ShiftCue, LEAD_MS, MAX_LEAD_RPM, HOLD_RPM } = require('../apps/p96_hud/shiftcue');
+const { ShiftCue, LEAD_MS, MAX_LEAD_RPM, DROP, DROP_8, FALL_MS } = require('../apps/p96_hud/shiftcue');
 
 // no samples: the revs as they are, the flash at the shift point
 let c = new ShiftCue();
@@ -22,9 +22,27 @@ let q = c.cue(5800, 4500, 6000, 6500);
 assert.strictEqual(q.shift, true, 'early on a fast pull');
 assert.strictEqual(q.rpm, 6100);
 assert.strictEqual(q.limiter, false);
-// it stays on while the revs wobble just under the shift point, off once they fall HOLD_RPM under it
-assert.strictEqual(c.cue(6000 - HOLD_RPM, 4500, 6000, 6500).shift, true);
-assert.strictEqual(c.cue(6000 - HOLD_RPM - 1, 4500, 6000, 6500).shift, false);
+// it stays on while the revs wobble around the shift point (T265), off at the shift: 12 % under the peak
+assert.strictEqual(c.cue(5900, 4500, 6000, 6500).shift, true, 'a wobble under it');
+assert.strictEqual(c.cue(6100, 4500, 6000, 6500).shift, true);
+assert.strictEqual(c.cue(Math.ceil(6100 * (1 - DROP)) + 1, 4500, 6000, 6500).shift, true, 'not yet the drop of a shift');
+assert.strictEqual(c.cue(Math.floor(6100 * (1 - DROP)), 4500, 6000, 6500).shift, false, 'the shift');
+// an 8-speed's shift drops the revs less, so it needs a larger drop to tell from a wobble
+c = new ShiftCue();
+c.cue(6000, 4500, 6000, 6500, 8);
+assert.strictEqual(c.cue(Math.floor(6000 * (1 - DROP)) - 1, 4500, 6000, 6500, 8).shift, true, '12 % is not enough on an 8-speed');
+assert.strictEqual(c.cue(Math.floor(6000 * (1 - DROP_8)), 4500, 6000, 6500, 8).shift, false);
+// a lift: the revs falling FALL_MS end it, and it comes again only after the revs went under the shift point
+c = new ShiftCue();
+c.feed(0, 6000);
+assert.strictEqual(c.cue(6000, 4500, 6000, 6500).shift, true);
+c.feed(100, 5990); c.feed(200, 5980); c.feed(100 + FALL_MS, 5970);
+assert.strictEqual(c.cue(5970, 4500, 6000, 6500).shift, false, 'falling 300 ms');
+c.feed(500, 6010);
+assert.strictEqual(c.cue(6010, 4500, 6000, 6500).shift, false, 'not again just over it');
+c.feed(600, 5800); c.cue(5800, 4500, 6000, 6500);
+c.feed(700, 6020);
+assert.strictEqual(c.cue(6020, 4500, 6000, 6500).shift, true, 'again after going under');
 
 // a slow climb (500 rpm a second): no lead
 c = new ShiftCue();

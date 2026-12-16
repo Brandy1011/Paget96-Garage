@@ -38,6 +38,7 @@ const LowTyre = require('./lowtyre');
 const { GearHold, letterOf } = require('./gearletter');
 const Ind = require('./indicator');
 const MH = require('./modehud');
+const { Launch } = require('./launch');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -119,9 +120,15 @@ mgu.run({
         // as Redline feeds it: plateaus from 1000 under the engine's red line to 1500 over it, only with the oil warm
         // the shift lights a little early on a fast pull (T227): the revs' slope from the car's own samples
         const shiftCue = new ShiftCue();
+        // the launch time (launch.js, T118): 0 to 100 km/h, or 0 to 60 mph with miles
+        const launch = new Launch();
+        let topGear = 0;
+        const launchTarget = () => (UNITS.of(val('units')).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
+            if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
+            if (val('launchTime') !== false) launch.feed(tMs, d.speed, launchTarget());
             const pr = E.revScale(detector ? detector.profile() : E.profile(engineStore.get())).redline;
             try { lim.feed(tMs, { rpm: d.rpm, gear: d.gear, speed: d.speed, warm: typeof d.oil === 'number' && d.oil >= 70 }, pr - 1000, pr + 1500); } catch (e) { /* learning only */ }
         });
@@ -182,12 +189,17 @@ mgu.run({
             const U = UNITS.of(val('units')), v = U.press(lo.bar);
             return { wheels: lo.wheels, value: typeof v === 'number' && isFinite(v) ? v.toFixed(U.pressU === 'psi' ? 0 : 1) : null, unit: U.pressU, tone: lo.tone };
         }
+        /** The launch time for its 5 s (T118), with its label in the driver's unit, or null. */
+        function launchOf(t) {
+            const v = val('launchTime') !== false ? launch.view(t) : null;
+            return v ? { label: UNITS.of(val('units')).speedU === 'mph' ? '0 to 60 mph' : '0 to 100 km/h', time: v.time, delta: v.delta } : null;
+        }
         /** The car's values, or the demo drive. */
         function frameOf(t) {
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
             // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
-            if (!usingDemo() && !car.carPresent()) { temps.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
@@ -200,10 +212,10 @@ mgu.run({
             return {
                 // in D with the letter on and no gear (standing, or the car between gears past the hold): the letter alone
                 gear: d.stage && d.stage !== 'D' ? d.stage : gr > 0 ? gr : letter ? null : gr === -1 ? 'R' : gr === 0 ? 'N' : null,
-                letter: letter, tyre: tyreOf(),
+                letter: letter, tyre: tyreOf(), launch: launchOf(t),
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
-                cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline),
+                cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
                     .concat([{ label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }]),
                 lap: { name: 'Lap', time: null, delta: null }, turn: nav.view() || { dir: null, dist: null, road: null },

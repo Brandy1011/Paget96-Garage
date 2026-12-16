@@ -46,6 +46,12 @@ and Minimal; none when all are fine or the car sends no target. Drive letter (se
 (D3), the letter alone when no gear is in; a gear lost for under 0.6 s in a shift is held. The car's selector says only
 P, R, N and D, so S and M get no letter yet. Not tried on a car yet.
 
+Launch time (settings, on by default): after a start from standing, the time to 100 km/h (60 mph with miles) over the
+picture for 5 s, with the difference to the best of this drive (kept in memory only); timed from the car's own speed, the
+end between the two samples around the target. A rolling start or a run that slows on the way does not count. The shift
+flash stays on through a wobble and ends at the shift (the revs 12 % under their peak, 18 % on an 8-speed) or after the
+revs fell 0.3 s; it comes again only after the revs went under the shift point.
+
 Shift lights (settings): the Track layout's twelve segments (the default), or Stages: ten lamps always faint blue,
 brighter blue building left to right over the last 2000 rpm before the shift point, all green from 100 rpm before it, all
 red at the limit (the cold oil's limit while it warms), flashing four times a second.
