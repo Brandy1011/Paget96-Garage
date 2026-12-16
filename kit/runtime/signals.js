@@ -95,6 +95,17 @@ function sleepGuard(log) {
     if (!guard) { guard = require('./sleep').of(module.exports, log); guard.onWake(woke); }
     return guard;
 }
+// The other ways a read goes (F451): the wake re-read woke(), res.refresh() and res.read() ask the guard too, when the
+// app has one, so a false wake alarm or a page asking while the car sleeps sends nothing. The guard's own two
+// interfaces are never held. Asking makes no guard: an app without one reads as before.
+function heldFor(iface) {
+    const Sleep = require('./sleep');
+    if (iface === Sleep.IFACE || iface === Sleep.POWER_IFACE) return false;
+    const g = guard || Sleep.existing(module.exports);
+    if (!g || !g.held()) return false;
+    g.skip();
+    return true;
+}
 /** How many watches this app has on an interface now. */
 const watching = (iface) => watched.get(iface) || 0;
 // A cap on held registrations (F446 b): a page that watches again each time it opens, and never shuts the old watch,
@@ -159,9 +170,9 @@ async function watch(iface, instance, handlers, log, opts) {
         };
         const fetchAll = () => fields.forEach(fetchOne);
         // one field, now, with the same one-read-in-flight rule (Car.fastRpm asks the engine speed this way)
-        res.read = (f) => (res.available && !down ? fetchOne(f) : Promise.resolve(false));
+        res.read = (f) => (res.available && !down && !heldFor(iface) ? fetchOne(f) : Promise.resolve(false));
         // on demand, the same re-read: a parked car notifies nothing that does not change (F275)
-        res.refresh = () => { if (res.available && !down) setImmediate(fetchAll); };
+        res.refresh = () => { if (res.available && !down && !heldFor(iface)) setImmediate(fetchAll); };
         await nativeTick(() => {
             try {
                 return p.subscribeToAvailability((a) => {

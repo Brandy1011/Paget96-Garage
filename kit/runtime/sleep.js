@@ -124,4 +124,7 @@ function of(signals, log) {
     return g;
 }
 
-module.exports = { of, Guard, stateOf, powerOf, IFACE, FIELDS, POWER_IFACE, POWER_FIELD, GRACE_MS };
+/** The app's guard if one was made, without making one (signals.js asks it before a read, F451). */
+const existing = (signals) => GUARDS.get(signals) || null;
+
+module.exports = { of, existing, Guard, stateOf, powerOf, IFACE, FIELDS, POWER_IFACE, POWER_FIELD, GRACE_MS };
