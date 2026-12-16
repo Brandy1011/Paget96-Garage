@@ -127,6 +127,18 @@ ok(Nav.decodeDart({ maneuver: { intersection: { direction: 'RIGHT', formattedDis
 // the log line never carries the street
 const named = Nav.decodeEvent({ intersection: { direction: 'LEFT', formattedDistance: fd('450', 'METER'), description: { elements: [{ text: 'Example' }, { text: 'Street' }] } } });
 ok(named.road === 'Example Street' && Nav.describe(named) === 'turn LEFT 450 m <14 chars>', 'describe(): the road as its length (' + Nav.describe(named) + ')');
+// road numbers as plates (T438): at the start of the road text, E-roads their own kind, the rest stays the name
+eq(Nav.platesOf('A10 / E19 Berlin'), { plates: [{ num: 'A10', kind: 'road' }, { num: 'E19', kind: 'europe' }], name: 'Berlin' }, 'two numbers and a name');
+eq(Nav.platesOf('s111 Amsterdam').plates.length, 1, 'a Dutch city route');
+eq(Nav.platesOf('Hauptstrasse 12'), { plates: [], name: 'Hauptstrasse 12' }, 'a street with a house number has no plate');
+eq(Nav.platesOf('Example Street').plates.length, 0, 'a name only');
+eq(Nav.platesOf(null), { plates: [], name: '' }, 'no road');
+{
+    const HD = require('../apps/p96_hud/hud-draw'), { Canvas } = require('../kit/runtime/canvas');
+    const c = new Canvas(HD.IW, HD.IH);
+    HD.draw(c, { layout: 'turn', rpm: 2000, shift: 6000, redline: 6500, max: 7000, turn: { dir: 'LEFT', dist: '300', unit: 'm', road: 'A10 / E19 Berlin', plates: Nav.platesOf('A10 / E19 Berlin').plates, name: 'Berlin' } });
+    ok(c.d.some((v, i) => i % 4 === 1 && v > 200), 'the plates drawn');
+}
 
 // ---- every kind in the car's catalog (GuidanceEventUnion, 22 members) -------------------------------------------
 {

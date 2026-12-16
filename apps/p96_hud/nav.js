@@ -91,6 +91,24 @@ function roadOf(b) {
     return els.map((x) => (x && typeof x.text === 'string' ? x.text : '')).filter((s) => s).join(' ').trim();
 }
 
+/*
+ * Road numbers as plates (T438, I383): numbers at the start of the road text (A4, A10 / E19, s111), at most three, become
+ * plates and the rest stays the name. E-roads are their own kind (green plates). A number the phone sends only as an
+ * icon is not read: its form is not known from a car yet.
+ */
+const PLATE = /^([A-Za-z]{1,2}\d{1,4}[a-z]?)(?=$|[\s/,])/;
+function platesOf(road) {
+    let s = String(road || '').trim();
+    const plates = [];
+    for (let i = 0; i < 3; i++) {
+        const m = PLATE.exec(s);
+        if (!m) break;
+        plates.push({ num: m[1], kind: /^E\d/.test(m[1]) ? 'europe' : 'road' });
+        s = s.slice(m[1].length).replace(/^\s*[/,]?\s*/, '');
+    }
+    return { plates: plates, name: s };
+}
+
 /** Text safe for one log line or the HUD's fonts: no control characters, any space as a plain one. */
 function safeLog(t) { return String(t).replace(/[\u0000-\u001f\u007f]/g, '').replace(/[\s\u00a0\u2000-\u200b\u202f\u205f\u3000]+/g, ' ').trim(); }
 const FRACTIONS = { '\u00bd': '.5', '\u00bc': '.25', '\u00be': '.75' };
@@ -750,10 +768,11 @@ class Nav {
     view() {
         const m = this._view().show;
         if (!m) return null;
-        return { kind: m.kind, dir: arrowOf(m), dist: m.dist, unit: m.unit, road: m.road ? safeLog(m.road) : null, eta: this.T.eta(),
+        const road = m.road ? safeLog(m.road) : null, pl = platesOf(road);
+        return { kind: m.kind, dir: arrowOf(m), dist: m.dist, unit: m.unit, road: road, plates: pl.plates.length ? pl.plates : null, name: pl.name || null, eta: this.T.eta(),
             exit: m.exit, lanes: m.lanes || null, then: m.then ? { dir: arrowOf(m.then), gap: m.then.gap } : null };
     }
 }
 
-module.exports = { Nav, Tracker, probe, routeSaid, arrowOf, mono, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
+module.exports = { Nav, Tracker, probe, routeSaid, arrowOf, mono, platesOf, decodeEvent, decodeEvents, decodeLanes, decodeDart, decodeArrival, arrivalOf, metres, describe, routingOf, thenOf, staleThen, straightOn, leadOf,
     SKIP, MUTE_MS, STALE_MS, GIVE_WAY_MS, BACK_MS, THEN_M, eventQuery };

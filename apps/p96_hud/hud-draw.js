@@ -23,6 +23,7 @@
  *
  * f = { layout, gear, rpm, shift, redline, max, peak, readouts: [{ label, value, unit, tone }],
  *       lap: { name, time, delta }, cue: { from, at, shift, limiter }, blink, turn: { dir, dist, unit, road, eta },
+ *       (turn.plates: null | [{ num, kind: 'europe' | 'road' }] and turn.name: the road's numbers as plates, nav.js, T438)
  *       mode, cold: null | { rpm, by, word, redline } (cold.js: redline is then the safe limit, cold.redline the engine's;
  *       word: why the shift point is lowered, from lib/warmup.js shift, I54),
  *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit),
@@ -266,7 +267,16 @@ function turn(cv, f) {
     const cx = 400, t = f.turn || {};
     arrow(cv, cx - 200, 94, t.dir, P.acc);
     T(cv, (t.dist == null ? '--' : t.dist) + (t.unit ? ' ' + t.unit : ''), cx - 130, 124, 44, P.text, { font: 'bold' });
-    if (t.road && drawable(t.road, 24)) T(cv, t.road, cx - 130, 160, 24, P.sub);
+    // the road's numbers as plates (T438), E-roads green, then the rest of the name
+    let rx = cx - 130;
+    (t.plates || []).forEach((p) => {
+        const c = p.kind === 'europe' ? P.good : P.text, w = cv.textWidth(p.num, 22, lit({ font: 'bold' })) + 16;
+        cv.strokeRoundRect(rx, 138, w, 30, 6, 2, c);
+        T(cv, p.num, rx + w / 2, 160, 22, c, { font: 'bold', align: 'center' });
+        rx += w + 8;
+    });
+    const name = t.plates && t.plates.length ? t.name : t.road;
+    if (name && drawable(name, 24)) T(cv, name, rx, 160, 24, P.sub);
     if (t.eta) T(cv, t.eta, cx + 210, 124, 20, P.sub, { align: 'right' });
     if (hasSign(f)) sign(cv, cx + 300, 126, 40, f.limit);
     gearText(cv, cx - 270, 266, 64, f);
