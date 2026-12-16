@@ -9,6 +9,8 @@
  *   broadcast (always, also in the background, nothing is sent to the car):
  *     CDS statusEngineSpeed2, statusEngineTemperature, statusBattery2 (12 V charge %); Vehicle2 statusCarSpeed2 (the
  *     km Health counts itself, also read every second); TPMS statusTyrePressure (read every 10 s, as BMW's own x_call does)
+ *     and the gear: VehicleInformation statusGearboxDrive, else Powertrain dataDisplayGearboxSecure, else (a manual G8x)
+ *     DisplayDataServer functionalLibraryData (kit/cluster-gear.js)
  *   broadcast, only while the screen is shown (watching the cluster unasked disturbed other apps upstream):
  *     KombiInterface_2 cbsDataServiceList (service items), ccList / newCCMessage (Check Control names);
  *     CheckControlMaster basicList (the messages on now)
@@ -63,7 +65,7 @@ const HU = require('./headunit');          // the head unit's processor, memory 
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
 
-const PT = 'de.bmw.powertrain.Powertrain', VI = 'de.bmw.infrastructure.VehicleInformation';
+const PT = 'de.bmw.powertrain.Powertrain', VI = 'de.bmw.infrastructure.VehicleInformation', DDS = ClusterGear.DISPLAY_IFACE;
 const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
 const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
 const CDS = 'de.bmw.infotainment.vehicle.CDS', VEH = 'de.bmw.infotainment.vehicle.Vehicle2', TPMS = 'de.bmw.infotainment.vehicle.TPMS';
@@ -189,7 +191,9 @@ mgu.run({
             [MDRIVE, { controlDisplayMSystems: (x) => { driveMode.fromM(x); } }],
             // the gear, for the misfire log: the gearbox's own, else (a manual) the one the cluster shows
             [VI, { statusGearboxDrive: (x) => { const g = gearOf(x && x.statusActualGearDrive); if (g !== undefined) { live.gear = g; live.ownGear = true; busc.feed('gear', g, Date.now()); } } }],
-            [PT, { dataDisplayGearboxSecure: (x) => { if (live.ownGear) return; const g = ClusterGear.read(x); live.gear = g ? g.gear : null; busc.feed('gear', live.gear, Date.now()); } }],
+            [PT, { dataDisplayGearboxSecure: (x) => { if (live.ownGear) return; const g = ClusterGear.read(x); live.clusterShows = !!g; if (!g && live.displayShows) return; live.gear = g ? g.gear : null; busc.feed('gear', live.gear, Date.now()); } }],
+            // a manual G8x sends neither: its gear is in the cluster's display data, used only when the two above show none
+            [DDS, { functionalLibraryData: (x) => { const g = ClusterGear.readDisplay(x); live.displayShows = !!g; if (live.ownGear || live.clusterShows) return; live.gear = g ? g.gear : null; busc.feed('gear', live.gear, Date.now()); } }],
             [CDS, {
                 statusEngineSpeed2: (v) => {
                     const r = v && v.actualValueRPMEngineCrankshaft;

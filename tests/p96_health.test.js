@@ -72,6 +72,48 @@ test('km: the speed is re-read every second, the car sends it only when it chang
     assert.ok(m && +m[1] <= 1000, 'Vehicle2 not re-read every second');
     assert.ok(/watch\(b\[0\], '1', b\[1\], log, POLL\[b\[0\]\] \? \{ pollMs: POLL\[b\[0\]\] \}/.test(src), 'the POLL table is not passed to the watch');
 });
+test('T614: a manual G8x gear from the cluster display data, used only when the gearbox and Powertrain show none', () => {
+    // main.js needs the head unit to start, so the three gear handlers are taken from the source and run on a stub
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    const pick = (re) => { const m = re.exec(src); assert.ok(m, 'handler not found: ' + re); return m[1]; };
+    const vi = pick(/\[VI, \{ statusGearboxDrive: (\(x\) => \{.*\}) \}\],\r?\n/);
+    const pt = pick(/\[PT, \{ dataDisplayGearboxSecure: (\(x\) => \{.*\}) \}\],\r?\n/);
+    const dd = pick(/\[DDS, \{ functionalLibraryData: (\(x\) => \{.*\}) \}\],\r?\n/);
+    const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const ifaces = JSON.stringify(app);
+    assert.ok(/"de\.bmw\.infotainment\.displaydataserver\.DisplayDataServer":\{"_optional":"[^"]+","functionalLibraryData":"rs"\}/.test(ifaces), 'the cluster display data is not declared');
+    const ClusterGear = require('../kit/runtime/cluster-gear');
+    const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
+    const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
+    const make = () => {
+        const live = {}, fed = [], busc = { feed: (k, v) => fed.push(v) };
+        const h = new Function('live', 'busc', 'ClusterGear', 'gearOf', 'return [' + [vi, pt, dd].join(',') + '];')(live, busc, ClusterGear, gearOf);
+        return { live, fed, vi: h[0], pt: h[1], dd: h[2] };
+    };
+    // a manual G8x: Powertrain shows nothing, the display data has the gear
+    let c = make();
+    c.pt({ dummy1: 0, dummy4: 0 });
+    c.dd({ currentGear: 104 });
+    const want = ClusterGear.readDisplay({ currentGear: 104 });
+    assert.ok(want, 'readDisplay knows no gear for this value');
+    assert.strictEqual(c.live.gear, want.gear);
+    c.pt({ dummy1: 0, dummy4: 0 });   // an empty Powertrain value does not wipe the display data's gear
+    assert.strictEqual(c.live.gear, want.gear);
+    ['x', null, {}].forEach((x) => c.dd(x));
+    assert.strictEqual(c.live.gear, null, 'a display value with no gear leaves a gear behind');
+    // Powertrain's gear wins over the display data
+    c = make();
+    c.pt({ dummy1: 5, dummy4: 4 });
+    const ptGear = c.live.gear;
+    c.dd({ currentGear: 102 });
+    assert.strictEqual(c.live.gear, ptGear, 'the display data overrode the cluster value');
+    // the gearbox's own gear wins over both
+    c = make();
+    c.vi({ statusActualGearDrive: 'G6' });
+    c.dd({ currentGear: 102 });
+    c.pt({ dummy1: 5, dummy4: 4 });
+    assert.strictEqual(c.live.gear, 6);
+});
 test('F229: every timer body is wrapped, so a throw or a rejected read is logged and the app keeps running', () => {
     const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
     const all = src.match(/setInterval\(/g) || [], wrapped = src.match(/setInterval\(safe\('/g) || [];

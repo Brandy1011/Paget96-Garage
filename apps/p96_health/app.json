@@ -3,7 +3,7 @@
   "title": "Health",
   "name": "Health",
   "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
-  "version": "1.4.77",
+  "version": "1.4.78",
   "vendor": "Paget96",
   "author": "Danijel Markov (Paget96)",
   "loggingId": "OB48",
@@ -81,6 +81,10 @@
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "the gear, for the misfire log",
       "statusGearboxDrive": "s"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "the gear the cluster shows on a manual G8x, when the values above have none, for the misfire log",
+      "functionalLibraryData": "rs"
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "_optional": "the car parked and left: nothing is sent to it, so it can sleep",
