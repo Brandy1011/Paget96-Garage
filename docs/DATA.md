@@ -30,7 +30,12 @@ Two things are worth naming:
   and keep only its first three letters, the maker code (WBS means BMW M GmbH), to know an M car's rev limit from
   the others; the rest is dropped at once.
 
-No app asks for your BMW account, your phone's contacts, calls or messages.
+No app asks for your phone's contacts, calls or messages. Every app's manifest does list the head unit's
+UserAccount interface (the BMW account's name and ids), because the kit adds it to every app with the other parts the
+head unit needs to start, show and stop an app; no Garage app's own code reads it.
+
+Every interface each app asks for, with the app's own reason and whether it only reads or may also write or call, is in
+[DATA_TABLE.md](DATA_TABLE.md), made from the apps' `app.json` files.
 
 ## What can leave the car, and only when you ask
 
@@ -55,7 +60,8 @@ For those two downloads the names (github.com, paget96.github.io) are looked up 
 and through public ones (1.1.1.1 and 8.8.8.8) when the phone's refuse. Like any website, GitHub and those name
 servers see the internet address of the phone connection that asks, and nothing else about you or the car.
 
-No other Paget96 Garage app uses the internet at all; only Health and HUD declare it in their `app.json`.
+No other Paget96 Garage app uses the internet at all; only Health and HUD declare it in their `app.json`. Video, still
+in development and not in the Store, plays the video links you add to it.
 
 ## What the apps change on the car
 
@@ -66,7 +72,8 @@ is something to back up. Today that is: clearing faults and resetting service it
 temporary data identifier in the engine unit to read the ethanol share from an MHD flex fuel map, cleared when you
 leave (Datalog, off until you turn it on), the steering wheel heating from the favourite button (Standby, off until
 you choose it), the driving mode helpers for plug-in hybrids (Electric), and the ambient colour, and light shows
-only while the car stands still (Lights).
+only while the car stands still (Lights). The same list, app by app, with a few safe-use steps, is in
+[SAFE_USE.md](SAFE_USE.md).
 
 ## Installing and updating
 

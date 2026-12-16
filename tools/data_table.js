@@ -63,7 +63,8 @@ function platform() {
 
 function platformTable(proxies) {
     if (!proxies) return '## Every app\n\n(kit/tools/build.py could not be read: no python)';
-    const out = ['## Every app', '', 'The kit adds these to every app, for the head unit to start, show and stop it.', '',
+    const out = ['## Every app', '', 'The kit adds these to every app, for the head unit to start, show and stop it. UserAccount',
+        '(the BMW account\'s name and ids) is among them; no Garage app\'s own code reads it.', '',
         '| Interface | Fields | Methods | Broadcasts |', '| --- | --- | --- | --- |'];
     Object.keys(proxies).sort().forEach((k) => {
         const e = proxies[k] && typeof proxies[k] === 'object' ? proxies[k] : {};
@@ -80,7 +81,9 @@ function specs(root) {
 
 function table(list, proxies) {
     return ['# What Garage reads, writes and calls', '',
-        'Built from each app\'s app.json by tools/data_table.js: the head unit grants an app only what is listed here.', '']
+        'Built from each app\'s app.json by tools/data_table.js: the head unit grants an app only what is listed here.',
+        'Made again for every release with `node tools/data_table.js --out docs/DATA_TABLE.md`. The words in plain',
+        'language are in [DATA.md](DATA.md).', '']
         .concat(list.map(appTable).join('\n\n'), '', platformTable(proxies), '').join('\n');
 }
 

@@ -962,7 +962,9 @@ themselves: no account, no analytics, no ads, no tracking. Your position (Datalo
 and the VIN stay in the car. Only two things use the internet, each only when you ask and through your phone: Health's
 Describe faults and the HUD's speed limit map download, and neither sends anything about the car. The whole page,
 with what the apps read and what they may change on the car: [docs/DATA.md](docs/DATA.md). Every app's How to use has
-the short version, topic **Your data**.
+the short version, topic **Your data**. Every interface each app asks the head unit for, from its `app.json`:
+[docs/DATA_TABLE.md](docs/DATA_TABLE.md). What each app changes, which iDrive it runs on and a few steps to start
+safely: [docs/SAFE_USE.md](docs/SAFE_USE.md).
 
 ## Our renderer
 
