@@ -193,6 +193,7 @@ class Settings {
         this.memoryOnly = !!(opts && opts.memoryOnly);
         this.values = {};
         this.listeners = [];
+        this.driver = null;                     // the driver profile (setDriver), none known yet
         for (const s of this.schema) this.values[s.key] = s.default;
         if (this.memoryOnly) return;
         try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
@@ -219,7 +220,33 @@ class Settings {
         }
         if (changed && fs.existsSync(this.file)) try { Settings.writeWhole(this.file, JSON.stringify(this._saved(), null, 1)); } catch (e) { /* read-only */ }
     }
-    get(key) { return this.values[key]; }
+    /**
+     * Settings per driver (T175): a setting with "perDriver": true in app.json keeps one value for each BMW driver
+     * profile the car says (driver.js), in the kit's mark "_drivers": { profile: { key: value } }. A profile that never
+     * chose it has the shared value; with no profile known every setting is the shared one. A change made while a
+     * profile is known goes to that profile only.
+     */
+    _own(vals, key) {
+        const d = this.driver;
+        if (d === null || d === undefined || !vals._drivers) return null;
+        if (!this._per) { this._per = {}; this.schema.forEach((s) => { if (s.perDriver) this._per[s.key] = 1; }); }
+        const mine = this._per[key] && vals._drivers[d];
+        return mine && Object.prototype.hasOwnProperty.call(mine, key) ? { v: mine[key] } : null;
+    }
+    _val(vals, key) { const o = this._own(vals, key); return o ? o.v : vals[key]; }
+    get(key) { return this._val(this.values, key); }
+    /** The driver profile now (driver.js), or null for none known: the per driver settings follow, listeners told. */
+    setDriver(ref) {
+        const to = ref === undefined || ref === '' ? null : ref;
+        if (to === (this.driver === undefined ? null : this.driver)) return;
+        const keys = this.schema.filter((s) => s.perDriver).map((s) => s.key);
+        const before = keys.map((k) => this.get(k));
+        this.driver = to;
+        keys.forEach((k, i) => {
+            const v = this.get(k);
+            if (JSON.stringify(v) !== JSON.stringify(before[i])) this.listeners.forEach((fn) => { try { fn(k, v); } catch (e) { log.error(e); } });
+        });
+    }
     /** Leave memory-only (safe mode, started normally again): the saved settings back. */
     load() {
         this.memoryOnly = false;
@@ -230,9 +257,13 @@ class Settings {
      * it learned; the default), 'rollback', 'reset' or 'safe'. The settings as they were go to the history first.
      */
     set(key, value, by) {
-        const from = this.values[key];
+        const from = this.get(key);
         if (from !== value) this._remember([{ key, from, to: value }], by || 'app');
-        this.values[key] = value;
+        const s = this.item(key), d = this.driver;
+        if (s && s.perDriver && d !== null && d !== undefined) {
+            const all = this.values._drivers = this.values._drivers || {};
+            (all[d] = all[d] || {})[key] = value;
+        } else this.values[key] = value;
         this._save();
         this.listeners.forEach((fn) => { try { fn(key, value); } catch (e) { log.error(e); } });
     }
@@ -281,13 +312,13 @@ class Settings {
     _replace(values, by) {
         const keys = {};
         Object.keys(this.values).concat(Object.keys(values)).forEach((k) => { if (k.charAt(0) !== '_') keys[k] = 1; });
-        const changes = Object.keys(keys).filter((k) => JSON.stringify(this.values[k]) !== JSON.stringify(values[k]))
-            .map((k) => ({ key: k, from: this.values[k], to: values[k] }));
+        const changes = Object.keys(keys).filter((k) => JSON.stringify(this._val(this.values, k)) !== JSON.stringify(this._val(values, k)))
+            .map((k) => ({ key: k, from: this._val(this.values, k), to: this._val(values, k) }));
         if (!changes.length) return changes;
         this._remember(changes, by);
         this.values = JSON.parse(JSON.stringify(values));
         this._save();
-        changes.forEach((c) => this.listeners.forEach((fn) => { try { fn(c.key, this.values[c.key]); } catch (e) { log.error(e); } }));
+        changes.forEach((c) => this.listeners.forEach((fn) => { try { fn(c.key, this.get(c.key)); } catch (e) { log.error(e); } }));
         return changes;
     }
     /** Back to the settings as they were before history entry i (itself kept, so it can be undone). */
@@ -295,10 +326,11 @@ class Settings {
         const e = this.history()[i];
         return e ? this._replace(e.before, 'rollback') : [];
     }
-    /** Every setting to its default (the kit's own marks kept). */
+    /** Every setting to its default (the kit's own marks kept; the driver's own choices dropped, the others' kept). */
     resetDefaults(by) {
-        const v = {};
-        Object.keys(this.values).forEach((k) => { if (k.charAt(0) === '_') v[k] = this.values[k]; });
+        const v = JSON.parse(JSON.stringify(this.values));
+        Object.keys(v).forEach((k) => { if (k.charAt(0) !== '_') delete v[k]; });
+        if (v._drivers && this.driver !== null && this.driver !== undefined) delete v._drivers[this.driver];
         this.schema.forEach((s) => { v[s.key] = s.default; });
         return this._replace(v, by || 'reset');
     }
@@ -311,7 +343,7 @@ class Settings {
      */
     shown(s) {
         if (!s || s.hidden) return false;
-        return !s.when || Object.keys(s.when).every((k) => [].concat(s.when[k]).indexOf(this.values[k]) >= 0);
+        return !s.when || Object.keys(s.when).every((k) => [].concat(s.when[k]).indexOf(this.get(k)) >= 0);
     }
     /**
      * The text of a number setting's value. "labels": a value's own text (e.g. 0 = "Auto"). "unitBy" + "units":
@@ -322,13 +354,13 @@ class Settings {
      */
     numberText(s, v) {
         if (s.labels && s.labels[String(v)] !== undefined) return s.labels[String(v)];
-        const u = s.unitBy && s.units ? s.units[this.values[s.unitBy]] : null;
+        const u = s.unitBy && s.units ? s.units[this.get(s.unitBy)] : null;
         if (u && typeof v === 'number') return Math.round(v * (u.mul || 1) + (u.add || 0)) + ' ' + u.unit;
         return String(v) + (s.unit ? ' ' + s.unit : '');
     }
     /** Human text for the current value of a setting. */
     display(key) {
-        const s = this.item(key), v = this.values[key];
+        const s = this.item(key), v = this.get(key);
         if (!s) return String(v);
         if (s.type === 'choice') { const o = (s.options || []).find((x) => x[0] === v); return o ? o[1] : String(v); }
         if (s.type === 'number') return this.numberText(s, v) + (s.markDefault && v === s.default ? ' (default)' : '');
@@ -339,10 +371,10 @@ class Settings {
     cycle(key, by) {
         const s = this.item(key);
         if (!s) return;
-        if (s.type === 'bool') return this.set(key, !this.values[key], by);
+        if (s.type === 'bool') return this.set(key, !this.get(key), by);
         const list = s.type === 'choice' ? s.options.map((o) => o[0]) : (s.steps || []);
         if (!list.length) return;
-        const i = list.indexOf(this.values[key]);
+        const i = list.indexOf(this.get(key));
         this.set(key, list[(i + 1) % list.length], by);
     }
 }
@@ -794,6 +826,14 @@ async function runInner(impl) {
     const boot = safeBoot.begin();
     if (boot.safe) log.warn('safe mode: ' + boot.fails + ' failed starts in a row, the last ' + (boot.last && boot.last.step) + ': ' + (boot.last && boot.last.error));
     const settings = new Settings(SPEC.settings, { memoryOnly: boot.safe });
+    // settings per driver (driver.js, T175): only for an app with a "perDriver" setting whose package has the
+    // interface's config (listed in its app.json "signals")
+    if (!boot.safe && (SPEC.settings || []).some((s) => s.perDriver)) {
+        const Driver = require('./driver'), sig = require('./signals');
+        let listed = false;
+        try { sig.loadConfig(Driver.IFACE); listed = true; } catch (e) { log.info('driver profile: ' + Driver.IFACE + ' not in this app (every setting shared)'); }
+        Driver.follow(sig, settings, log, { listed });
+    }
     // Stop all (panic.js): every app's work on the car stopped and given back, from any app's settings
     const panic = new Panic(SPEC.id), panicFns = [];
     const onPanic = (fn) => {
