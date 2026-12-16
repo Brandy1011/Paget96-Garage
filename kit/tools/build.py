@@ -390,6 +390,11 @@ def manifest_for(spec):
             attrs = {k: v for k, v in fields.items() if not k.startswith('_')}
             meths = fields.get('_methods')
             evts = fields.get('_broadcasts')
+            # a method or broadcast written as one text instead of a list drops the whole interface on the unit, with
+            # no word (F206): the build stops instead
+            for key, value in (('_methods', meths), ('_broadcasts', evts)):
+                if value is not None and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+                    raise SystemExit('%s of %s must be a list of names, not %r' % (key, iface, value))
             if attrs: entry['attributes'] = attrs
             if meths: entry['methods'] = meths
             if evts: entry['broadcasts'] = evts
@@ -632,6 +637,37 @@ def build_start_widget(spec, app_id, icon_src, out, pkg_out=None, language='en')
 
 
 DISK_DEFAULT = 20971520   # maxDiskUsage of an app.json that sets none (the kit's default)
+DISK_SPARE = 1048576      # what the unit adds beside the package: the SDK's two files and the app's first data
+
+
+def drop_unread_locales(folder):
+    """Every catalog in a package's kit/locales but garage/ goes (F298): the runtime reads only locale.json, which this
+    build writes from them, and locales/garage/<lang>.json when the driver picks a language in Settings (i18n.js).
+    The kit's tables (ko, zh-CN, ru, es, zh-TW, about 800 KB unpacked) and locales/apps were carried in every package."""
+    if not os.path.isdir(folder):
+        return
+    for name in os.listdir(folder):
+        if name == 'garage':
+            continue
+        p = os.path.join(folder, name)
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        else:
+            os.remove(p)
+
+
+def check_disk(unpacked, limit):
+    """The head unit refuses to install an app that unpacks past its maxDiskUsage (E_APP_MANAGER_MAX_DISK_USAGE_EXCEEDED,
+    F206): a package whose size with the spare the unit adds reaches the limit is not built. Returns a warning line, or
+    None, for a limit not over twice the package (the unit refuses its update: the new copy counts beside the old one)."""
+    if unpacked + DISK_SPARE > limit:
+        raise SystemExit('maxDiskUsage %d is too small: the package unpacks to %d bytes and the unit adds about %d; '
+                         'the head unit would refuse to install it (E_APP_MANAGER_MAX_DISK_USAGE_EXCEEDED)'
+                         % (limit, unpacked, DISK_SPARE))
+    if limit <= 2 * unpacked:
+        return ('  WARNING: maxDiskUsage %d is not over twice the package (%d bytes): the head unit would refuse its update'
+                % (limit, 2 * unpacked))
+    return None
 
 
 def dir_bytes(path):
@@ -745,22 +781,7 @@ def build(app_id, language='en', preview_only=False):
             p = os.path.join(src, 'javascript', 'kit', 'fonts', name)
             if os.path.exists(p):
                 os.remove(p)
-    if language != 'ru':
-        for name in ('ru.json', 'ru.tsv'):
-            p = os.path.join(src, 'javascript', 'kit', 'locales', name)
-            if os.path.exists(p):
-                os.remove(p)
-    if language != 'es':
-        # the Spanish catalog only in Spanish packages: the others keep main's file set
-        for name in ('es.json', 'es.tsv'):
-            p = os.path.join(src, 'javascript', 'kit', 'locales', name)
-            if os.path.exists(p):
-                os.remove(p)
-    if language != 'zh-TW':
-        for name in ('zh-TW.json', 'zh-TW.tsv'):
-            p = os.path.join(src, 'javascript', 'kit', 'locales', name)
-            if os.path.exists(p):
-                os.remove(p)
+    drop_unread_locales(os.path.join(src, 'javascript', 'kit', 'locales'))
     if language == 'ru':
         shutil.copy(os.path.join(KIT, 'localization', 'fonts', 'cyrillic-ru.json'),
                     os.path.join(src, 'javascript', 'kit', 'fonts', 'cyrillic.json'))
@@ -808,9 +829,9 @@ def build(app_id, language='en', preview_only=False):
     unpacked = dir_bytes(src)
     limit = spec.get('maxDiskUsage', DISK_DEFAULT)
     print('  disk: %d bytes unpacked, maxDiskUsage %d' % (unpacked, limit))
-    if limit <= 2 * unpacked:
-        print('  WARNING: maxDiskUsage %d is not over twice the package (%d bytes): the head unit would refuse its update'
-              % (limit, 2 * unpacked))
+    warning = check_disk(unpacked, limit)
+    if warning:
+        print(warning)
     if preview_only:
         print('%s %s: offline preview in %s (NO SDK, NOT INSTALLABLE)' % (app_id, ver, stage))
         return
