@@ -52,6 +52,14 @@ const OWN_KBS = 2500;           // our own cap, well under the renderer's (5500 
 const WHOLE_GAP_MS = 1000;      // a whole region picture at most once a second
 const NAMES = ['left', 'centre', 'right'];
 const UP_PANEL_MS = 120000;   // the display up this long before our first picture (F245: 30 s was not enough there)
+// the tyres' last answer counts this long (I235): main.js reads them every 10 s while the car's tyre service is there,
+// so a gap this long means it went away, and old pressures are left out rather than shown as now (some cars send them
+// only while driving: a car parked this long shows no tyres until it answers again)
+const TYRES_STALE_MS = 180000;
+/** The tyres as last heard ({ p, target, t, at }), or null when nothing came for TYRES_STALE_MS or never. */
+function freshTyres(ty, now) {
+    return ty && ty.p && typeof ty.at === 'number' && now - ty.at < TYRES_STALE_MS ? ty : null;
+}
 const clock = () => { const h = process.hrtime(); return h[0] * 1e3 + h[1] / 1e6; };
 const asBuffer = (u8) => Buffer.from(u8.buffer, u8.byteOffset, u8.length);
 
@@ -171,4 +179,4 @@ class Panel {
     }
 }
 
-module.exports = { Panel, PanelRender, keyOf, cellBoxes, FPS, OWN_KBS, NAMES, UP_PANEL_MS };
+module.exports = { Panel, PanelRender, keyOf, cellBoxes, freshTyres, FPS, OWN_KBS, NAMES, UP_PANEL_MS, TYRES_STALE_MS };

@@ -100,3 +100,13 @@ assert.strictEqual(PN.keyOf('right', Object.assign({}, f, { rpm: 2910 })), PN.ke
 assert.notStrictEqual(PN.keyOf('left', f), PN.keyOf('left', Object.assign({}, f, { speed: 88 })));
 assert.strictEqual(PN.keyOf('left', f), PN.keyOf('left', Object.assign({}, f, { oil: 70 })));
 console.log('ok   p96_hud panel: regions drawn only when theirs change');
+// the tyres' last answer (I235): shown while it is under 3 minutes old, then left out until the car answers again
+{
+    const ty = { p: { FL: 2.4, FR: 2.4, RL: 2.6, RR: 2.6 }, target: null, t: null, at: 1000 };
+    assert.strictEqual(PN.freshTyres(ty, 1000), ty);
+    assert.strictEqual(PN.freshTyres(ty, 1000 + PN.TYRES_STALE_MS - 1), ty);
+    assert.strictEqual(PN.freshTyres(ty, 1000 + PN.TYRES_STALE_MS), null);
+    assert.strictEqual(PN.freshTyres({ p: null, at: 1000 }, 1000), null, 'no pressures');
+    assert.strictEqual(PN.freshTyres({ p: ty.p, at: null }, 1000), null, 'never heard');
+    console.log('ok   p96_hud panel: tyres older than 3 minutes left out');
+}

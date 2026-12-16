@@ -30,7 +30,7 @@ const { ShownSpeed } = require('./shownspeed');
 const { CarSign } = require('./carsign');
 const { Limit } = require('./limit');
 const { MapGet } = require('./mapget');
-const { Panel } = require('./panel');
+const { Panel, freshTyres } = require('./panel');
 const { Guard } = require('./guard');
 const { ShiftCue } = require('./shiftcue');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
@@ -212,7 +212,7 @@ mgu.run({
 
         /* ---------- our picture on the instrument cluster (panel.js, I96 and I276, D71): off until the driver turns it on ---------- */
         // the drive mode (theme only in Sport), the outside temperature and the tyres, listened to only
-        const driveMode = new DriveMode(), outer = { outside: null, gearbox: null, tyres: { p: null, target: null, t: null } };
+        const driveMode = new DriveMode(), outer = { outside: null, gearbox: null, tyres: { p: null, target: null, t: null, at: null } };
         // the gearbox oil for the cluster's tiles: the car's broadcast only (lib/gearoil.js); a car that never fills it
         // shows no gearbox tile (the gearbox unit is not asked from here: the cluster is a glance, not Datalog)
         const gearOil = new GearOil();
@@ -226,7 +226,7 @@ mgu.run({
             ExteriorTemperature: (v) => { const raw = v && v.temperatureExterior; if (typeof raw === 'number' && raw !== 255) outer.outside = raw * 0.5 - 40; },
         }, log).catch((e) => log.warn('outside temperature: ' + (e && e.message || e)));
         ctx.signals.watch('de.bmw.infotainment.vehicle.TPMS', '1', {
-            statusTyrePressure: (v) => { outer.tyres.p = { FL: Bus.tyreBar(v.actualValuePressureTyreFLH), FR: Bus.tyreBar(v.actualValuePressureTyreFRH), RL: Bus.tyreBar(v.actualValuePressureTyreRLH), RR: Bus.tyreBar(v.actualValuePressureTyreRRH) }; },
+            statusTyrePressure: (v) => { outer.tyres.at = Date.now(); outer.tyres.p = { FL: Bus.tyreBar(v.actualValuePressureTyreFLH), FR: Bus.tyreBar(v.actualValuePressureTyreFRH), RL: Bus.tyreBar(v.actualValuePressureTyreRLH), RR: Bus.tyreBar(v.actualValuePressureTyreRRH) }; },
             statusTyreTemperature: (v) => { outer.tyres.t = { FL: Bus.tyreTemp(v.actualValueTemperatureTyreFLH), FR: Bus.tyreTemp(v.actualValueTemperatureTyreFRH), RL: Bus.tyreTemp(v.actualValueTemperatureTyreRLH), RR: Bus.tyreTemp(v.actualValueTemperatureTyreRRH) }; },
             statusTargetTyrePressure: (v) => { outer.tyres.target = { FL: Bus.tyreBar(v.targetPressureTyreFLH), FR: Bus.tyreBar(v.targetPressureTyreFRH), RL: Bus.tyreBar(v.targetPressureTyreRLH), RR: Bus.tyreBar(v.targetPressureTyreRRH) }; },
         }, log, { pollMs: 10000 }).catch((e) => log.warn('tyres: ' + (e && e.message || e)));
@@ -234,7 +234,7 @@ mgu.run({
         /** What the cluster shows now (panel-draw.js), from the car's values only: an unknown value is left out. */
         function panelFrame(t) {
             const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = UNITS.of(val('units'));
-            const mode = driveMode.now(), cls = modeClass(mode), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
+            const mode = driveMode.now(), cls = modeClass(mode), ty = freshTyres(outer.tyres, Date.now()), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
             const tiles = [
                 { label: 'Oil', value: U.temp(n(d.oil)), unit: U.tempU, kind: 'arc', k: n(d.oil) === null ? null : (d.oil - 20) / 110, warn: n(d.oil) !== null && d.oil >= 130 },
                 { label: 'Coolant', value: U.temp(n(d.coolant)), unit: U.tempU, kind: 'arc', k: n(d.coolant) === null ? null : (d.coolant - 20) / 100, warn: n(d.coolant) !== null && d.coolant >= 115 },
@@ -250,9 +250,9 @@ mgu.run({
                 rpm: f.rpm, max: f.max, redline: f.cold ? f.cold.redline : f.redline, cold: f.cold ? { rpm: f.cold.rpm } : null,
                 oil: U.temp(n(d.oil)), coolant: U.temp(n(d.coolant)), outside: U.temp(outer.outside), tempUnit: U.tempU,
                 mode: cls === 'sport' ? 'Sport' : cls === 'eco' ? 'Eco Pro' : cls === 'comfort' ? 'Comfort' : null,
-                tiles: tiles, tyres: outer.tyres.p ? { p: tyresIn(outer.tyres.p), target: outer.tyres.target ? tyresIn(outer.tyres.target) : null, unit: U.pressU, lowBy: U.press(0.2),
+                tiles: tiles, tyres: ty ? { p: tyresIn(ty.p), target: ty.target ? tyresIn(ty.target) : null, unit: U.pressU, lowBy: U.press(0.2),
                     // the tyres' temperatures in turn with the pressures, 4 s each, where the car sends them
-                    temps: outer.tyres.t && Math.floor(t / 4000) % 2 === 1 ? { FL: U.temp(outer.tyres.t.FL), FR: U.temp(outer.tyres.t.FR), RL: U.temp(outer.tyres.t.RL), RR: U.temp(outer.tyres.t.RR), unit: U.tempU } : null } : null,
+                    temps: ty.t && Math.floor(t / 4000) % 2 === 1 ? { FL: U.temp(ty.t.FL), FR: U.temp(ty.t.FR), RL: U.temp(ty.t.RL), RR: U.temp(ty.t.RR), unit: U.tempU } : null } : null,
             };
         }
         const panelOn = () => {
