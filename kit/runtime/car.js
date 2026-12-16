@@ -203,22 +203,27 @@ class Car {
         // timer fires late; replay every missed 50 ms step (up to 3 s) with its own timestamp, so timers, dyno and
         // brake maths see the same data on any machine.
         let simT = Date.now();
+        // a throw in a timer ends the app, and MainApp wipes its data after the first or second such end (F205):
+        // an app's reset() or the simulator failing is logged, and the next step still comes
         const step = () => {
-            const now = Date.now();
-            const d = this._wantDemo();
-            if (d !== this.demoActive) {
-                this.demoActive = d; this.log.info(d ? 'demo data on' : 'live car data');
-                if (d) { simT = now - 50; this.simData = this.sim.sample(simT); }
-                this.listeners.forEach((l) => l.reset && l.reset());
-            }
-            if (d) {
-                if (now - simT > 3000) simT = now - 3000;
-                while (simT + 50 <= now) {
-                    simT += 50;
-                    this.simData = this.sim.sample(simT);
-                    this._emit(this.simData, simT);
+            let d = this.demoActive;
+            try {
+                const now = Date.now();
+                d = this._wantDemo();
+                if (d !== this.demoActive) {
+                    this.demoActive = d; this.log.info(d ? 'demo data on' : 'live car data');
+                    if (d) { simT = now - 50; this.simData = this.sim.sample(simT); }
+                    this.listeners.forEach((l) => { try { if (l.reset) l.reset(); } catch (e) { this.log.warn('sample reset: ' + e); } });
                 }
-            }
+                if (d) {
+                    if (now - simT > 3000) simT = now - 3000;
+                    while (simT + 50 <= now) {
+                        simT += 50;
+                        this.simData = this.sim.sample(simT);
+                        this._emit(this.simData, simT);
+                    }
+                }
+            } catch (e) { this.log.warn('car step: ' + e); }
             const t = setTimeout(step, d ? 50 : 1000);
             if (!d && t.unref) t.unref();
         };

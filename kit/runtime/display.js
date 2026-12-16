@@ -151,7 +151,7 @@ class Display {
         this.ccuCarLast = null;                      // the same from the car's own messages (FrontCCU)
         this.onUp = null;                            // the app's page a level down goes up one (true), pushed left (_leftEdge)
         this.ownHidden = new Set();                  // more bar buttons left out where the kit runs the screen (hideButton)
-        G.onConfirm(() => { this.lastWords = null; this.tickHandlers.forEach((fn) => fn()); });   // a reset asks / runs out
+        G.onConfirm(() => { this.lastWords = null; this._ticks(); });   // a reset asks / runs out
         const canvasScreens = (spec.screens || []).filter((s) => s.kind === 'canvas');
         this.screen = canvasScreens[0] || null;
         if (!this.screen) return;
@@ -219,7 +219,7 @@ class Display {
         const full = !!(this.spec.screens || []).some((s) => s.embed === 'full');
         const gpu = this.gpu = new RenderClient(this.spec.id, this.log, Object.assign({ native, embed, full }, file ? { file } : {}));
         gpu.on('ready', () => { if (this.gpu !== gpu) return; this.freshT = Date.now(); this._place(); this._syncVisible(); this._grab(); this._reclaim(); this._frontCcuWanted(); });
-        gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this.tickHandlers.forEach((fn) => fn()); } });
+        gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this._ticks(); } });
         gpu.on('close', () => { if (this.gpu === gpu) { clearTimeout(this.frontTimer); this.blocked = false; this._lost(); } });
         gpu.on('stats', (s) => { this.gpuStats = s; });
         // mgu-render/1: the renderer shows the app only while its foreground gate has it in front. A screen
@@ -365,7 +365,7 @@ class Display {
     _leftEdge() {
         let up = false;
         try { up = !!(this.onUp && this.onUp()); } catch (e) { this.log.error('up', e); }
-        if (up) { this._focus(null); this._repaint(); this.tickHandlers.forEach((fn) => fn()); }
+        if (up) { this._focus(null); this._repaint(); this._ticks(); }
         else this._back();
     }
     /** A sheet can be shown now (else the app falls back to the HMI's own screens). */
@@ -389,7 +389,7 @@ class Display {
         if (this.saved) { this.app = this.saved; this.saved = null; }
         this.lastWords = null;
         this._repaint();
-        this.tickHandlers.forEach((fn) => fn());         // the app draws its next frame
+        this._ticks();         // the app draws its next frame
         if (sh.onClose) try { sh.onClose(); } catch (e) { this.log.error(e); }
     }
     /** Run fn (the sheet's press, back or a target's act; from the socket's data handler) and act on what it returns. */
@@ -546,7 +546,7 @@ class Display {
     _scrollBy(dy) {
         let moved = false;
         try { moved = !!this.onScroll(dy); } catch (e) { this.log.error('scroll', e); }
-        if (moved) this.tickHandlers.forEach((fn) => fn());
+        if (moved) this._ticks();
         return moved;
     }
     /** Where place p of the ring is on screen (the surface's px): { x, y, w, h }. */
@@ -721,7 +721,7 @@ class Display {
             Promise.resolve(L.softImage(L.name, cv)).catch(() => {});
         }
         this._hmiBar();
-        this.tickHandlers.forEach((fn) => fn());
+        this._ticks();
         this.layoutKey = null;
         this._layoutChanged();
     }
@@ -1019,9 +1019,12 @@ class Display {
                 // On the whole-screen page a first frame drawn before the HMI showed the surface stayed black until
                 // something changed (Exhaust and Datalog opened black on the car, owner 2026-12-04 03:08 and 03:14);
                 // a repeat is never drawn again, a new frame is
-                if (this.app && this.active() && this.freshT && Date.now() - this.freshT < FRESH_MS) { this._repaint(); return; }
-                if (this.last && this.active() && Date.now() - this.lastSent >= 1000) { this.lastSent = Date.now(); this.gpu.frame(this.last.frame); }
-                this._softIfNoTick();
+                // (a throw here would end the app, F205: logged, the next round tries again)
+                try {
+                    if (this.app && this.active() && this.freshT && Date.now() - this.freshT < FRESH_MS) { this._repaint(); return; }
+                    if (this.last && this.active() && Date.now() - this.lastSent >= 1000) { this.lastSent = Date.now(); this.gpu.frame(this.last.frame); }
+                    this._softIfNoTick();
+                } catch (e) { this.log.warn('display: keepalive ' + e); }
             }, 500);
             if (this.keepTimer.unref) this.keepTimer.unref();
         }
@@ -1221,6 +1224,9 @@ class Display {
     }
 
     onTick(fn) { this.tickHandlers.push(fn); }
+    /** Every tick handler, each on its own: one that throws is logged and the rest still run, and the throw never
+     * leaves an event or a timer, which would end the app (F205: MainApp wipes its data after such ends). */
+    _ticks() { this.tickHandlers.forEach((fn) => { try { fn(); } catch (e) { this.log.warn('display: tick ' + e); } }); }
     onLayout(fn) { this.layoutHandlers.push(fn); }
 }
 
