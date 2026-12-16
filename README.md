@@ -956,6 +956,18 @@ module against another encoder and read back with a QR decoder in the tests.
 The QR log's codes (Settings, **Log as QR**) end with the same facts in full: a sample every 20 seconds, every unit,
 every kind of warning and error. `kit/tools/qrlog_decode.py` turns the photos back into text.
 
+**For testers who can reach the head unit.** Three more things help when an app is slow or a unit answers oddly:
+
+- **The perf line.** Every app writes one line a minute to its log: the share of one CPU core it used that minute and
+  its memory, e.g. `perf: cpu 4.2% (user 2100 ms, system 420 ms in 60 s), rss 88 MB, heap 21/34 MB, outside JS 6 MB`.
+- **A CPU profile on request.** `kill -USR2 <pid>` on the app's process records 60 seconds, then writes
+  `perf-<time>.cpuprofile` and a memory report `perf-<time>.json` into the app's `data` folder (the last three of each
+  are kept). Open the `.cpuprofile` in Chrome DevTools (Performance). Nothing records until the signal asks; a second
+  signal while one records is ignored.
+- **The hidden support sheet.** Tap the tab that is already open five times within 3 seconds: a page with the car's
+  last raw replies and their age, the renderer's state and the app's info, made to be photographed. A VIN on it is
+  masked. It only reads; nothing is sent to the car.
+
 You can also open an issue by hand with the [report form](https://github.com/Paget96/Paget96-Garage/issues/new?template=report.yml).
 
 ## Your data
