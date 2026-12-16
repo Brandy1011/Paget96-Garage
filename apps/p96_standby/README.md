@@ -49,9 +49,10 @@ reads.
   is on, Standby notes the top speed, the top engine speed, the distance driven and every time a limit was passed (speed,
   engine speed, distance driven), with its peak and how long it lasted. Back at the car, Valet off and the PIN show the
   log and switch it off; Clear the log empties it. Five wrong PINs, then a minute's wait; restarting the app does not reset the count or the wait.
-- **Sound:** now playing. The song the car plays from a phone over Bluetooth, CarPlay, Android Auto or USB: title,
-  artist, album and how far into the song, over a soft light in the album's own colours that drifts while it plays.
-  It only shows; play, pause and skip stay on the car's buttons. The album cover does not show yet.
+- **Now playing:** the song the car plays from a phone over Bluetooth, CarPlay, Android Auto or USB: the album cover,
+  title, artist, album and how far into the song, over a soft light in the cover's colours that drifts while it plays.
+  The cover shows when the player hands one over as a plain JPEG of up to 2 MB; otherwise a sleeve in the album's own
+  colours takes its place. It only shows; play, pause and skip stay on the car's buttons.
 
 Every card has an (i) that explains it, and How to use walks through the app.
 
@@ -165,7 +166,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_standby/howto/now-playing.gif" width="400" alt="Now playing"></td>
-<td><b>11. Now playing</b><br><br>The Sound page shows the song the car plays now: from a phone over Bluetooth, CarPlay, Android Auto or USB. Title, artist, album and how far into the song, over a soft light in the album's own colours.<br><br>It only shows; play, pause and skip stay on the car's buttons. The album cover does not show yet.</td>
+<td><b>11. Now playing</b><br><br>The Now playing page shows the song the car plays now: from a phone over Bluetooth, CarPlay, Android Auto or USB. The album cover, title, artist, album and how far into the song, over a soft light in the cover's colours.<br><br>It only shows; play, pause and skip stay on the car's buttons. Without a cover a sleeve in the album's own colours takes its place.</td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_standby/howto/read-only.gif" width="400" alt="Read only"></td>

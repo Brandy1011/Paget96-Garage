@@ -236,7 +236,25 @@ mgu.run({
                 .then((s) => { media[src] = s; if (s.error) log.info('media ' + src + ': ' + s.error); })
                 .catch((e) => log.warn('media ' + src + ': ' + (e && e.message || e)));
         });
-        const playing = (t) => player.shown(t, (src) => !!(media[src] && media[src].available));
+        // the album cover: the file the player names, read only for the song shown and only when its size is at most 2 MB
+        const coverLoad = (path, max) => new Promise((ok, no) => {
+            const fs = require('fs');
+            fs.stat(path, (e, s) => {
+                if (e) return no(e);
+                if (!s.isFile()) return no(new Error('not a file'));
+                if (s.size > max) return ok({ length: s.size });   // too large: Cover says so, nothing is read
+                fs.readFile(path, (e2, buf) => (e2 ? no(e2) : ok(buf)));
+            });
+        });
+        const cover = new NP.Cover(coverLoad);
+        let coverErr = null;
+        const playing = (t) => {
+            const p = player.shown(t, (src) => !!(media[src] && media[src].available));
+            if (st.page === 'main' && P.TABS[st.tab] === P.PLAYING_TAB) cover.want(p);   // read only while the page shows
+            if (cover.error !== coverErr) { coverErr = cover.error; if (coverErr) log.info('cover: ' + coverErr); }
+            if (p) p.coverImg = cover.img;
+            return p;
+        };
         const carPresent = () => lastCar > 0 || subs.some((s) => s.available);
         // Demo data is On or Off, Off by default; it never turns on by itself (owner, 2026-11-26 20:20, D26)
         const usingDemo = () => UI.demoOn(val('demo'));
@@ -433,7 +451,7 @@ mgu.run({
             // Now playing: the light drifts while a song plays (two steps a second, as the page backgrounds do), the bar and
             // the words show on each change
             const np = st.page === 'main' && P.TABS[st.tab] === P.PLAYING_TAB ? (d ? NP.demo(t) : playing(t)) : null;
-            const npSig = np ? [np.title, np.artist, np.album, np.state, np.playing ? Math.floor(t / 500) : Math.floor((np.elapsed || 0) / 1000), player.dirty] : null;
+            const npSig = np ? [np.title, np.artist, np.album, np.state, np.playing ? Math.floor(t / 500) : Math.floor((np.elapsed || 0) / 1000), player.dirty, cover.ver] : null;
             const msgA = st.wheelMsg ? UI.anim('sbwheelmsg', t - st.wheelMsg.t < 4000 ? 1 : 0, 250) : 0;
             // the open keyboard's text and the parking note: a key press or a new card shows at once
             // the PIN pad: its countdown after 5 wrong PINs; only the number of digits goes into the signature

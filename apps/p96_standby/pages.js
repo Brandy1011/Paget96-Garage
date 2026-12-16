@@ -40,8 +40,8 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN, CW = R 
 const isNum = M.isNum;
 const lit = { literal: true };
 const TITLE = 'STANDBY';
-// Now playing (T442) is named Sound in the menu: the speaker is the icon the menu has for it (lib/ui.js ICON_OF)
-const PLAYING_TAB = 'Sound';
+// Now playing (T442): lib/ui.js ICON_OF draws two notes for it (T635)
+const PLAYING_TAB = 'Now playing';
 const TABS = ['Clock', 'Glance', 'Last drive', 'Trips', 'Valet', PLAYING_TAB];
 const distWord = (m) => (m >= 1000 ? m / 1000 + ' km' : m + ' m');
 
@@ -121,9 +121,9 @@ const INFO = {
             'Back at the car, tap Valet off and type the PIN: the log shows and the valet log is off. Five wrong PINs, then a minute\'s wait. The limits are in Settings and are taken when it goes on.',
         note: 'The PIN is kept only as a salted hash. The log stays on this head unit and nothing is sent; no position is read, the distance is the one driven.' },
     playing: { label: 'Now playing', title: 'What the car plays', draw: A.slotsArt,
-        text: 'The song the car\'s media player plays now: from a phone over Bluetooth, CarPlay, Android Auto or a USB stick. The title, the artist, the album and how far into the song, with a soft light in colours of its own for each album.\n\n' +
+        text: 'The song the car\'s media player plays now: from a phone over Bluetooth, CarPlay, Android Auto or a USB stick. The album cover, the title, the artist, the album and how far into the song, with a soft light in the cover\'s colours.\n\n' +
             'Standby only shows it; play, pause and the next song stay on the car\'s own buttons. The source is the one that played last.',
-        note: 'The album cover does not show yet.' },
+        note: 'The cover shows when the player hands one over as a plain JPEG of up to 2 MB; otherwise a sleeve in the album\'s own colours takes its place.' },
     refuel: { label: 'Since refuelling', title: 'What this tank gives', draw: A.rangeArt,
         text: 'A refuelling is the tank rising by 5 litres or more and staying there for two minutes, so a car parked on a slope does not count as one. From then on: the distance, the litres used and, from 5 litres on, the consumption.' },
 };
@@ -596,7 +596,23 @@ function pageValet(cv, v, st, act) {
 function softLight(cv, x, y, r, c, a) {
     for (let k = 10; k >= 1; k--) cv.circle(x, y, r * k / 10, UI.withAlpha(c, a * 0.035 * (11 - k) / 10 * 2));
 }
-/** The cover's place: the album's two colours as a record sleeve with its disc (no cover picture yet). */
+/**
+ * The album cover (nowplaying.js Cover): handed to the screen once per picture (kit record setImage), drawn upright and
+ * whole in the square, centred; the software canvas of the PC pictures draws the pixels themselves.
+ */
+const REC = (function () { try { return require('./kit/record'); } catch (e) { return require('../../kit/runtime/record'); } })();
+const COVER_ID = 0x5b0d0442;
+let coverSent = null;
+function coverArt(cv, x, y, w, img) {
+    const k = Math.min(w / img.w, w / img.h), dw = img.w * k, dh = img.h * k, dx = x + (w - dw) / 2, dy = y + (w - dh) / 2;
+    cv.roundRect(x, y, w, w, 18, [0, 0, 0, 140]);
+    if (cv.image) {
+        if (coverSent !== img) { REC.setImage(COVER_ID, img.w, img.h, img.data); coverSent = img; }
+        cv.image(COVER_ID, dx, dy, dw, dh);
+    }
+    else if (cv.drawImage) cv.drawImage(img.data, img.w, img.h, dx, dy, dw, dh);
+}
+/** The cover's place while there is no picture: the album's two colours as a record sleeve with its disc. */
 function sleeve(cv, x, y, w, cols) {
     cv.roundRect(x, y, w, w, 18, cols[1]);
     cv.gradientRect(x + 18, y, w - 36, w, [[0, cols[0]], [1, cols[1]]]);
@@ -617,12 +633,16 @@ function pagePlaying(cv, v, st) {
     }
     // the light: two soft colours that drift slowly while the song plays (two steps a second), still when paused
     // (inside the card: the discs stay within its edges)
+    // with a cover the light takes the cover's own colours
     const ph = p.playing ? Math.floor(now / 500) / 2 : 0, a = p.playing ? 1 : 0.5;
+    const hasCover = !!(p.coverImg && p.coverImg.w > 0 && p.coverImg.h > 0);
+    const cols = hasCover && p.coverImg.colours ? p.coverImg.colours : p.colours;
     UI.card(cv, L, T, CW, H, 'Now playing', { info: INFO.playing });
-    softLight(cv, L + CW * (0.3 + 0.06 * Math.sin(ph / 7)), T + H * (0.5 + 0.04 * Math.cos(ph / 9)), H * 0.44, p.colours[0], a);
-    softLight(cv, L + CW * (0.7 + 0.06 * Math.cos(ph / 11)), T + H * (0.5 + 0.04 * Math.sin(ph / 8)), H * 0.42, p.colours[1], a);
+    softLight(cv, L + CW * (0.3 + 0.06 * Math.sin(ph / 7)), T + H * (0.5 + 0.04 * Math.cos(ph / 9)), H * 0.44, cols[0], a);
+    softLight(cv, L + CW * (0.7 + 0.06 * Math.cos(ph / 11)), T + H * (0.5 + 0.04 * Math.sin(ph / 8)), H * 0.42, cols[1], a);
     const cw = Math.min(H - 96, 300), cx = L + 32, cy = T + 64;
-    sleeve(cv, cx, cy, cw, p.colours);
+    if (hasCover) coverArt(cv, cx, cy, cw, p.coverImg);
+    else sleeve(cv, cx, cy, cw, p.colours);
     const tx = cx + cw + 36, tw = R - 32 - tx;
     let y = T + 92;
     cv.text(p.source + (p.playing ? '' : p.state === 'pause' ? ', paused' : p.state === 'stop' ? ', stopped' : ''), tx, y, 16, p.playing ? C.dim : C.amber, { font: 'label', literal: true });
@@ -636,7 +656,7 @@ function pagePlaying(cv, v, st) {
         if (isNum(p.total)) {
             const k = Math.max(0, Math.min(1, p.elapsed / p.total));
             cv.roundRect(tx, by, tw, 6, 3, C.hair);
-            if (k > 0) cv.roundRect(tx, by, Math.max(6, tw * k), 6, 3, p.colours[0]);
+            if (k > 0) cv.roundRect(tx, by, Math.max(6, tw * k), 6, 3, cols[0]);
             cv.text(NP.clock(p.total), tx + tw, by + 34, 16, C.dim, { align: 'right', literal: true });
         }
         cv.text(NP.clock(p.elapsed), tx, by + 34, 16, C.dim, lit);
@@ -700,8 +720,8 @@ const TOPICS = [
         text: 'On a car that has steering wheel heating, Settings, When Standby opens can switch it: put Standby on one of the car\'s favourite buttons, and one press opens Standby and switches the heating on and off (or only on). Made for a heated wheel without its own switch.\n\n' +
             'It sends one request through the head unit\'s own climate service, else the wheel\'s own, and shows for a few seconds what the car says. Nothing is sent while the setting is Nothing, the default.' },
     { title: 'Now playing', draw: A.slotsArt,
-        text: 'The Sound page shows the song the car plays now: from a phone over Bluetooth, CarPlay, Android Auto or USB. Title, artist, album and how far into the song, over a soft light in the album\'s own colours.\n\n' +
-            'It only shows; play, pause and skip stay on the car\'s buttons. The album cover does not show yet.' },
+        text: 'The Now playing page shows the song the car plays now: from a phone over Bluetooth, CarPlay, Android Auto or USB. The album cover, title, artist, album and how far into the song, over a soft light in the cover\'s colours.\n\n' +
+            'It only shows; play, pause and skip stay on the car\'s buttons. Without a cover a sleeve in the album\'s own colours takes its place.' },
     { title: 'Read only', draw: A.doorsArt,
         text: 'Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit\'s battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.\n\n' +
             'The Valet tab notes the speed, the engine speed and the distance while the car is with a valet, behind a PIN of yours, on this head unit only.' },

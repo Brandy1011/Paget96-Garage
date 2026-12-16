@@ -668,7 +668,7 @@ test('now playing: the source that played last shows, its time runs on while it 
     assert.deepStrictEqual(NP.coloursOf({ album: 'X', artist: 'Y' }), NP.coloursOf({ album: 'X', artist: 'Y' }), 'the same colours for the same album');
     assert.ok(/^#[0-9a-f]{6}$/.test(NP.coloursOf({ title: '' })[0]));
 });
-test('now playing: the Sound page draws the song, nothing playing, and a stream; the demo plays', () => {
+test('now playing: the page draws the song, nothing playing, and a stream; the demo plays', () => {
     assert.strictEqual(P.TABS[5], P.PLAYING_TAB);
     const draw = (playing) => {
         const rec = new Recorder(1600, 520), out = [], text = rec.text.bind(rec);
@@ -683,6 +683,50 @@ test('now playing: the Sound page draws the song, nothing playing, and a stream;
     assert.ok(draw(null).indexOf('Nothing playing') >= 0);
     const live = draw(Object.assign({}, d, { total: null, playing: false, state: 'pause', elapsed: 5000 }));
     assert.ok(live.indexOf('paused') >= 0 && live.indexOf('0:05') >= 0, live);
+});
+
+// the album cover: a 37 x 23 JPEG in four flat colours (red, green, blue, white), as tests/jpeg.test.js has it
+const COVER_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAXACUDAREAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5fr8TP9eAoA+h/gZ/ySzS/wDtv/6Pkr5XMv8AfZ/L8kf4D/TX/wCUm8+/7lf/AFCwx1tcJ/K4UAfEH/Cc6t/z723/AHw3/wAVX+n/APxKf4df9BWL/wDA6P8A8oP9fv8AicLxM/6BMH/4Lrf/ADQH/Cc6t/z723/fDf8AxVH/ABKf4df9BWL/APA6P/ygP+JwvEz/AKBMH/4Lrf8AzQfsH/wS1/4Jz/BL9pD9hHwL8aPHHinxVa6prP8Aaf2q30q+to7dfJ1S7gXYslu7DKxKTljyT0HA/lzxF8IOGuHeMsVl2GrVnCHJZylBv3qcJO9qaW7fTY/mvj/hPLvGbi7E8Y53OdPFYrk540Wo017KnCjHlU41JK8acW7zfvNtWVkvoH/hzv8Aszf9Dz47/wDBnZf/ACJXxP8AxDrJP+flT74//IHx3/EA+D/+f9f/AMCp/wDyoP8Ahzv+zN/0PPjv/wAGdl/8iUf8Q6yT/n5U++P/AMgH/EA+D/8An/X/APAqf/yo/nir/XY9cKAP6Gf+CGn/ACi0+F3/AHG//T3f1/CvjJ/ycjHf9wv/AEzTP0LI/wDkV0/n/wClM+s6/MT1goA//9k=', 'base64');
+const settle = () => new Promise((ok) => setImmediate(ok));
+test('now playing: the cover is read once per song, decoded, and its colours lead the light; a bad one leaves the sleeve', async () => {
+    const asked = [];
+    let answer = (p) => Promise.resolve(COVER_JPEG);
+    const c = new NP.Cover((p, max) => { asked.push(p); assert.strictEqual(max, NP.COVER_MAX_BYTES); return answer(p); });
+    const song = { title: 'One', artist: 'Band', album: 'LP', cover: '/tmp/c.jpg' };
+    c.want(song); c.want(song); await settle();
+    assert.deepStrictEqual(asked, ['/tmp/c.jpg'], 'one read for the song');
+    assert.ok(c.img && c.img.w === 37 && c.img.h === 23 && c.img.data.length === 37 * 23 * 4, 'decoded');
+    assert.ok(c.img.colours.every((x) => /^#[0-9a-f]{6}$/.test(x)) && c.img.colours[0] !== c.img.colours[1], c.img.colours.join());
+    const v1 = c.ver;
+    c.want(Object.assign({}, song, { title: 'Two' })); await settle();
+    assert.strictEqual(asked.length, 1, 'the next song of the same album keeps its cover');
+    c.want({ title: 'Three', artist: 'Band', album: 'LP2', cover: '' });
+    assert.ok(c.img === null && c.ver > v1, 'no cover file: no picture');
+    answer = () => Promise.resolve(Buffer.from([1, 2, 3, 4]));
+    c.want({ title: 'Four', album: 'X', cover: '/tmp/d.jpg' }); await settle();
+    assert.ok(c.img === null && /./.test(c.error), 'a damaged file: an error in words');
+    answer = () => Promise.resolve({ length: 3 * 1024 * 1024 });
+    c.want({ title: 'Five', album: 'Y', cover: '/tmp/e.jpg' }); await settle();
+    assert.ok(c.img === null && /2 MB/.test(c.error), c.error);
+    answer = () => Promise.reject(Object.assign(new Error('gone'), { code: 'ENOENT' }));
+    c.want({ title: 'Six', album: 'Z', cover: '/tmp/f.jpg' }); await settle();
+    assert.ok(c.img === null && /ENOENT/.test(c.error), c.error);
+    // a slow read for a song that has gone by then is dropped
+    let late;
+    answer = () => new Promise((ok) => { late = ok; });
+    c.want({ title: 'Seven', album: 'S', cover: '/tmp/g.jpg' });
+    answer = () => Promise.resolve(COVER_JPEG);
+    c.want({ title: 'Eight', album: 'T', cover: '' });
+    late(COVER_JPEG); await settle();
+    assert.strictEqual(c.img, null, 'the cover of a song gone by never shows');
+    // drawn: the picture goes to the screen as an image, the light in the cover's colours
+    c.want(song); await settle();
+    const rec = new Recorder(1600, 520);
+    P.draw(rec, { has: () => false, drives: new M.Drives(), seats: {}, playing: Object.assign(NP.demo(baseSt.now), { coverImg: c.img }) }, Object.assign({}, baseSt, { tab: 5 }), 1, ACT);
+    assert.strictEqual(rec.images.size, 1, 'the cover is drawn');
+    const none = new Recorder(1600, 520);
+    P.draw(none, { has: () => false, drives: new M.Drives(), seats: {}, playing: NP.demo(baseSt.now) }, Object.assign({}, baseSt, { tab: 5 }), 1, ACT);
+    assert.strictEqual(none.images.size, 0, 'no cover: the sleeve');
 });
 
 let failed = 0;

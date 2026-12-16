@@ -125,7 +125,7 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     assert.ok(b.list[1].l === 3 && b.list[1].km > 5 && b.list[1].km < 6.5, JSON.stringify(b.list[1]));
     tank(60, 50006);
     await steps(83, () => car(0, 0));
-    // Now playing (T442): a song from the media player shows on the Sound page; nothing is ever sent to the player
+    // Now playing (T442): a song from the media player shows on the Now playing page; nothing is ever sent to the player
     const MP = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
     send(MP, 'currentItemMetadata', [{ key: 3, value: 'Smoke Song' }, { key: 5, value: 'Smoke Band' }]);
     send(MP, 'currentItemTime', { elapsed: 30000, total: 180000 });
@@ -136,7 +136,7 @@ const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'da
     const said = [], plain = ctx.canvas;
     ctx.canvas = (w, h) => { const r = plain(w, h), text = r.text.bind(r); r.text = (s, x, y, z, c, o) => { said.push(String(s)); return text(s, x, y, z, c, o); }; return r; };
     fakeAt += 1000;
-    assert.ok(await frame(), 'the Sound page drew');
+    assert.ok(await frame(), 'the Now playing page drew');
     ctx.canvas = plain;
     assert.ok(said.indexOf('Smoke Song') >= 0 && said.indexOf('Smoke Band') >= 0, 'the song shows: ' + said.join(' | '));
     await tap('p96tab0');          // back to the Clock, where the rest goes on

@@ -11,8 +11,8 @@
  *     playerState           0 unknown, 1 play, 2 stop, 3 pause, 4 fast forward, 5 fast backward (or PLAYER_STATE_PLAY ...)
  *
  * The source shown is the one that played last. The time runs on between two messages while it plays, so the bar
- * moves smoothly; the car's next message sets it right again. The glow's two colours come from the album and the
- * artist, the same every time for the same album.
+ * moves smoothly; the car's next message sets it right again. The glow's two colours come from the album cover when
+ * the player names one that reads (Cover), else from the album and the artist, the same every time for the same album.
  *
  * Plain logic with no drawing and no car wiring, so the tests run it on a PC. Node 8: no optional chaining, no
  * object spread, no class fields.
@@ -129,6 +129,63 @@ class Player {
     }
 }
 
+/**
+ * The album cover (T442, lib/jpeg.js): the picture file the player names in COVER_FILE, read and decoded once per
+ * song, never in a frame's draw. Only the song shown is read, a file over 2 MB is not, and a picture that cannot be
+ * read leaves the sleeve in the album's colours. load(path) -> a Promise of the file's bytes (main.js: the file system;
+ * the tests: a stand-in).
+ *   want(song)   the song shown (or null): a new cover file or a new song starts its read, the old picture goes
+ *   img          { w, h, data, ver } once decoded, else null; ver counts the pictures, for the frame signature
+ *   error        why the last cover did not show, in words, or null
+ */
+const COVER_MAX_BYTES = 2 * 1024 * 1024;
+const COVER_PX = 300;          // the longest side kept: the sleeve is at most 300 wide
+function jpeg() {
+    try { return require('./garage_jpeg'); }            // inside a built app
+    catch (e) { return require('../../lib/jpeg'); }     // in the repo
+}
+/**
+ * The glow's two colours from the cover itself: the mean colour of its top left and its bottom right half, each made
+ * bright enough to glow (a black cover gives a soft grey, never black).
+ */
+function coverColours(img) {
+    const sum = [[0, 0, 0, 0], [0, 0, 0, 0]], d = img.data, step = Math.max(1, Math.floor(Math.min(img.w, img.h) / 50));
+    for (let y = 0; y < img.h; y += step) for (let x = 0; x < img.w; x += step) {
+        const s = sum[x / img.w + y / img.h < 1 ? 0 : 1], o = (y * img.w + x) * 4;
+        s[0] += d[o]; s[1] += d[o + 1]; s[2] += d[o + 2]; s[3]++;
+    }
+    return sum.map((s) => {
+        const n = s[3] || 1, c = [s[0] / n, s[1] / n, s[2] / n], top = Math.max(c[0], c[1], c[2]);
+        if (top < 1) return '#6e6e6e';
+        const g = Math.max(1, 150 / top);       // the brightest channel to 150 at least
+        return '#' + c.map((x) => ('0' + Math.round(Math.min(255, x * g)).toString(16)).slice(-2)).join('');
+    });
+}
+class Cover {
+    constructor(load) { this.load = load; this.key = ''; this.img = null; this.error = null; this.ver = 0; }
+    want(song) {
+        const path = song && song.cover ? song.cover : '';
+        const key = path ? path + '|' + (song.album || '') + '|' + (song.artist || '') + '|' + (song.album ? '' : song.title || '') : '';
+        if (key === this.key) return;
+        this.key = key; this.error = null;
+        if (this.img) { this.img = null; this.ver++; }
+        if (!path) return;
+        const done = (img, error) => {
+            if (this.key !== key) return;               // another song came meanwhile
+            this.img = img; this.error = error; this.ver++;
+        };
+        let p;
+        try { p = Promise.resolve(this.load(path, COVER_MAX_BYTES)); } catch (e) { p = Promise.reject(e); }
+        p.then((buf) => {
+            if (!buf || !buf.length) return done(null, 'the cover file is empty');
+            if (buf.length > COVER_MAX_BYTES) return done(null, 'the cover file is over 2 MB');
+            const r = jpeg().decode(buf, { max: COVER_PX });
+            if (r.error) return done(null, r.error);
+            done({ w: r.w, h: r.h, data: r.data, ver: this.ver + 1, colours: coverColours(r) }, null);
+        }, (e) => done(null, 'the cover file did not open: ' + (e && e.code ? e.code : e && e.message ? e.message : e)));
+    }
+}
+
 /** A song for the demo: half way through, playing. */
 function demo(t) {
     const total = 247000, start = Math.floor(t / total) * total;
@@ -147,4 +204,4 @@ function clock(ms) {
     return h ? h + ':' + ('0' + m).slice(-2) + ':' + ss : m + ':' + ss;
 }
 
-module.exports = { IFACE, SOURCES, FIELDS, Player, stateOf, metaOf, timeOf, coloursOf, hueOf, isPlaying, demo, clock };
+module.exports = { IFACE, SOURCES, FIELDS, Player, Cover, COVER_MAX_BYTES, stateOf, metaOf, timeOf, coloursOf, hueOf, isPlaying, demo, clock };
