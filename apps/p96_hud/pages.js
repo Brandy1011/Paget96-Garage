@@ -28,6 +28,8 @@ const TITLE = 'HUD';
 const TABS = ['HUD', 'Position'];
 
 const LAYOUTS = [['drive', 'Drive', 'Your values'], ['track', 'Track', 'Shift lights'], ['turn', 'Turn', 'Next turn'], ['minimal', 'Minimal', 'Gear, speed']];
+/** The choices from a to b in steps, as [v, '+20 px']. */
+function ARROW_STEPS(r, step) { const out = []; for (let v = r[0]; v <= r[1]; v += step) out.push([v, (v > 0 ? '+' : '') + v + ' px']); return out; }
 // no rev settings (owner 2026-12-02 01:54): the redline, the scale and the shift point come from the engine found
 const APP_ROWS = [
     // the one Units choice of every Garage app (lib/units.js, T52)
@@ -44,6 +46,14 @@ const APP_ROWS = [
     { key: 'hudTyre', label: 'Low tyre', hint: 'A small tyre picture when one is off its pressure', type: 'bool', default: true },
     // T397: D before the gear (D3)
     { key: 'gearLetter', label: 'Drive letter', hint: 'D before the gear, as D3', type: 'bool', default: false },
+    // T213, T440: the turn signal as arrows on the HUD; a change lights both for 15 s while the car stands
+    { key: 'turnArrows', label: 'Turn arrows', hint: 'Arrows on the HUD while the indicator flashes. A change shows them 15 s while you stand', type: 'bool', default: true },
+    { key: 'arrowColor', label: 'Arrow colour', hint: 'The flashing arrow', type: 'choice', default: 'green', options: [['green', 'Green'], ['white', 'White'], ['yellow', 'Yellow'], ['orange', 'Orange'], ['blue', 'Light blue']] },
+    { key: 'arrowOther', label: 'Other arrow', hint: 'The arrow that does not flash, and the flashing one between flashes', type: 'choice', default: 'gray', options: [['gray', 'Gray'], ['white', 'White'], ['off', 'Off']] },
+    { key: 'arrowY', label: 'Arrows up or down', hint: 'From the middle of the picture', type: 'choice', default: 0, options: ARROW_STEPS([-80, 80], 20) },
+    { key: 'arrowGap', label: 'Arrows wider', hint: 'Further apart, or closer together with a minus', type: 'choice', default: 0, options: ARROW_STEPS([-80, 20], 20) },
+    { key: 'arrowSize', label: 'Arrow size', type: 'choice', default: 100, options: [70, 80, 90, 100, 110, 120, 130, 140, 150, 160].map((v) => [v, v + ' %']) },
+    { key: 'arrowBright', label: 'Arrow brightness', hint: 'Full green can dazzle at night', type: 'choice', default: 70, options: [30, 40, 50, 60, 70, 80, 90, 100].map((v) => [v, v + ' %']) },
     { key: 'speedLimit', label: 'Speed limit', hint: 'From an OpenStreetMap map in the car. No cameras', type: 'bool', default: false },
     { key: 'limitOver', label: 'Limit in red over', hint: 'How far over the limit the sign turns red', type: 'choice', default: 10, options: [[5, '5 km/h'], [10, '10 km/h'], [15, '15 km/h'], [20, '20 km/h']] },
 ];

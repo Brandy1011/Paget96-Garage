@@ -70,11 +70,69 @@ const lit = (f) => { const c = new Canvas(H.IW, H.IH); H.draw(c, f); let s = 0; 
 const base = Object.assign(D.frameAt(1200), { layout: 'drive', readouts: [] });
 assert.ok(lit(Object.assign({}, base, { tyre })) > lit(base), 'the tyre picture is drawn');
 
-// the three settings exist with their defaults
+// the turn signal: names understood, a control 8 is the hazards, other numbers not guessed
+const Ind = require('../apps/p96_hud/indicator');
+assert.strictEqual(Ind.sideOf({ statusIndicator: 'LEFT_ACTIVE' }), 'left');
+assert.strictEqual(Ind.sideOf({ a: { b: 'RIGHT' } }), 'right');
+assert.strictEqual(Ind.sideOf({ x: 'HAZARD_WARNING' }), 'both');
+assert.strictEqual(Ind.sideOf({ l: 'LEFT', r: 'RIGHT' }), 'both');
+assert.strictEqual(Ind.sideOf({ control: 8, pulse: 1 }), 'both');
+assert.strictEqual(Ind.sideOf({ control: 0 }), 'none');
+assert.strictEqual(Ind.sideOf({ x: 'OFF' }), 'none');
+assert.strictEqual(Ind.sideOf({ control: 3 }), null, 'a number not known');
+assert.strictEqual(Ind.sideOf(null), null);
+const lines = [];
+const ind = new Ind.Indicator({ info: (s) => lines.push(s) });
+assert.strictEqual(ind.view(0), null);
+ind.feed('side', { s: 'LEFT' }, 1000);
+assert.deepStrictEqual(ind.view(1000), { side: 'left', lit: true }, 'starts lit');
+assert.strictEqual(ind.view(1000 + Ind.CYCLE_MS * 0.75).lit, false, 'dark in the second half of a cycle');
+assert.strictEqual(ind.view(1000 + Ind.CYCLE_MS * 1.25).lit, true, 'a timer without pulses');
+// pulses re-anchor the flashes; none for STALE_MS puts it out
+ind.feed('pulse', { s: 'LEFT', p: 1 }, 1500);
+assert.strictEqual(ind.view(1510).lit, true);
+assert.strictEqual(ind.view(1500 + Ind.STALE_MS + 1), null, 'stale');
+ind.feed('side', { s: 'OFF' }, 5000);
+assert.strictEqual(ind.view(5000), null);
+ind.feed('side', { control: 3 }, 6000);
+assert.ok(lines.some((l) => /not understood/.test(l)), 'an unknown value is logged');
+assert.strictEqual(lines.filter((l) => /control/.test(l)).length, 1);
+ind.feed('side', { control: 3 }, 6100);
+assert.strictEqual(lines.filter((l) => /control/.test(l)).length, 1, 'the same raw value logged once');
+// what is drawn: the flashing side lit or dim, the other dim; off when turned off; the placing preview both lit
+const S = P.DEFAULTS;
+let a = Ind.arrowsOf({ side: 'right', lit: true }, S, false);
+assert.strictEqual(a.right, 'lit'); assert.strictEqual(a.left, 'dim'); assert.deepStrictEqual(a.color, Ind.COLORS.green);
+a = Ind.arrowsOf({ side: 'both', lit: false }, S, false);
+assert.strictEqual(a.left, 'dim'); assert.strictEqual(a.right, 'dim');
+assert.strictEqual(Ind.arrowsOf(null, S, false), null);
+a = Ind.arrowsOf(null, S, true);
+assert.strictEqual(a.left + a.right, 'litlit');
+assert.strictEqual(Ind.arrowsOf({ side: 'left', lit: true }, Object.assign({}, S, { turnArrows: false }), true), null);
+assert.strictEqual(Ind.arrowsOf({ side: 'left', lit: true }, Object.assign({}, S, { arrowOther: 'off' }), false).dim, null);
+// drawn on the glass at the left edge, inside the fade; not on Track
+const edge = (f) => { const c = new Canvas(H.IW, H.IH); H.draw(c, f); let s = 0; for (let y = 100; y < 150; y++) for (let x = 40; x < 110; x++) s += c.d[(y * H.IW + x) * 4 + 1]; return s; };
+const plain = Object.assign(D.frameAt(1200), { layout: 'minimal' });
+assert.ok(edge(Object.assign({}, plain, { arrows: Ind.arrowsOf(null, S, true) })) > edge(plain) + 1000, 'the left arrow is drawn');
+const trk = Object.assign(D.frameAt(1200), { layout: 'track' });
+assert.strictEqual(edge(Object.assign({}, trk, { arrows: Ind.arrowsOf(null, S, true) })), edge(trk), 'none on Track');
+H.LAYOUTS.forEach((layout) => [-80, 0, 80].forEach((dy) => {
+    const c = new Canvas(H.IW, H.IH);
+    H.draw(c, Object.assign(D.frameAt(1200), { layout, arrows: Ind.arrowsOf(null, Object.assign({}, S, { arrowY: dy, arrowGap: 20, arrowSize: 160, arrowBright: 100 }), true) }));
+}));
+
+// the settings exist with their defaults
 assert.strictEqual(P.DEFAULTS.hudTemps, 'always');
 assert.strictEqual(P.DEFAULTS.hudTyre, true);
 assert.strictEqual(P.DEFAULTS.gearLetter, false);
 const app = require('../apps/p96_hud/app.json');
-['hudTemps', 'hudTyre', 'gearLetter'].forEach((k) => assert.ok(app.settings.some((s) => s.key === k), k + ' in app.json'));
+P.APP_ROWS.forEach((r) => {
+    const s = app.settings.find((x) => x.key === r.key);
+    assert.ok(s, r.key + ' in app.json');
+    assert.deepStrictEqual(s.default, r.default, r.key + ': the same default in app.json');
+    if (r.options) assert.deepStrictEqual(s.options, r.options, r.key + ': the same choices in app.json');
+});
+assert.strictEqual(P.DEFAULTS.turnArrows, true);
+assert.ok(app.signals['de.bmw.body.Light'], 'the turn signal is listed');
 
 console.log('p96_hud_extras: ok');

@@ -46,6 +46,14 @@ and Minimal; none when all are fine or the car sends no target. Drive letter (se
 (D3), the letter alone when no gear is in; a gear lost for under 0.6 s in a shift is held. The car's selector says only
 P, R, N and D, so S and M get no letter yet. Not tried on a car yet.
 
+Turn arrows (settings, on by default): two arrows at the sides of the picture while the indicator flashes, the flashing one
+in step with the car (each flash starts on the car's own pulse, `de.bmw.body.Light` StatusFunctionsIndicators2, a 640 ms
+timer between them; no pulse for 1.5 s puts them out), the other steady and dim; hazards light both. Not on Track. Colour
+(green, white, yellow, orange, light blue), the other arrow (gray, white, off), up or down, wider, size and brightness;
+after a change both light for 15 s while the car stands, so their place is seen. The side is read from names in the
+value (left, right, hazards, off) and a control 8 as the hazards; other numbers are only logged until a drive shows what
+they mean, so on a car that sends only numbers no arrow shows yet. Not tried on a car yet.
+
 Instrument cluster (settings, off by default; D71): our own picture on the cluster through Cluster renderer's 'panel' target, iDrive 7 only: our dials (a sweep of light for the speed, the revs as lamps round BMW's own gear, the cold-oil limit glowing amber as on the HUD, oil, coolant and outside temperature between them) or six values between BMW's dials (oil, coolant, the gearbox oil where the car sends it, torque, side and forward g, outside, the first six the car has; then the tyre pressures, and every 4 s the tyre temperatures in their place where the car sends them; a tile amber past its limit). In Sport only, or in every mode. BMW's lamps, gear and Check Control messages stay in sight: the gear and the message window are cut out of every layer, and a renderer that cannot cut out gets no picture. Text at least 24 px, lines at least 3 px. Image layers only, no shader, only the changed boxes, under 2.5 MB/s, and nothing until the car's display has been up two minutes (F245). With Cluster renderer's usual settings the panel and the HUD share one scene, so the HUD picture may wait while ours is on the cluster (F214). Not tried on a car yet.
 
 Speed limit (settings, off by default): a round sign with the limit of the road you are on, in Drive, Turn and Minimal. It

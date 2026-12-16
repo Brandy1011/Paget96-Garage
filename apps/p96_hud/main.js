@@ -36,6 +36,7 @@ const { ShiftCue } = require('./shiftcue');
 const { Temps } = require('./temps');
 const LowTyre = require('./lowtyre');
 const { GearHold, letterOf } = require('./gearletter');
+const Ind = require('./indicator');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -145,10 +146,23 @@ mgu.run({
         ui.onVisible((name, on) => { if (name === 'MAIN') shown = on; });
         if (ui.isVisible('MAIN')) shown = true;
 
+        // the turn signal (indicator.js, T213): listened to only; its raw values logged so one drive confirms them
+        const indicator = new Ind.Indicator(log);
+        ctx.signals.watch('de.bmw.body.Light', '1', {
+            StatusFunctionsIndicators: (v) => indicator.feed('side', v, now()),
+            StatusFunctionsIndicators2: (v) => indicator.feed('pulse', v, now()),
+        }, log).catch((e) => log.warn('turn signal: ' + (e && e.message || e)));
+        const ARROW_KEYS = ['turnArrows', 'arrowColor', 'arrowOther', 'arrowY', 'arrowGap', 'arrowSize', 'arrowBright'];
+        let arrowPreview = 0;
+        const arrowSettings = () => { const o = {}; ARROW_KEYS.forEach((k) => { o[k] = val(k); }); return o; };
         /** The frame the HUD shows now, with the yellow shift band where the setting and a warm engine give one (I451). */
         function frame(t) {
             const f = frameOf(t);
             f.band = H.bandOf(f, val('shiftBand'));
+            // the turn arrows (T213): the car's signal, or both lit for a while after a change of their settings, standing
+            const live = car.carPresent() && !usingDemo(), kmh = live ? car.data().speed : null;
+            const placing = now() < arrowPreview && !(typeof kmh === 'number' && kmh >= Ind.PREVIEW_KMH);
+            f.arrows = Ind.arrowsOf(live ? indicator.view(now()) : null, arrowSettings(), placing);
             return f;
         }
         // the temperatures when they matter (T196, T367), the gear held through a shift with its letter (T397)
@@ -300,7 +314,9 @@ mgu.run({
         const LIM = { hudSize: [60, 140], hudX: [-200, 200], hudY: [-160, 160] };
         const act = {
             tab: (i) => go(i), help: () => { st.page = 'help'; }, settings: () => { st.page = 'settings'; }, back: () => { st.page = 'main'; },
-            topic: (i) => { st.topic = i; }, set: (k, v) => settings.set(k, v, 'user'),
+            topic: (i) => { st.topic = i; },
+            // a change to the turn arrows lights both for PREVIEW_MS so their place is seen (only standing, frame())
+            set: (k, v) => { settings.set(k, v, 'user'); if (ARROW_KEYS.indexOf(k) >= 0) arrowPreview = v === false ? 0 : now() + Ind.PREVIEW_MS; },
             nudge: (k, d) => {
                 // no further than this car's HUD goes: a press always moves the picture
                 const q = k === 'hudSize' ? 0 : roomOf({ size: val('hudSize') }, glass.scene)[k === 'hudX' ? 'x' : 'y'], l = k === 'hudSize' ? LIM[k] : [Math.max(LIM[k][0], -q), Math.min(LIM[k][1], q)];

@@ -27,7 +27,8 @@
  *       word: why the shift point is lowered, from lib/warmup.js shift, I54),
  *       limit: null | { limit (km/h or the driver's unit, 255 none), inferred, over } (limit.js: the road's speed limit),
  *       letter: null | 'D' | 'S' | 'M' (the drive letter before the gear, T397),
- *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal) }
+ *       tyre: null | { wheels, value, unit, tone } (a tyre off its pressure, lowtyre.js, T197: Drive and Minimal),
+ *       arrows: null | the turn signal arrows (turnArrows below, indicator.js, T213) }
  */
 const { Canvas, ScaledCanvas } = (function () { try { return require('./kit/canvas'); } catch (e) { return require('../../kit/runtime/canvas'); } })();
 
@@ -246,6 +247,25 @@ function turn(cv, f) {
     rpmText(cv, cx + 262, 264, f);
 }
 
+/**
+ * The turn signal arrows (T213, T440), pointing out at both sides of the picture. a: { left, right: 'lit' | 'dim' | null,
+ * color: [r, g, b], dim: [r, g, b] | null, bright: 0.3..1, dy (px up), gap (px wider), size (percent) }.
+ */
+const ARROW_Y = 176, ARROW_TIP = 70;
+function turnArrows(cv, a) {
+    const h = 36 * (Number(a.size) || 100) / 100, cy = ARROW_Y - (Number(a.dy) || 0), g = Number(a.gap) || 0;
+    const k = Math.max(0.3, Math.min(1, Number(a.bright) || 1));
+    const col = (c) => [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k), 255];
+    [['left', ARROW_TIP - g, 1], ['right', DW - ARROW_TIP + g, -1]].forEach((s) => {
+        const st = a[s[0]], c = st === 'lit' ? a.color : st === 'dim' ? a.dim : null;
+        if (!c) return;
+        const tip = s[1], m = s[2], cc = col(c);
+        cv.triangle([[tip, cy], [tip + m * h, cy - h / 2], [tip + m * h, cy + h / 2]], cc);
+        const x0 = m > 0 ? tip + h - 1 : tip - h - h * 0.8 + 1;
+        cv.fillRect(x0, cy - h * 0.2, h * 0.8, h * 0.4, cc);
+    });
+}
+
 /** The rim fade: every pixel's light times an ellipse that is 1 in the middle and 0 at the picture's edge. */
 let MASK = null, EDGE = null;
 function fade(cv) {
@@ -286,7 +306,8 @@ function minimal(cv, f) {
     const cx = 400;
     const gx = gearText(cv, cx - 130, 170, 110, f);
     glowLine(cv, gx - 30, 186, 60);
-    if (f.tyre) tyrePic(cv, cx - 300, 92, f.tyre);
+    // above where the left turn arrow comes
+    if (f.tyre) tyrePic(cv, cx - 300, 66, f.tyre);
     T(cv, isNum(f.speed) ? Math.round(f.speed) : '--', cx + 150, 170, 110, P.text, { font: 'bold', align: 'right' });
     T(cv, f.speedUnit || 'km/h', cx + 162, 170, 24, P.sub);
     if (hasSign(f)) sign(cv, cx + 300, 132, 44, f.limit);
@@ -323,6 +344,8 @@ function start(canvas, layout) {
 function draw(canvas, f) {
     start(canvas, f.layout);
     (LAYOUTS[f.layout] || drive)(scaled(canvas), f);
+    // the turn arrows over every layout but Track (its lap tiles sit where they would)
+    if (f.arrows && f.layout !== 'track') turnArrows(scaled(canvas), f.arrows);
     fade(canvas);
     return canvas;
 }
