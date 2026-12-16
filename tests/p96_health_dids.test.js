@@ -35,7 +35,7 @@ function asked() {
         const s = fs.readFileSync(path.join(APP, f), 'utf8');
         let m;
         pats.forEach((re) => { while ((m = re.exec(s))) add(m[1], f); });
-        const lists = /(?:dids:|LIVE =|SLOW =|concat\()\s*\[([^\]]*)\]/g;   // the gearbox's lists too (zf8hp.js)
+        const lists = /(?:dids:|LIVE =|SLOW =|_DIDS =|concat\()\s*\[([^\]]*)\]/g;   // the gearbox's lists too (zf8hp.js)
         while ((m = lists.exec(s))) m[1].replace(/0x([0-9A-Fa-f]{4})/g, (a, d) => add(d, f));
     });
     Object.keys(M.CYL_DIDS).forEach((k) => M.CYL_DIDS[k].forEach((d) => add(d, 'model.js')));

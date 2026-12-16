@@ -64,6 +64,7 @@ const BODY = 0x40;                     // the body unit (BDC), the second VIN (I
 const HU = require('./headunit');          // the head unit's processor, memory and apps, read only
 const Keep = require('./keep');            // health.json with a .bak, a damaged one never written over (T231)
 const ZF = require('./zf8hp');            // the ZF 8HP gearbox (T202), read only
+const CF = require('./comfort');          // seat and wheel heating, DPF, remote start (T380, T376), read only
 const MDIFF = require('./mdiff');          // the rear M differential's lock (T448), read only
 const CHG = require('./charging');         // how the 12 V battery is charged (owner 2026-12-10)
 const DM = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();   // Comfort, Sport, Eco Pro
@@ -856,6 +857,34 @@ mgu.run({
             } catch (e) { log.warn('gearbox: ' + e); } finally { zfBusy = false; }
         }
 
+        /*
+         * ---------- Comfort (T380, T376): nothing is asked until Read is tapped (the page lists the units and identifiers
+         * first); then every 5 s while its page is shown, all of CF.PLAN on the first round, the heating after that.
+         * Read only: 22 and the identifiers in comfort.js. ----------
+         */
+        const comfort = { got: null, at: null, on: false, first: true, busy: false, wheel: null };
+        let comfortTimer = null;
+        function watchComfort() {
+            const on = shown && V.page === M.COMFORT_PAGE && comfort.on;
+            if (on && !comfortTimer) { comfort.first = true; readComfort(); comfortTimer = setInterval(safe('comfort', readComfort), 5000); }
+            if (!on && comfortTimer) { clearInterval(comfortTimer); comfortTimer = null; }
+        }
+        async function readComfort() {
+            if (useDemo() || !shown || comfort.busy || reading) return;
+            comfort.busy = true; changed();
+            try {
+                await getLink();
+                const first = comfort.first;
+                for (const p of CF.round(first)) {
+                    if (!shown) return;
+                    const got = await reader.read(p.addr, p.dids);
+                    comfort.got = CF.merge(comfort.got, p.addr, got);
+                    if (got && got[CF.WHEEL_DID] && p.addr === CF.BDC) comfort.wheel = CF.wheel(got[CF.WHEEL_DID], comfort.wheel);
+                }
+                comfort.first = false; comfort.at = Date.now();
+            } catch (e) { log.warn('comfort: ' + e); } finally { comfort.busy = false; changed(); }
+        }
+
         /* ---------- Head unit: every 10 s while its page is shown, the second reading a second after the first ---------- */
         let huTimer = null, huFirst = null, huNone = false, freeMb = null, freeAt = 0;
         function watchHeadUnit() {
@@ -1009,6 +1038,7 @@ mgu.run({
                 if (!demo || now - demoAt > 60000 || demo.carId !== settings.get('demoCar')) { demo = DEMO.state(now, demoCar()); demo.carId = settings.get('demoCar'); demoAt = now; }
                 S = Object.assign({}, demo, { demo: true, live: false, eng: DEMO.engineValues(now, demoCar()), dc: DEMO.driveCheck(now, demoCar(), UN.of(settings.get('units'))), misfires: DEMO.misfires(now, demoCar()), events: DEMO.events(now, demoCar()) });
                 S.used = demo.used;
+                S.comfort = CF.demo();
             } else {
                 const coolantLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /coolant|kuehlm|kühlm/i);
                 const washerLow = live.cc == null ? null : M.ccSays(Array.from(live.ccOn.keys()), live.ccNames, /washer|wasch/i);
@@ -1022,6 +1052,7 @@ mgu.run({
                         // the last voltage read with the engine off, when there is no resting one yet
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone,
+                    comfort: Object.assign(CF.summary(comfort.got, live.units, comfort.wheel), { at: comfort.at, busy: comfort.busy, on: comfort.on }),
                     mdiff: live.mdiff && now - live.mdiffAt < 10000 ? live.mdiff : null, zf: live.zf && now - live.zfAt < 10000 ? live.zf : null, freeMb: freeNow(now),
                     cbs: live.cbs || [],
                     used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
@@ -1093,7 +1124,8 @@ mgu.run({
         }
 
         const A = {
-            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); changed(); },
+            tab: (i) => { V.page = i; V.detail = null; watchReadiness(); watchOdometer(); watchEngine(); watchCharging(); watchHeadUnit(); watchMdiff(); watchZf(); watchComfort(); changed(); },
+            comfortRead: () => { if (useDemo()) return; comfort.on = true; comfort.first = true; if (comfortTimer) readComfort(); else watchComfort(); changed(); },
             cyl: (k) => { V.cyl = k; changed(); },
             selfCheck: safe('self check', selfCheck),
             misfires: (off) => { V.mfOff = off; changed(); },
@@ -1550,6 +1582,7 @@ mgu.run({
             watchHeadUnit();
             watchMdiff();
             watchZf();
+            watchComfort();
             clearInterval(engineTimer); engineTimer = null;
             if (on) {
                 getLink().then(() => {

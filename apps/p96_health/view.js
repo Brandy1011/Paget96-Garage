@@ -23,6 +23,7 @@ const MF = require('./misfires');
 const CHGV = require('./charging');
 const HU = require('./headunit');
 const ZF = require('./zf8hp');
+const CF = require('./comfort');
 const NetIp = require('./netip');
 const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
@@ -30,7 +31,7 @@ const { artFor, setEngine } = require('./art');
 const QR = need('./kit/qr', '../../kit/runtime/qr');
 const C = UI.C, TOP = UI.CONTENT_TOP, X0 = UI.MARGIN, X1 = UI.W - UI.MARGIN;
 
-const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox'];
+const TABS = ['Overview', 'Faults', 'Battery', 'Service', 'Tyres', 'Fluids', 'History', 'Share', 'Engine', 'Drive check', 'Events', 'Charging', 'Head unit', 'Self check', 'Gearbox', 'This car'];
 const COLK = { ok: 'green', warm: 'amber', bad: 'red', info: 'blue', dim: 'dim', accent: 'orange' };
 // a status by name in the theme's colour now (light has deeper shades)
 const col = (c) => (COLK[c] ? C[COLK[c]] : c || C.text);
@@ -1523,9 +1524,71 @@ function appRowsFor(S) {
         : r.key === 'intervals' ? M.has(cp, 'speed') || M.has(cp, 'oilKm') || M.has(cp, 'plugKm') : true)));
 }
 
+/* ---------- Comfort (T380, T376): read only, on a tap, comfort.js ---------- */
+
+const hexAddr = (a) => '0x' + ('0' + a.toString(16).toUpperCase()).slice(-2);
+const hexDid = (d) => ('000' + d.toString(16).toUpperCase()).slice(-4);
+function comfortPage(cv, S, V, A) {
+    const c = S.comfort || CF.summary(null, null, null), hh = UI.hh(), gap = 14, U = UNITS.of((S.values || {}).units);
+    const tv = (t) => (t == null ? '--' : Math.round(U.temp(t)) + ' ' + U.tempU);
+    // what Read asks, listed before the first request (I300), and the Read button
+    const w1 = 420;
+    UI.card(cv, X0, TOP, w1, hh, 'What Read asks', { info: info('comfort') });
+    const label = S.demo ? 'Demo' : c.busy ? 'Reading...' : c.on ? 'Read again' : 'Read', bw = Math.ceil(cv.textWidth(label, 18, { font: 'bold' })) + 48;
+    const bx = X0 + w1 - 20 - bw, by = TOP + 14;
+    ctlFace(cv, bx, by, bw, 44, 'ctl');
+    cv.text(label, bx + bw / 2, by + 29, 18, c.busy || S.demo ? C.dim : C.accent, { font: 'bold', align: 'center', literal: true });
+    if (cv.target && !c.busy && !S.demo && A.comfortRead) cv.target(bx, by, bw, 44, A.comfortRead, 'comfortread', 24);
+    let y = TOP + 92;
+    CF.PLAN.forEach((p) => {
+        cv.text(p.unit + ' ' + hexAddr(p.addr), X0 + 20, y, 16, C.text, { font: 'bold', literal: true });
+        UI.fitText(cv, '22 ' + p.dids.map(hexDid).join(', '), X0 + 20, y + 20, 13, C.soft, { literal: true }, w1 - 40);
+        UI.fitText(cv, p.what, X0 + 20, y + 38, 13, C.dim, { literal: true }, w1 - 40);
+        y += 62;
+    });
+    const sub = S.demo ? 'Demo data: made up, nothing is asked.' : c.at ? 'Read ' + UI.T.hhmm(c.at) + ', the heating every 5 s while this page is shown.' : 'Nothing is asked until you tap Read. Reads only.';
+    UI.wrap(cv, sub, 14, w1 - 40).slice(0, 3).forEach((ln, i) => cv.text(ln, X0 + 20, TOP + hh - 52 + i * 18, 14, C.dim, { literal: true }));
+    // seat and wheel heating
+    const x2 = X0 + w1 + gap, w2 = Math.floor((X1 - x2 - gap) / 2);
+    UI.card(cv, x2, TOP, w2, hh, 'Seat and wheel heating', { info: info('comfortHeat') });
+    y = TOP + 70;
+    [['Left seat', c.seats.left, c.climate && c.climate.left, c.climate && c.climate.ventLeft], ['Right seat', c.seats.right, c.climate && c.climate.right, c.climate && c.climate.ventRight]].forEach((r) => {
+        const st = r[1], lv = st && st.level != null ? st.level : r[2];
+        cv.text(r[0], x2 + 20, y, 17, C.text, { font: 'bold', literal: true });
+        cv.text(lv == null ? '--' : lv === 0 ? 'Off' : 'Level ' + lv, x2 + w2 - 20, y, 17, lv ? C.amber : C.dim, { font: 'bold', align: 'right', literal: true });
+        const parts = [];
+        if (st) parts.push('cushion ' + tv(st.cushion) + (st.cushionPwm != null ? ' at ' + st.cushionPwm + ' %' : ''), 'backrest ' + tv(st.back) + (st.backPwm != null ? ' at ' + st.backPwm + ' %' : ''));
+        if (r[3] != null) parts.push('ventilation ' + (r[3] === 0 ? 'off' : 'level ' + r[3]));
+        UI.fitText(cv, parts.length ? parts.join(', ') + (st && st.partial ? ' (a short answer: part of it)' : '') : c.asked ? 'no answer from its unit' : '--', x2 + 20, y + 22, 14, C.soft, { literal: true }, w2 - 40);
+        y += 70;
+    });
+    cv.text('Steering wheel', x2 + 20, y, 17, C.text, { font: 'bold', literal: true });
+    UI.fitText(cv, c.wheel ? 'Its record, raw: ' + c.wheel.raw + (c.wheel.changed ? ', changed since the last read' : '') : c.asked ? 'no answer from the body controller' : '--', x2 + 20, y + 22, 14, C.soft, { literal: true }, w2 - 40);
+    UI.wrap(cv, 'Left and right are driver and passenger on a left-hand drive car. Read only: Health switches nothing.', 14, w2 - 40).slice(0, 3)
+        .forEach((ln, i) => cv.text(ln, x2 + 20, TOP + hh - 52 + i * 18, 14, C.dim, { literal: true }));
+    // the DPF's last regenerations, then remote start
+    const x3 = x2 + w2 + gap, w3 = X1 - x3, h3 = Math.floor((hh - gap) / 2);
+    UI.card(cv, x3, TOP, w3, h3, 'DPF, last regenerations', { info: info('comfortDpf') });
+    if (c.dpf && c.dpf.any) {
+        c.dpf.km.forEach((k, i) => cv.text(k == null ? '--' : M.distText(k, (S.values || {}).units), x3 + 20 + (i % 3) * Math.floor((w3 - 40) / 3), TOP + 76 + Math.floor(i / 3) * 30, 16, k == null ? C.dim : C.text, { literal: true }));
+        const gaps = c.dpfGaps;
+        if (gaps.length) UI.fitText(cv, 'Between them ' + gaps.map((d) => M.distText(d, (S.values || {}).units)).join(', ') + ', the newest first', x3 + 20, TOP + 150, 14, C.soft, { literal: true }, w3 - 40);
+    } else cv.text(c.dpfNone ? 'This engine unit keeps no DPF record' : c.asked ? 'No value yet' : '--', x3 + 20, TOP + 80, 16, C.dim, { literal: true });
+    const y4 = TOP + h3 + gap, h4 = hh - h3 - gap, rm = c.remote;
+    UI.card(cv, x3, y4, w3, h4, 'Remote start', { info: info('comfortRes') });
+    cv.text(rm.verdict, x3 + 20, y4 + 82, 26, col(rm.color === 'warn' ? 'warm' : rm.color), { font: 'bold', literal: true });
+    let yy = y4 + 112;
+    rm.lines.forEach((t) => {
+        const lines = UI.wrap(cv, t, 14, w3 - 40);
+        if (yy + (lines.length - 1) * 18 > y4 + h4 - 10) return;
+        lines.forEach((ln, i) => cv.text(ln, x3 + 20, yy + i * 18, 14, C.soft, { literal: true }));
+        yy += lines.length * 18 + 6;
+    });
+}
+
 /* ---------- one frame ---------- */
 
-const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage];
+const PAGES = [overview, faults, battery, service, tyres, fluids, history, share, engine, driveCheck, eventsPage, chargingPage, headUnit, selfCheckPage, gearboxPage, comfortPage];
 
 /** Records one frame of Health on cv. t: seconds (for the animations). */
 function draw(cv, S, V, A, t) {

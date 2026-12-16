@@ -68,6 +68,15 @@ electronics temperatures, the gear and the lever, the shaft speeds, the converte
 E has learned to fill, and the oil's whole life in the unit's 23 temperature bands, every 2 s while shown (the slow
 ones every 30 s). Read only, 22 reads and nothing else; the identifiers are those of the zf8hp page of
 cauliflowermossgrape/idrive7-apps (MIT), not yet checked on one of our cars.
+The This car page lists every unit and identifier it will ask before it asks anything, and reads only after a tap on
+Read: the seat modules' heating level, cushion and backrest temperatures and power (22 D714), the climate unit's seat
+heating and ventilation levels (22 D8DB), the steering wheel heating record shown raw (22 D074; D071 is never read),
+the engine unit's odometer at its last five DPF regenerations (22 44D1 to 44D5, a diesel only), and whether the car
+shows remote start: ADVERTISED, NOT ENABLED, NOT SUPPORTED, NOT CHECKED or COMMUNICATION ERROR, from the climate
+unit's remote start request (22 E410), the engine unit's remote start history (22 4162) and the stored faults that
+bear on it. ADVERTISED is not proof a remote start works. After the first round the heating is read every 5 s while
+the page is shown. Read only, 22 reads and nothing else; layouts from public descriptions of G-series units, not yet
+checked on one of our cars.
 The Self check page, last, runs twelve checks when you tap Check, all done within 8 s: the internet uplink, the name
 lookup and a secure connection to our own pages, the clock, the diagnostic link, the control units of the last scan,
 the car's signals, Health's saved data and its folder, the storage wear, the free memory and the screen. Each row says
