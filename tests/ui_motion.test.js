@@ -164,6 +164,24 @@ test('a gauge follows the revs closely and still moves in every frame between tw
     } finally { Date.now = real; }
 });
 
+test('a tile\'s captionUp lifts the caption and keeps the value above it (T611)', () => {
+    const at = (o) => {
+        const texts = [];
+        const cv = new Proxy({}, { get: (t, k) => (k === 'text' ? (s, x, y) => texts.push([s, y]) : k === 'textWidth' ? () => 20 : k === 'target' ? undefined : () => {}) });
+        UI.tile(cv, 0, 0, 200, 140, Object.assign({ value: 7, smooth: false, caption: 'Engine speed' }, o));
+        const y = (s) => texts.filter((q) => q[0] === s)[0][1];
+        return { cap: y('Engine speed'), val: y('7') };
+    };
+    let now = Date.now(); const real = Date.now;
+    Date.now = () => (now += 5000);           // past any page entry motion
+    try {
+        const a = at({}), b = at({ captionUp: 10 });
+        assert.strictEqual(a.cap - b.cap, 10);
+        assert(b.val <= b.cap - 24, 'the value ' + b.val + ' meets the caption ' + b.cap);
+        assert.strictEqual(at({ captionUp: -5 }).cap, a.cap);
+    } finally { Date.now = real; }
+});
+
 let failed = 0;
 tests.forEach(([name, fn]) => {
     try { fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
