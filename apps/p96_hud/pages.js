@@ -48,6 +48,8 @@ const APP_ROWS = [
     { key: 'modeEco', label: 'HUD in Eco Pro', hint: 'Eco Pro, and the hybrids\' and electric cars\' saving modes', type: 'choice', default: 'same', options: MODE_CHOICES },
     { key: 'modeSport', label: 'HUD in Sport', type: 'choice', default: 'same', options: MODE_CHOICES },
     { key: 'modeSportPlus', label: 'HUD in Sport plus', type: 'choice', default: 'same', options: MODE_CHOICES },
+    // T199: each drive mode keeps its own size and position, set on the Position tab while in that mode
+    { key: 'placePerMode', label: 'Place per drive mode', hint: 'Each drive mode keeps its own size and position: set them on Position while in that mode', type: 'bool', default: false },
     // T118: the time from a standstill to 100 km/h (60 mph), for 5 s over the picture, against the drive's best
     { key: 'launchTime', label: 'Launch time', hint: '0 to 100 km/h (0 to 60 mph) on the HUD for 5 s after a start from standing', type: 'bool', default: true },
     // T87: a large warning while the coolant or the engine oil is too hot (warn.js), over every layout
@@ -222,7 +224,7 @@ function pagePosition(cv, f, st, act) {
     UI.card(cv, x, T, w, hh, 'Position', { info: INFO.position });
     // OS X sliders (UI rework 2026-12-11): the explanation under the title, a slider per value, the reset as a text action
     const small = st.scene && st.scene.w < 480, ix = x + 24, iw = w - 48;
-    UI.explain(cv, ix, T + 66, iw, small ? 'iDrive 8 gives apps one part of the HUD, over its speed: the picture moves inside it.' : 'Set Show on the HUD to Test to see the frame on the glass while you move it.');
+    UI.explain(cv, ix, T + 66, iw, st.placeMode ? 'The place in ' + st.placeMode + ': each drive mode keeps its own.' : small ? 'iDrive 8 gives apps one part of the HUD, over its speed: the picture moves inside it.' : 'Set Show on the HUD to Test to see the frame on the glass while you move it.');
     const LIM = { hudSize: [60, 140], hudX: [-200, 200], hudY: [-160, 160] };
     const rows = [['hudSize', 'Size', '%', 10], ['hudX', 'Left and right', 'px', 20], ['hudY', 'Up and down', 'px', 20]];
     rows.forEach((r, i) => {

@@ -12,6 +12,12 @@
  *   m.step(group, now)             -> the settled group, or null before the car said one
  *   layoutFor(group, settings)     -> null (as set) | 'drive' | 'track' | 'minimal' | 'hidden'
  *
+ * The place per drive mode (setting Place per drive mode, off): each mode keeps its own size and position, set on the
+ * Position tab while the car is in that mode; a mode never set takes the place as set. Kept in the app's data folder.
+ *   const p = new ModePlace(file, fs);
+ *   p.of(group, { hudSize, hudX, hudY }) -> that mode's place, or the one given
+ *   p.set(group, { hudSize, hudX, hudY })
+ *
  * Node 8: no optional chaining, no object spread, no class fields.
  */
 const { modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -46,4 +52,34 @@ function layoutFor(group, settings) {
     return CHOICES.indexOf(v) >= 0 ? v : null;
 }
 
-module.exports = { ModeHud, groupOf, layoutFor, KEYS, SETTLE_MS, GAP_MS };
+const NAMES = { comfort: 'Comfort', eco: 'Eco Pro', sport: 'Sport', sportplus: 'Sport plus' };
+const PLACE_KEYS = ['hudSize', 'hudX', 'hudY'];
+const isNum = (x) => typeof x === 'number' && isFinite(x);
+
+class ModePlace {
+    constructor(file, fsx) {
+        this.file = file; this.fs = fsx; this.m = {};
+        try {
+            const j = JSON.parse(fsx.readFileSync(file, 'utf8'));
+            if (j && typeof j === 'object') Object.keys(KEYS).forEach((g) => { if (j[g] && typeof j[g] === 'object') this.m[g] = j[g]; });
+        } catch (e) { /* none saved yet, or unreadable: the place as set */ }
+    }
+    of(group, base) {
+        const b = base || {}, o = { hudSize: b.hudSize, hudX: b.hudX, hudY: b.hudY }, p = group ? this.m[group] : null;
+        if (p) PLACE_KEYS.forEach((k) => { if (isNum(p[k])) o[k] = p[k]; });
+        return o;
+    }
+    set(group, v) {
+        if (!KEYS[group] || !v) return;
+        const o = {};
+        PLACE_KEYS.forEach((k) => { if (isNum(Number(v[k]))) o[k] = Number(v[k]); });
+        this.m[group] = o;
+        try {
+            const tmp = this.file + '.tmp';
+            this.fs.writeFileSync(tmp, JSON.stringify(this.m));
+            this.fs.renameSync(tmp, this.file);
+        } catch (e) { /* kept in memory for this run */ }
+    }
+}
+
+module.exports = { ModeHud, ModePlace, groupOf, layoutFor, KEYS, NAMES, SETTLE_MS, GAP_MS };

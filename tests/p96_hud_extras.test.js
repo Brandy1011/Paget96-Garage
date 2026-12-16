@@ -164,6 +164,24 @@ assert.strictEqual(MH.layoutFor('sport', { modeSport: 'same' }), null);
 assert.strictEqual(MH.layoutFor('eco', { modeEco: 'hidden' }), 'hidden');
 assert.strictEqual(MH.layoutFor(null, P.DEFAULTS), null);
 assert.strictEqual(P.glassLine('held: mode', { hudOn: 'on' })[0].indexOf('Hidden in this drive mode'), 0);
+// the place per drive mode (T199): a mode never set takes the place as set; a set one is kept in the data folder
+{
+    const fsx = require('fs'), os = require('os'), path = require('path');
+    const dir = fsx.mkdtempSync(path.join(os.tmpdir(), 'hudplace-')), file = path.join(dir, 'modeplace.json');
+    const base = { hudSize: 100, hudX: 0, hudY: 0 };
+    let mp = new MH.ModePlace(file, fsx);
+    assert.deepStrictEqual(mp.of('sport', base), base, 'nothing saved: as set');
+    mp.set('sport', { hudSize: 120, hudX: -20, hudY: 40 });
+    mp.set('nonsense', { hudSize: 60 });
+    mp = new MH.ModePlace(file, fsx);
+    assert.deepStrictEqual(mp.of('sport', base), { hudSize: 120, hudX: -20, hudY: 40 }, 'kept across a restart');
+    assert.deepStrictEqual(mp.of('comfort', base), base, 'another mode: as set');
+    assert.deepStrictEqual(mp.of(null, base), base, 'no mode: as set');
+    fsx.writeFileSync(file, '{broken');
+    assert.deepStrictEqual(new MH.ModePlace(file, fsx).of('sport', base), base, 'an unreadable file: as set');
+    fsx.unlinkSync(file); fsx.rmdirSync(dir);
+    assert.strictEqual(P.DEFAULTS.placePerMode, false);
+}
 
 // the maps' room (T462): at most two regions, the ones used least lately deleted first, a half download cleared, the
 // new one unpacks only into the room left; the app's disk limit holds that room

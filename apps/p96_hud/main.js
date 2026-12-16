@@ -252,6 +252,10 @@ mgu.run({
         const call = new Call(log);
         // the layout per drive mode (modehud.js, T199): settled from the car's mode; null: as set
         const modeHud = new MH.ModeHud();
+        // the place per drive mode (T199): the settled mode's own size and position, when the setting is on
+        const modePlace = new MH.ModePlace(path.join(ctx.dataDir, 'modeplace.json'), fs);
+        const placeGroup = () => (val('placePerMode') === true && MH.KEYS[modeHud.cur] ? modeHud.cur : null);
+        const place = () => modePlace.of(placeGroup(), { hudSize: val('hudSize'), hudX: val('hudX'), hudY: val('hudY') });
         let modeHidden = false;
         const modeLayout = () => {
             const g = modeHud.step(MH.groupOf(driveMode.now()), now()), s = {};
@@ -279,7 +283,8 @@ mgu.run({
             // the glass shows the shared Units choice (T52) like the screen
             const layout = nv ? 'turn' : H.layoutOf(ml || val('hudLayout'));
             const f = Object.assign(P.shown(frame(t), val('units')), { layout: layout });
-            glass.show(mode, { size: val('hudSize'), x: val('hudX'), y: val('hudY'), keep: val('navTurn') !== false }, f);
+            const pl = place();
+            glass.show(mode, { size: pl.hudSize, x: pl.hudX, y: pl.hudY, keep: val('navTurn') !== false }, f);
         }, true), 33);
 
         // the demo ends by itself when the car drives (F209): the windscreen then shows the car's own values again
@@ -366,11 +371,17 @@ mgu.run({
             set: (k, v) => { settings.set(k, v, 'user'); if (ARROW_KEYS.indexOf(k) >= 0) arrowPreview = v === false ? 0 : now() + Ind.PREVIEW_MS; },
             nudge: (k, d) => {
                 // no further than this car's HUD goes: a press always moves the picture
-                const q = k === 'hudSize' ? 0 : roomOf({ size: val('hudSize') }, glass.scene)[k === 'hudX' ? 'x' : 'y'], l = k === 'hudSize' ? LIM[k] : [Math.max(LIM[k][0], -q), Math.min(LIM[k][1], q)];
-                const v = Math.max(l[0], Math.min(l[1], Number(val(k)) || 0)) + d;
-                settings.set(k, Math.max(l[0], Math.min(l[1], v)), 'user');
+                const pl = place(), g = placeGroup();
+                const q = k === 'hudSize' ? 0 : roomOf({ size: pl.hudSize }, glass.scene)[k === 'hudX' ? 'x' : 'y'], l = k === 'hudSize' ? LIM[k] : [Math.max(LIM[k][0], -q), Math.min(LIM[k][1], q)];
+                const v = Math.max(l[0], Math.min(l[1], Number(pl[k]) || 0)) + d;
+                // the place per drive mode (T199): the mode in force keeps it; otherwise the one place as set
+                if (g) { pl[k] = Math.max(l[0], Math.min(l[1], v)); modePlace.set(g, pl); } else settings.set(k, Math.max(l[0], Math.min(l[1], v)), 'user');
             },
-            recentre: () => { settings.set('hudX', 0, 'user'); settings.set('hudY', 0, 'user'); settings.set('hudSize', 100, 'user'); },
+            recentre: () => {
+                const g = placeGroup();
+                if (g) { modePlace.set(g, { hudSize: 100, hudX: 0, hudY: 0 }); return; }
+                settings.set('hudX', 0, 'user'); settings.set('hudY', 0, 'user'); settings.set('hudSize', 100, 'user');
+            },
             demoOff: () => settings.set('demo', 'off', 'user'),
         };
         ui.onClick('BTN_PAGE', () => go(st.tab + 1));
@@ -389,13 +400,16 @@ mgu.run({
             last = t;
             keys.forEach((k) => { st.settings[k] = val(k); });
             st.settings.hudLayout = H.layoutOf(st.settings.hudLayout);      // a saved Map (taken out) is Minimal
+            // the Position tab shows the place in force: the drive mode's own when Place per drive mode is on (T199)
+            const pl = place(), pg = placeGroup();
+            st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent();
             st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)
             const cd = car.data() || {};
-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.mapLine, cd.rpm, cd.speed, cd.gear]);
+            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.mapLine, st.placeMode, cd.rpm, cd.speed, cd.gear]);
             if (!UI.frameDue(sig, t)) return;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);

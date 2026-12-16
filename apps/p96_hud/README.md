@@ -53,6 +53,9 @@ more) the HUD says LESS POWER with the percent when the engine gives over 15 % l
 pull of this drive gave in the same gear at the same revs; shown under the revs during the pull and 3 s after. Only the
 car's own pedal, gear, revs and torque; why it gives less is not said yet. Not tried on a car yet.
 
+Place per drive mode (settings, off by default): each drive mode keeps its own size and position on the glass. Set
+them on the Position tab while the car is in that mode (the tab says which); a mode never set takes the place as set.
+
 Temperatures (settings): oil and water on the Drive layout always (the default), only while they need attention (cold in
 blue, warming in yellow, hot in red, and the outside air in blue at 3 °C and under), or until warm (once warm a value stays
 away for the rest of the drive unless it gets hot). Low tyre (settings, on by default): a small picture of the car with the
