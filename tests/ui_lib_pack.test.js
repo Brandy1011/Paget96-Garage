@@ -148,6 +148,32 @@ test('Data check: a section only for an app that asks for it; signal groups on t
     ['Signals that answer', 'Car and links', 'answers', 'no answer', 'not asked yet', 'vehicle.DataPowerTrain2CRC  rPMEngineMaximumAllowed'].forEach((s) => assert.ok(words.indexOf(s) >= 0, s));
 });
 
+test('switches for another app\'s menu: only marked on and off rows; an ask applies only to them, once, fresh (T627)', () => {
+    const fs = require('fs'), os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p96sw-'));
+    const schema = [{ key: 'warmChime', label: 'Warm-up chime', type: 'bool', menu: true }, { key: 'flapOpen', label: 'Flap', type: 'bool' },
+        { key: 'units', type: 'choice', menu: true }, { key: 'secret', type: 'bool', menu: true, hidden: true }];
+    const rows = UI.menuSwitches(schema);
+    assert.deepStrictEqual(rows.map((r) => r.key), ['warmChime'], 'only marked, shown, on and off rows');
+    const vals = { warmChime: true };
+    UI.publishSwitches(fs, dir, 'p96_datalog', 'Datalog', rows, (k) => vals[k]);
+    fs.writeFileSync(path.join(dir, 'p96-switches-broken.json'), '{');
+    const all = UI.readSwitches(fs, dir);
+    assert.strictEqual(all.length, 1);
+    assert.deepStrictEqual(all[0].items, [{ key: 'warmChime', label: 'Warm-up chime', value: true }]);
+    assert.strictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 1000), null, 'no ask');
+    UI.askSwitch(fs, dir, 'p96_datalog', 'warmChime', false, 1000);
+    assert.deepStrictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 2000), { key: 'warmChime', value: false });
+    assert.strictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 2000), null, 'taken once');
+    UI.askSwitch(fs, dir, 'p96_datalog', 'flapOpen', true, 1000);
+    assert.strictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 2000), null, 'a row not published is never switched');
+    UI.askSwitch(fs, dir, 'p96_datalog', 'warmChime', true, 1000);
+    assert.strictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 1000 + 61000), null, 'an old ask is dropped');
+    fs.writeFileSync(path.join(dir, 'p96-switch-ask-p96_datalog.json'), JSON.stringify({ t: 1000, key: 'warmChime', value: 'yes' }));
+    assert.strictEqual(UI.takeAsk(fs, dir, 'p96_datalog', rows, 1000), null, 'only true or false');
+    assert.ok(!fs.existsSync(path.join(dir, 'p96-switch-ask-p96_datalog.json')), 'the note goes either way');
+});
+
 (async () => {
     let bad = 0;
     for (const t of tests) {
