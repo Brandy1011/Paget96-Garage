@@ -49,6 +49,9 @@ reads.
   is on, Standby notes the top speed, the top engine speed, the distance driven and every time a limit was passed (speed,
   engine speed, distance driven), with its peak and how long it lasted. Back at the car, Valet off and the PIN show the
   log and switch it off; Clear the log empties it. Five wrong PINs, then a minute's wait; restarting the app does not reset the count or the wait.
+- **Sound:** now playing. The song the car plays from a phone over Bluetooth, CarPlay, Android Auto or USB: title,
+  artist, album and how far into the song, over a soft light in the album's own colours that drifts while it plays.
+  It only shows; play, pause and skip stay on the car's buttons. The album cover does not show yet.
 
 Every card has an (i) that explains it, and How to use walks through the app.
 

@@ -17,6 +17,8 @@
  *   Climate.statusSeatHeatingDR / PS, SteeringWheelClimate.heatingState, ClimateMaster, Climate2   comfort states
  *   Climate2.statusTemperatureInside, ClimateMaster.statusTemperature   the cabin temperature and the set one (Cabin card)
  *   CDS.statusEngineSpeed2                               the engine speed, for the valet log only (valet.js)
+ *   MediaPlayer currentItemMetadata, currentItemTime, playerState, one watch per source: the Now playing page only
+ *                                                        (nowplaying.js); nothing is ever sent to the player
  *   VehicleCondition.VehicleCondition                    locked and left: no request at all, so the car can sleep; the ignition
  *                                                        off after a drive: the parking note's card (parked.js, kept here only)
  * From the Electric app (lib/engine.js electricShare, a file it writes): a hybrid's or an electric car's charge, electric
@@ -44,6 +46,7 @@ const PK = require('./parked');
 const WH = require('./wheelheat');
 const { WheelHeat } = WH;
 const VL = require('./valet');
+const NP = require('./nowplaying');
 
 const HIST_MS = 10000, HIST_N = 60;          // 10 minutes of outside and battery, one sample each 10 s
 const VOLT_MS = 10000;
@@ -226,6 +229,14 @@ mgu.run({
                 .then((s) => { subs.push(s); if (w[0] === WH.CLIMATE) wheel.attach('climate', s); else if (w[0] === WH.BODY) wheel.attach('body', s); log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')); })
                 .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
         });
+        // Now playing (T442, nowplaying.js): each source's watch only listens, nothing is sent to the player
+        const player = new NP.Player(), media = {};
+        NP.SOURCES.forEach((src) => {
+            ctx.signals.watch(NP.IFACE, src, player.handlers(src, now), log)
+                .then((s) => { media[src] = s; if (s.error) log.info('media ' + src + ': ' + s.error); })
+                .catch((e) => log.warn('media ' + src + ': ' + (e && e.message || e)));
+        });
+        const playing = (t) => player.shown(t, (src) => !!(media[src] && media[src].available));
         const carPresent = () => lastCar > 0 || subs.some((s) => s.available);
         // Demo data is On or Off, Off by default; it never turns on by itself (owner, 2026-11-26 20:20, D26)
         const usingDemo = () => UI.demoOn(val('demo'));
@@ -317,6 +328,7 @@ mgu.run({
                 d.book = M.Demo.book(t, demoCar()); d.drives = demoDrives; d.histSeq = hist.seq;
                 d.parked = parkShown();
                 d.valet = vlt().report();
+                d.playing = NP.demo(t);
                 d.has = (k) => d[k] !== undefined && d[k] !== null;
                 return d;
             }
@@ -324,6 +336,7 @@ mgu.run({
             v.outsideHist = hist.outside; v.voltsHist = hist.volts; v.histSeq = hist.seq; v.drives = drives; v.book = book;
             v.parked = parkShown();
             v.valet = valet.report();
+            v.playing = playing(t);
             v.has = (k) => seen.has(k) && live[k] !== null && live[k] !== undefined;
             return v;
         }
@@ -417,12 +430,16 @@ mgu.run({
             // draw only what changed (D36): the page's state; values that move show within REST_MS, then keep drawing
             // the seconds and the blinking colon: a frame on every new second, not up to REST_MS late
             const tick = st.page === 'main' && st.tab === 0 && st.settings.secs !== 'none' ? Math.floor(t / 1000) : 0;
+            // Now playing: the light drifts while a song plays (two steps a second, as the page backgrounds do), the bar and
+            // the words show on each change
+            const np = st.page === 'main' && P.TABS[st.tab] === P.PLAYING_TAB ? (d ? NP.demo(t) : playing(t)) : null;
+            const npSig = np ? [np.title, np.artist, np.album, np.state, np.playing ? Math.floor(t / 500) : Math.floor((np.elapsed || 0) / 1000), player.dirty] : null;
             const msgA = st.wheelMsg ? UI.anim('sbwheelmsg', t - st.wheelMsg.t < 4000 ? 1 : 0, 250) : 0;
             // the open keyboard's text and the parking note: a key press or a new card shows at once
             // the PIN pad: its countdown after 5 wrong PINs; only the number of digits goes into the signature
             if (st.pin) st.pin.wait = vlt().waitS(mono());
             const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, tick, st.hasWheel, st.wheelMsg && st.wheelMsg.text, Math.round(msgA * 20),
-                st.noteEdit, parkShown(), st.pin && [st.pin.mode, st.pin.text.length, st.pin.msg, st.pin.wait], vlt().sig()]);
+                st.noteEdit, parkShown(), st.pin && [st.pin.mode, st.pin.text.length, st.pin.msg, st.pin.wait], vlt().sig(), npSig]);
             if (!UI.frameDue(sig, t)) return;
             const v = values(t);
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));

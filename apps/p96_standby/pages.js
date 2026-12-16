@@ -31,6 +31,7 @@ const M = require('./model');
 const TP = require('./tripspage');
 const PK = require('./parked');
 const VL = require('./valet');
+const NP = require('./nowplaying');
 const E = (function () { try { return require('./garage_engine'); } catch (e) { return require('../../lib/engine'); } })();
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 // the shared Units choice (lib/units.js, T52), set each frame by draw(): values stay metric, only the screen converts
@@ -39,7 +40,9 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN, CW = R 
 const isNum = M.isNum;
 const lit = { literal: true };
 const TITLE = 'STANDBY';
-const TABS = ['Clock', 'Glance', 'Last drive', 'Trips', 'Valet'];
+// Now playing (T442) is named Sound in the menu: the speaker is the icon the menu has for it (lib/ui.js ICON_OF)
+const PLAYING_TAB = 'Sound';
+const TABS = ['Clock', 'Glance', 'Last drive', 'Trips', 'Valet', PLAYING_TAB];
 const distWord = (m) => (m >= 1000 ? m / 1000 + ' km' : m + ' m');
 
 const APP_ROWS = [
@@ -117,6 +120,10 @@ const INFO = {
         text: 'Before you hand the car to a valet or a garage, tap Valet on and choose a 4 digit PIN. While it is on, Standby notes the top speed, the top engine speed, the distance driven, and every time a limit was passed: with its peak and how long it lasted.\n\n' +
             'Back at the car, tap Valet off and type the PIN: the log shows and the valet log is off. Five wrong PINs, then a minute\'s wait. The limits are in Settings and are taken when it goes on.',
         note: 'The PIN is kept only as a salted hash. The log stays on this head unit and nothing is sent; no position is read, the distance is the one driven.' },
+    playing: { label: 'Now playing', title: 'What the car plays', draw: A.slotsArt,
+        text: 'The song the car\'s media player plays now: from a phone over Bluetooth, CarPlay, Android Auto or a USB stick. The title, the artist, the album and how far into the song, with a soft light in colours of its own for each album.\n\n' +
+            'Standby only shows it; play, pause and the next song stay on the car\'s own buttons. The source is the one that played last.',
+        note: 'The album cover does not show yet.' },
     refuel: { label: 'Since refuelling', title: 'What this tank gives', draw: A.rangeArt,
         text: 'A refuelling is the tank rising by 5 litres or more and staying there for two minutes, so a car parked on a slope does not count as one. From then on: the distance, the litres used and, from 5 litres on, the consumption.' },
 };
@@ -583,6 +590,59 @@ function pageValet(cv, v, st, act) {
     if (shown.length < list.length) cv.text('and ' + (list.length - shown.length) + ' more', rx + 36, T + 74 + shown.length * per, 17, C.dim, lit);
 }
 
+/* ---------- Now playing (T442) ---------- */
+
+/** One soft light: discs from wide and faint to small, in colour c, at alpha a (0..1). */
+function softLight(cv, x, y, r, c, a) {
+    for (let k = 10; k >= 1; k--) cv.circle(x, y, r * k / 10, UI.withAlpha(c, a * 0.035 * (11 - k) / 10 * 2));
+}
+/** The cover's place: the album's two colours as a record sleeve with its disc (no cover picture yet). */
+function sleeve(cv, x, y, w, cols) {
+    cv.roundRect(x, y, w, w, 18, cols[1]);
+    cv.gradientRect(x + 18, y, w - 36, w, [[0, cols[0]], [1, cols[1]]]);
+    cv.roundRect(x, y, 18, w, 0, cols[0]);
+    const cx = x + w / 2, cy = y + w / 2;
+    cv.circle(cx, cy, w * 0.36, UI.withAlpha('#000000', 0.55));
+    [0.3, 0.24, 0.18].forEach((q) => cv.circle(cx, cy, w * q, UI.withAlpha('#000000', 0.25)));
+    cv.circle(cx, cy, w * 0.1, cols[0]);
+    cv.circle(cx, cy, w * 0.02, '#000000');
+}
+function pagePlaying(cv, v, st) {
+    const p = v.playing, H = UI.hh(), now = st.now || 0;
+    if (!p) {
+        UI.card(cv, L, T, CW, H, 'Now playing', { info: INFO.playing });
+        cv.text('Nothing playing', UI.W / 2, T + H / 2 - 6, 30, C.dim, { font: 'bold', align: 'center', literal: true });
+        cv.text('A song from a phone, CarPlay, Android Auto or USB shows here.', UI.W / 2, T + H / 2 + 30, 16, C.dim, { align: 'center', literal: true });
+        return;
+    }
+    // the light: two soft colours that drift slowly while the song plays (two steps a second), still when paused
+    // (inside the card: the discs stay within its edges)
+    const ph = p.playing ? Math.floor(now / 500) / 2 : 0, a = p.playing ? 1 : 0.5;
+    UI.card(cv, L, T, CW, H, 'Now playing', { info: INFO.playing });
+    softLight(cv, L + CW * (0.3 + 0.06 * Math.sin(ph / 7)), T + H * (0.5 + 0.04 * Math.cos(ph / 9)), H * 0.44, p.colours[0], a);
+    softLight(cv, L + CW * (0.7 + 0.06 * Math.cos(ph / 11)), T + H * (0.5 + 0.04 * Math.sin(ph / 8)), H * 0.42, p.colours[1], a);
+    const cw = Math.min(H - 96, 300), cx = L + 32, cy = T + 64;
+    sleeve(cv, cx, cy, cw, p.colours);
+    const tx = cx + cw + 36, tw = R - 32 - tx;
+    let y = T + 92;
+    cv.text(p.source + (p.playing ? '' : p.state === 'pause' ? ', paused' : p.state === 'stop' ? ', stopped' : ''), tx, y, 16, p.playing ? C.dim : C.amber, { font: 'label', literal: true });
+    y += 48;
+    y += (UI.fitText(cv, p.title || p.album, tx, y, 36, C.text, { font: 'bold', literal: true }, tw) - 1) * 40 + 40;
+    if (p.artist) y += (UI.fitText(cv, p.artist, tx, y, 24, C.text, { literal: true }, tw) - 1) * 28 + 32;
+    if (p.album && p.title) UI.fitText(cv, p.album, tx, y, 19, C.dim, { literal: true }, tw);
+    // how far into the song: a bar with the time gone and the length; a stream with no length only the time
+    const by = cy + cw - 24;
+    if (isNum(p.elapsed)) {
+        if (isNum(p.total)) {
+            const k = Math.max(0, Math.min(1, p.elapsed / p.total));
+            cv.roundRect(tx, by, tw, 6, 3, C.hair);
+            if (k > 0) cv.roundRect(tx, by, Math.max(6, tw * k), 6, 3, p.colours[0]);
+            cv.text(NP.clock(p.total), tx + tw, by + 34, 16, C.dim, { align: 'right', literal: true });
+        }
+        cv.text(NP.clock(p.elapsed), tx, by + 34, 16, C.dim, lit);
+    }
+}
+
 /**
  * The PIN pad: four places, the digits 1 to 9, 0 and delete; every key a touch target and a controller stop.
  * p = st.pin { mode: 'new' | 'again' | 'stop', text, msg, wait }, act: pinKey(k), pinOk(), pinCancel().
@@ -639,6 +699,9 @@ const TOPICS = [
     { title: 'Wheel heating button', draw: A.heatArt,
         text: 'On a car that has steering wheel heating, Settings, When Standby opens can switch it: put Standby on one of the car\'s favourite buttons, and one press opens Standby and switches the heating on and off (or only on). Made for a heated wheel without its own switch.\n\n' +
             'It sends one request through the head unit\'s own climate service, else the wheel\'s own, and shows for a few seconds what the car says. Nothing is sent while the setting is Nothing, the default.' },
+    { title: 'Now playing', draw: A.slotsArt,
+        text: 'The Sound page shows the song the car plays now: from a phone over Bluetooth, CarPlay, Android Auto or USB. Title, artist, album and how far into the song, over a soft light in the album\'s own colours.\n\n' +
+            'It only shows; play, pause and skip stay on the car\'s buttons. The album cover does not show yet.' },
     { title: 'Read only', draw: A.doorsArt,
         text: 'Standby only reads, except the wheel heating button above, which is off until you set it. The 12 V voltage is read from the engine unit\'s battery sensor only while the Clock or Glance page is on the screen; everything else is what the car already broadcasts.\n\n' +
             'The Valet tab notes the speed, the engine speed and the distance while the car is with a valet, behind a PIN of yours, on this head unit only.' },
@@ -648,7 +711,7 @@ const TOPICS = [
 // How to use: Standby's topics, then Send a report (the same in every app)
 const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
 
-const PAGES = [pageClock, pageGlance, pageDrive, pageTrips, pageValet];
+const PAGES = [pageClock, pageGlance, pageDrive, pageTrips, pageValet, pagePlaying];
 
 function draw(cv, v, st, t, act) {
     U = UNITS.of((st.settings || {}).units);
@@ -685,4 +748,4 @@ function wheelNote(cv, msg, a) {
 const DEFAULTS = {};
 UI.DISPLAY_SETTINGS.concat(APP_ROWS, [E.DEMO_ROW]).forEach((r) => { DEFAULTS[r.key] = r.default; });
 
-module.exports = { draw, wheelNote, TABS, TOPICS, APP_ROWS, INFO, PAGES, DEFAULTS, glanceCards, TITLE, pinDialog };
+module.exports = { draw, wheelNote, TABS, PLAYING_TAB, TOPICS, APP_ROWS, INFO, PAGES, DEFAULTS, glanceCards, TITLE, pinDialog };

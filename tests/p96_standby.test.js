@@ -636,6 +636,55 @@ test('parking note: Glance shows the card with Write, the Clock the note, the ke
     assert.ok(!k.targets.some((q) => /^p96tab/.test(q.key)), 'the page under it is not pressable');
 });
 
+/* ---------- Now playing (T442) ---------- */
+const NP = require(path.join(APP, 'nowplaying'));
+test('now playing: metadata by number or by name, the time in ms, the play state as a number or a name', () => {
+    assert.deepStrictEqual(NP.metaOf([{ key: 3, value: 'Song' }, { key: 5, value: '' }, { key: 9, value: 'Band' }, { key: 7, value: 'LP' }, { key: 17, value: '/tmp/c.jpg' }]),
+        { title: 'Song', artist: 'Band', album: 'LP', cover: '/tmp/c.jpg' });
+    assert.deepStrictEqual(NP.metaOf([{ key: 'TITLE', value: 'A\u0000B' }, { key: 'COVER_FILE', value: 'relative.jpg' }]), { title: 'A B', artist: '', album: '', cover: '' });
+    assert.deepStrictEqual(NP.metaOf(null), { title: '', artist: '', album: '', cover: '' });
+    assert.deepStrictEqual(NP.timeOf({ elapsed: 61000, total: 0 }), { elapsed: 61000, total: null }, 'a stream has no length');
+    assert.deepStrictEqual(NP.timeOf({ elapsed: -1, total: 'x' }), { elapsed: null, total: null });
+    assert.strictEqual(NP.stateOf(1), 'play'); assert.strictEqual(NP.stateOf(3), 'pause'); assert.strictEqual(NP.stateOf('PLAYER_STATE_PLAY'), 'play');
+    assert.strictEqual(NP.stateOf('PLAYER_STATE_PAUSE'), 'pause'); assert.strictEqual(NP.stateOf({ state: 4 }), 'ffwd'); assert.strictEqual(NP.stateOf(undefined), 'unknown');
+    assert.strictEqual(NP.clock(65000), '1:05'); assert.strictEqual(NP.clock(3725000), '1:02:05'); assert.strictEqual(NP.clock(null), '--:--');
+});
+test('now playing: the source that played last shows, its time runs on while it plays and stops at pause', () => {
+    let t = 1000;
+    const p = new NP.Player(), clockNow = () => t, bt = p.handlers('ExternalDeviceBtA', clockNow), cp = p.handlers('CarPlayMedia', clockNow);
+    assert.strictEqual(p.shown(t), null, 'nothing yet');
+    bt.currentItemMetadata([{ key: 3, value: 'One' }]); bt.currentItemTime({ elapsed: 10000, total: 200000 }); bt.playerState(1);
+    t = 6000;
+    let s = p.shown(t);
+    assert.strictEqual(s.title, 'One'); assert.strictEqual(s.source, 'Bluetooth'); assert.strictEqual(s.elapsed, 15000);
+    bt.playerState(3); t = 60000;
+    s = p.shown(t);
+    assert.ok(!s.playing && s.state === 'pause'); assert.strictEqual(s.elapsed, 15000, 'paused: the time stands');
+    t = 70000; cp.currentItemMetadata([{ key: 3, value: 'Two' }, { key: 5, value: 'Them' }]); cp.playerState(1);
+    assert.strictEqual(p.shown(t).title, 'Two', 'the one that plays');
+    assert.strictEqual(p.shown(t, (src) => src !== 'CarPlayMedia').title, 'One', 'a source that left is skipped');
+    t = 999999999; bt.playerState(1); bt.currentItemTime({ elapsed: 199000, total: 200000 }); t += 9000;
+    assert.strictEqual(p.shown(t).elapsed, 200000, 'never past the length');
+    assert.deepStrictEqual(NP.coloursOf({ album: 'X', artist: 'Y' }), NP.coloursOf({ album: 'X', artist: 'Y' }), 'the same colours for the same album');
+    assert.ok(/^#[0-9a-f]{6}$/.test(NP.coloursOf({ title: '' })[0]));
+});
+test('now playing: the Sound page draws the song, nothing playing, and a stream; the demo plays', () => {
+    assert.strictEqual(P.TABS[5], P.PLAYING_TAB);
+    const draw = (playing) => {
+        const rec = new Recorder(1600, 520), out = [], text = rec.text.bind(rec);
+        rec.text = (s, x, y, z, c, o) => { out.push(String(s)); return text(s, x, y, z, c, o); };
+        P.draw(rec, { has: () => false, drives: new M.Drives(), seats: {}, playing: playing }, Object.assign({}, baseSt, { tab: 5 }), 1, ACT);
+        return out.join(' | ');
+    };
+    const d = NP.demo(baseSt.now);
+    assert.ok(d.playing && d.title && d.elapsed >= 0 && d.elapsed <= d.total);
+    const s = draw(d);
+    assert.ok(s.indexOf(d.title) >= 0 && s.indexOf(d.artist) >= 0 && s.indexOf(d.album) >= 0 && s.indexOf(NP.clock(d.total)) >= 0, s);
+    assert.ok(draw(null).indexOf('Nothing playing') >= 0);
+    const live = draw(Object.assign({}, d, { total: null, playing: false, state: 'pause', elapsed: 5000 }));
+    assert.ok(live.indexOf('paused') >= 0 && live.indexOf('0:05') >= 0, live);
+});
+
 let failed = 0;
 tests.forEach((t) => {
     try { t[1](); console.log('ok   ' + t[0]); }
