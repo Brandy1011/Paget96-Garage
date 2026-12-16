@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'kit', 'runtime', 'mgu.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'kit', 'runtime', 'mgu.js'), 'utf8').replace(/\r\n/g, '\n');
 const from = src.indexOf('class Settings {');
 const to = src.indexOf('\n}\n', from);
 assert.ok(from >= 0 && to > from, 'class Settings found in mgu.js');
