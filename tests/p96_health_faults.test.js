@@ -19,9 +19,24 @@ function t(name, fn) {
     try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); }
 }
 
-const files = fs.readdirSync(DIR).filter((f) => /\.json$/.test(f)).sort();
+const files = fs.readdirSync(DIR).filter((f) => /\.json$/.test(f) && f !== 'MANIFEST.json').sort();
 
 t('there are fault files', () => assert.ok(files.length > 0));
+
+// I223: the rows each file ships are counted in MANIFEST.json, so a row lost in an edit (or a code written twice, which
+// JSON keeps once) fails here; a file added or changed on purpose gets its new count written there
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(DIR, 'MANIFEST.json'), 'utf8'));
+t('the manifest says where the words come from', () => ['origin', 'licence', 'made'].forEach((k) => assert.ok(String(MANIFEST.provenance[k] || '').trim(), k)));
+t('the manifest lists every file and no other', () => assert.deepStrictEqual(Object.keys(MANIFEST.rows).sort(), files));
+files.forEach((f) => {
+    const text = fs.readFileSync(path.join(DIR, f), 'utf8');
+    t(f + ': as many rows as the manifest says', () => assert.strictEqual(Object.keys(clean(text)).length, MANIFEST.rows[f]));
+    t(f + ': no code written twice', () => {
+        const keys = (text.match(/"[0-9A-Fa-fxX]+"\s*:/g) || []).map((k) => k.replace(/[":\s]/g, '').toUpperCase());
+        const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
+        assert.strictEqual(twice.length, 0, 'twice: ' + twice.slice(0, 5).join(', '));
+    });
+});
 
 files.forEach((f) => {
     const text = fs.readFileSync(path.join(DIR, f), 'utf8');

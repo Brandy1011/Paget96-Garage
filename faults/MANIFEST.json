@@ -1,0 +1,27 @@
+{
+  "provenance": {
+    "origin": "written by hand for Paget96 Garage, one entry per code, from what each unit's code is known to mean; no row copied from a maker's or a third party's table",
+    "licence": "GPL-3.0-only, as the rest of this repository",
+    "made": "plain JSON edited by hand; the app keeps only upper case six digit hex codes with a short name of at most 60 characters and words of at most 300 (apps/p96_health/online.js clean)"
+  },
+  "rows": {
+    "01.json": 815,
+    "10.json": 78,
+    "12.json": 2591,
+    "18.json": 308,
+    "21.json": 120,
+    "29.json": 497,
+    "2C.json": 214,
+    "30.json": 228,
+    "40.json": 1026,
+    "43.json": 132,
+    "44.json": 132,
+    "56.json": 179,
+    "5D.json": 115,
+    "60.json": 451,
+    "61.json": 85,
+    "63.json": 170,
+    "76.json": 375,
+    "78.json": 422
+  }
+}
