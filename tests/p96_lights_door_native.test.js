@@ -24,5 +24,13 @@ if (P && P.APP_ROWS) {
     const row = P.APP_ROWS.find((r) => r.key === 'doorRed');
     assert.strictEqual(row.default, 'car', 'the car\'s own by default');
     assert.deepStrictEqual(row.options.map((o) => o[0]), ['car', 'on', 'off']);
+    // the kit takes the default from app.json, not from the page: it stayed on ours there, so no car got the car's own
+    const rows = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps', 'p96_lights', 'app.json'), 'utf8')).settings;
+    P.APP_ROWS.forEach((r) => {
+        const q = rows.find((x) => x.key === r.key);
+        assert.ok(q, r.key + ' is in app.json');
+        assert.strictEqual(q.default, r.default, r.key + ': one default in app.json and on the page');
+        if (r.options && q.options) assert.deepStrictEqual(q.options.map((o) => o[0]), r.options.map((o) => o[0]), r.key + ': the same choices');
+    });
 }
 console.log('ok   the car\'s own open door warning is told apart from a red ambient colour');

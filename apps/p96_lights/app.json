@@ -2,7 +2,7 @@
   "id": "p96_lights",
   "title": "Lights",
   "description": "The car's lights: any colour on the ambient light, light sequences and high beam flashes while parked",
-  "version": "0.6.174",
+  "version": "0.6.175",
   "vendor": "custom",
   "loggingId": "PGL1",
   "iconGlyph": "lights",
@@ -134,11 +134,15 @@
       "key": "doorRed",
       "label": "Open door red",
       "type": "choice",
-      "default": "on",
+      "default": "car",
       "options": [
         [
+          "car",
+          "Car's own"
+        ],
+        [
           "on",
-          "On"
+          "Ours"
         ],
         [
           "off",
@@ -146,6 +150,7 @@
         ]
       ]
     },
+    {"key": "doorTwo", "label": "Open door red, second strip", "type": "choice", "default": "off", "options": [["off", "Off"], ["on", "On"]]},
     {"key": "chargeLight", "label": "Charge light", "type": "choice", "default": "off", "options": [["off", "Off"], ["on", "On"]]},
     {"key": "stalkFlash", "label": "Flashes from the stalk", "type": "choice", "default": "off", "options": [["off", "Off"], ["2", "2 pulls"], ["3", "3 pulls"], ["4", "4 pulls"], ["5", "5 pulls"]]},
     {"key": "units", "label": "Units", "type": "choice", "default": "metric", "options": [["metric", "Metric"], ["metric_psi", "Metric, psi"], ["uk", "Mph, °C"], ["imperial", "Imperial"]]}

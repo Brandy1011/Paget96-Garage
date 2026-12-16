@@ -38,6 +38,11 @@ fs.mkdirSync(path.join(dir, 'kit'));
 fs.readdirSync(RT).forEach((f) => { if (f !== 'mgu.js') fs.symlinkSync(path.join(RT, f), path.join(dir, 'kit', f)); });
 fs.writeFileSync(path.join(dir, 'kit', 'mgu.js'), 'module.exports = { run: (a) => { global.__p96app = a; } };');
 fs.mkdirSync(path.join(dir, 'data'));
+// the notes the apps share: a folder of this run's own, since /tmp has those of other runs (a colour one of them learned for
+// the same drive mode was taken as this car's, 2026-12-16)
+const NOTES = path.join(path.dirname(dir), 'tmp');
+fs.mkdirSync(NOTES);
+process.env.P96_TMP = NOTES;
 
 /* ---------- the pretend car ---------- */
 const REQ_MS = 20;                        // a request's time on the link (the real one takes about 200)
@@ -49,7 +54,7 @@ const LAMPS = [0x0f, 0x0e, 0x0c, 0x12, 0x10, 0x04];      // bus 1's light places
 const BUS = [{ read: 'DA5F', write: 'DA5E', locs: LAMPS }, { read: 'E3D1', write: 'E3D1', locs: [0x15, 0x17, 0x13, 0x01] }];
 BUS.forEach((b, i) => b.locs.forEach((x, n) => { cabin[i + '/' + (n + 1)] = null; }));
 const fnSeen = [], cabinSeen = [];
-let carRgb = [30, 20, 10], frontDead = false, lightReads = 0, lightDead = 0;
+let doorRedLoc = null, carRgb = [30, 20, 10], frontDead = false, lightReads = 0, lightDead = 0;
 function reply(target, sid, d) {
     const did = hx(d[0] || 0) + hx(d[1] || 0), echo = [sid + 0x40].concat(d.slice(0, 2));
     if (sid === 0x10) { session = d[0]; return [0x50, d[0]]; }
@@ -59,7 +64,7 @@ function reply(target, sid, d) {
             if (frontDead) { lightDead++; return null; }
             lightReads++;                // answered now, in the colour the car has now
             const out = [];
-            for (let i = 0; i < 26; i++) out.push.apply(out, i < b.locs.length ? [b.locs[i], carRgb[2], carRgb[1], carRgb[0], 50, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            for (let i = 0; i < 26; i++) out.push.apply(out, i < b.locs.length ? [b.locs[i]].concat(b.locs[i] === doorRedLoc ? [0, 0, 254] : [carRgb[2], carRgb[1], carRgb[0]], [50, 0, 0, 0, 0, 0]) : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
             return echo.concat(out);
         }
         if (did === 'F150') return echo.concat([0x0F, 0x26, 0x80]);
@@ -86,7 +91,11 @@ function reply(target, sid, d) {
 }
 const answer = (ecu, r) => frames.forEach((h) => h({ udsResponse: Buffer.from([0, 0, 0, 0, 0, 0, ecu, 0, 0].concat(r)) }));
 const signals = {
-    watch(iface, inst, handlers) { watchers[iface] = Object.assign(watchers[iface] || {}, handlers); return Promise.resolve({ iface: iface, available: true }); },
+    watch(iface, inst, handlers) {
+        // (two parts of the app may watch one signal, as with the kit's: each is told)
+        const w = watchers[iface] = watchers[iface] || {};
+        Object.keys(handlers).forEach((k) => { const was = w[k]; w[k] = was ? (v) => { was(v); handlers[k](v); } : handlers[k]; });
+        return Promise.resolve({ iface: iface, available: true }); },
     proxy() { return proxyOk ? Promise.resolve({ fake: true }) : Promise.reject(new Error('the service is not there yet')); },
     on(p, name, fn) { frames.push(fn); return Promise.resolve(); },
     onAvailable(p, fn) { fn(true); return Promise.resolve(); },
@@ -241,7 +250,7 @@ const ok = (s) => console.log('ok   ' + s);
     // By drive mode, with a region in its own colour still on
     await tap('p96tab0');
     const drive = (m) => watchers['de.bmw.infotainment.drivingexcitement.FES'].statusFESVehicleDynamicSwitchHMI({ actualValueModeDrivingExperience: m });
-    const says = () => { try { return JSON.parse(fs.readFileSync(path.join('/tmp', 'p96-ambient-p96_lights.json'), 'utf8')).ours; } catch (e) { return null; } };
+    const says = () => { try { return JSON.parse(fs.readFileSync(path.join(NOTES, 'p96-ambient-p96_lights.json'), 'utf8')).ours; } catch (e) { return null; } };
     await tap('p96button|lmodes'); await frame();
     assert.ok(/has not said its drive mode/.test(drawn.join(' | ')), 'it says that no mode came');
     drive('COMFORT'); await tap(/lmodeson/);
@@ -250,10 +259,10 @@ const ok = (s) => console.log('ok   ' + s);
     drive('SPORT_DYNAMIC');
     await until('Sport: the whole cabin in its colour', () => vals().every((c) => is(c, M.sport)));
     await until('the card says what the change did', () => /Last change, Sport: its colour sent to the lights/.test(drawn.join(' | ')));
-    if (fs.existsSync('/tmp')) await until('the other apps are told', () => { const o = says(); return !!o && o.rgb.join() === M.sport.join(); });
+    await until('the other apps are told', () => { const o = says(); return !!o && o.rgb.join() === M.sport.join(); });
     drive('ECO_PRO_EFFICIENT');
     await until('Eco Pro', () => vals().every((c) => is(c, M.eco)));
-    if (fs.existsSync('/tmp')) await until('the other apps are told Eco Pro', () => { const o = says(); return !!o && o.rgb.join() === M.eco.join(); });
+    await until('the other apps are told Eco Pro', () => { const o = says(); return !!o && o.rgb.join() === M.eco.join(); });
     // a mode of a moment does not colour anything (owner 2026-12-10: every app red for about 7 s with no change)
     const steady = (ms) => (async () => { for (const end = Date.now() + ms; Date.now() < end;) { await sleep(50); await renderFn(); assert.ok(vals().every((c) => is(c, M.eco)), 'a flick to Sport changed the cabin'); const o = says(); assert.ok(!o || o.rgb.join() !== M.sport.join(), 'a flick to Sport was told to the other apps'); } })();
     drive('SPORT_DYNAMIC'); const watch = steady(5000); await sleep(1500); drive('ECO_PRO_EFFICIENT'); await watch;
@@ -271,6 +280,36 @@ const ok = (s) => console.log('ok   ' + s);
     drive('COMFORT'); await until('the colour of the next mode', () => vals().every((c) => is(c, M.comfort)), 90000);
     assert.ok(!store.modeColours || store.modeColours.eco === undefined || store.modeColours.eco.join() === M.eco.join(), 'Eco Pro keeps its colour');
     ok('a colour picked by hand stays until the next change of mode');
+    // the car started in Comfort after a drive in Sport: the mode comes while the car still counts as locked and left, so
+    // nothing is written then; once someone is in it, Comfort's colour goes on, not Sport's from the drive before (owner's
+    // G20, 2026-12-16: the front stayed red until Stop all)
+    const vehicle = (n) => watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({ statusConditionVehicle: n });
+    drive('SPORT_DYNAMIC'); await until('Sport before the car is left', () => vals().every((c) => is(c, M.sport)));
+    vehicle(1); await sleep(2500);
+    const nLeft = cabinSeen.length; drive('COMFORT'); await sleep(5000);
+    assert.strictEqual(cabinSeen.length, nLeft, 'locked and left: no colour written');
+    vehicle(8);
+    await until('the colour of the mode the car started in', () => vals().every((c) => is(c, M.comfort)), 30000);
+    ok('a mode that came while the car was left has its colour once someone is in it');
+
+    // Open door red on ours: the car's own warning is looked for before ours blinks, so a car that has it greys the choice
+    // (owner 2026-12-16: his G20 blinks the door red itself, and the switch could still be turned on)
+    const doorLine = '0/' + (LAMPS.indexOf(0x0c) + 1), openDoor = (on) => watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({ statusDoorSwitchPSD: on ? 1 : 0 });
+    store.doorRed = 'on';
+    openDoor(true);
+    await until('a car without the warning: ours blinks after the look', () => store.doorChecked === 1 && is(cabin[doorLine], [255, 0, 0]));
+    assert.ok(!store.doorNative, 'not taken for the car\'s own');
+    openDoor(false);
+    await until('the door shut: its line back in the cabin\'s colour', () => vals().every((c) => is(c, M.comfort)));
+    doorRedLoc = 0x0c; openDoor(true);
+    await until('the car\'s own red found', () => store.doorNative === true);
+    await until('the door\'s line left to the car', () => cabin[doorLine] === null);
+    await tap('p96tab0'); await frame();
+    assert.ok(!lastCv.targets.some((q) => /ldoorred/.test(q.key)), 'no switch to turn on any more');
+    openDoor(false); doorRedLoc = null;
+    await until('the door shut again', () => vals().every((c) => is(c, M.comfort)));
+    delete store.doorNative; delete store.doorRed; delete store.doorChecked;
+    ok('Open door red: the car\'s own warning is found with ours on too, and the switch goes');
 
     // Saved looks: the cabin saved, another colour picked, the look put on again
     await tap('p96button|llooks'); await tap('p96button|llookssave');
@@ -305,7 +344,7 @@ const ok = (s) => console.log('ok   ' + s);
     await tap('p96button|lown');
     await until('every light the car\'s own', () => vals().every((c) => c === null));
     assert.strictEqual(store.ambientKept, null);
-    if (fs.existsSync('/tmp')) await until('the other apps are told it is given back', () => says() === null);
+    await until('the other apps are told it is given back', () => says() === null);
     // the car's own colour is read from the front light, again at a change of the car's menu; the modes are still on
     const UIL = require(path.join(dir, 'garage_ui.js')), reads = () => sent.filter((q) => /^40 22 E3 D1/.test(q)).length;
     // counted by answers: a read already on its way when the car turns green comes back green too

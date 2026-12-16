@@ -33,4 +33,10 @@ function nativeRed(read, door) {
     return own.some(redLit) && (!others.length || others.some((g) => !redLit(g)));
 }
 
-module.exports = { DOORS, lightsOf, blink, nativeRed };
+/** Whether a read can tell: the door's line is in it and the other lights lit are not all red. */
+function tells(read, door) {
+    const isDoor = (g) => door.some((l) => l.bus === g.bus && l.nad === g.nad), others = (read || []).filter((g) => !isDoor(g) && g.bright > 0);
+    return (read || []).some(isDoor) && (!others.length || others.some((g) => !redLit(g)));
+}
+
+module.exports = { DOORS, lightsOf, blink, nativeRed, tells };

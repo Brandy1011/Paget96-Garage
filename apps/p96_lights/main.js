@@ -144,7 +144,7 @@ mgu.run({
         }
 
         setInterval(safe('search', () => { if (search) search.tick(); }), 1000);
-        setInterval(safe('link', () => { if (!lamps && shown && armed()) return link(); }), 10000);      // a link that did not open: tried again
+        setInterval(safe('link', () => { if (!lamps && armed() && (shown || (!left && (V.ours || V.modes.on)))) return link(); }), 10000);      // a link that did not open: tried again, with a colour to put on also off the screen (the head unit just on)
         // another tool colouring the same lights (comfort.js): ours writes nothing meanwhile, and says so on the page
         let comfortNear = false;          // the Comfort tool runs, its own colours off (the page says so when ours fail)
         const lookComfort = () => {
@@ -155,16 +155,27 @@ mgu.run({
             log.info('lights: the Comfort tool ' + (on ? 'colours the cabin, Lights stands aside' : 'is off, Lights writes again'));
             if (!lights) return;
             // what our lights show is no longer what we wrote last: every one is written again
-            if (!on) { lights._last.clear(); lights.redraw(); }
+            if (!on) putBack();
             lights.hold('comfort', on);
         };
         lookComfort();
+        /*
+         * What is chosen now put on again after a pause, not what the lights were given before it: a drive mode (or a
+         * colour) that came while the car was locked and left is kept but not sent, so on the owner's G20 a drive in
+         * Sport left the front red at the next start in Comfort until Stop all (2026-12-16). show() with nothing known
+         * as written gives every bus back first, as Stop all does.
+         */
+        const putBack = () => {
+            lights._last.clear();
+            applyAmbient();
+            lights.redraw();
+        };
         // locked and left: no colour is written; someone back in the car: the colours chosen go on again
         let wasLeft = false;
         setInterval(safe('left', () => {
             if (!lights || left === wasLeft) return;
             wasLeft = left;
-            if (!left) { lights._last.clear(); lights.redraw(); }
+            if (!left) putBack();
             lights.hold('left', left);
         }), 1000);
         setInterval(safe('comfort', lookComfort), 10000);
@@ -434,47 +445,71 @@ mgu.run({
         // vec po defaultu"): the open door's line is the car's while the door is open, so the body module's own warning
         // shows and no colour of ours fights it
         const doorMode = () => (settings.get('doorNative') ? 'car' : val('doorRed'));
+        let doorCheck = null;            // the door whose line is being looked at (nativeCheck below)
         const carDoors = () => {
             if (!lights) return;
             const two = val('doorTwo') === 'on';
-            lights.carOwn('door', openDoors.length && doorMode() === 'car' ? (l) => openDoors.some((k) => DR.lightsOf(lights.lights, k, two).indexOf(l) >= 0) : null);
+            lights.carOwn('door', openDoors.length && (doorCheck || doorMode() === 'car') ? (l) => (doorMode() === 'car' ? openDoors : [doorCheck]).some((k) => DR.lightsOf(lights.lights, k, two).indexOf(l) >= 0) : null);
         };
-        // does the car warn by itself? With the door's line the car's, that door's bus is read up to three times (1.5 s,
-        // 2.2 s, 2.9 s after it opened: the car's warning blinks); red on the line alone (door.js nativeRed) is kept
-        // (doorNative) and Open door red shows greyed with the reason (owner 2026-12-15: "gray out ukoliko auto to ima")
-        let nativeBusy = false;
+        /*
+         * Does the car warn by itself? The open door's line is left to the car and its bus read while the door stays open,
+         * every 0.7 s from 1.5 s after it opened (the car's warning blinks); red on the line alone (door.js nativeRed) is
+         * kept (doorNative) and Open door red shows greyed with the reason (owner 2026-12-15: "gray out ukoliko auto to
+         * ima"). Checked with Open door red on ours too, before ours blinks: it was not, so a car with the warning never
+         * greyed once ours had been picked (owner 2026-12-16). After DOOR_CHECKS doors without it, not looked for again.
+         */
+        const DOOR_CHECKS = 3, DOOR_READS = 5, DOOR_WAIT_MS = 20000;
+        const doorUnsure = () => !settings.get('doorNative') && (settings.get('doorChecked') || 0) < DOOR_CHECKS;
         const nativeCheck = async (k) => {
-            if (nativeBusy || !lights || lights.blind || settings.get('doorNative')) return;
-            const door = DR.lightsOf(lights.lights, k, false);
-            if (!door.length) return;
-            nativeBusy = true;
-            try {
-                for (const ms of [1500, 700, 700]) {
-                    await new Promise((r) => setTimeout(r, ms));
-                    if (openDoors.indexOf(k) < 0 || !lights || lights.held || doorMode() !== 'car') return;
-                    const r = await lights.readFront(door.map((l) => l.loc)).catch(() => null);
-                    if (r && r.lights && DR.nativeRed(r.lights, door)) {
+            const door = DR.lightsOf(lights.lights, k, false), until = now() + DOOR_WAIT_MS;
+            let reads = 0;
+            await new Promise((r) => setTimeout(r, 1500));
+            while (reads < DOOR_READS && now() < until && openDoors.indexOf(k) >= 0 && lights && armed() && !bmw) {
+                // (the car still counts as left as the door opens: the reads wait for it, with the writes)
+                const r = lights.held ? null : await lights.readFront(door.map((l) => l.loc)).catch(() => null);
+                if (r && r.hung) return;
+                if (r && r.lights) {
+                    if (DR.nativeRed(r.lights, door)) {
                         settings.set('doorNative', true, 'app');
-                        log.info('lights: the car blinks the open door\'s line red itself: Open door red left to it');
+                        lights.log.info('lights: the car blinks the open door\'s line red itself: Open door red left to it');
                         return;
                     }
+                    // (the other lights red as well: that read says nothing)
+                    if (DR.tells(r.lights, door)) reads++;
                 }
-            } finally { nativeBusy = false; }
+                await new Promise((res) => setTimeout(res, 700));
+            }
+            if (reads < DOOR_READS) return;
+            settings.set('doorChecked', (settings.get('doorChecked') || 0) + 1, 'app');
+            lights.log.info('lights: no red of the car\'s own on the open door\'s line (' + settings.get('doorChecked') + ' of ' + DOOR_CHECKS + ')');
+        };
+        let redOn = [];                  // the doors ours blinks on
+        const ourRed = () => {
+            if (!lights) return;
+            const want = armed() && !bmw && doorMode() === 'on' && !doorCheck ? openDoors : [];
+            redOn.filter((k) => want.indexOf(k) < 0).forEach((k) => lights.overlay('door|' + k, null));
+            want.filter((k) => redOn.indexOf(k) < 0).forEach((k) => lights.overlay('door|' + k, (l) => DR.lightsOf(lights.lights, k, val('doorTwo') === 'on').indexOf(l) >= 0, DR.blink));
+            redOn = want.slice();
+        };
+        const doorsNow = (opened) => {
+            if (!lights) return;
+            if (opened && !doorCheck && doorUnsure() && !lights.blind && armed() && !bmw && DR.lightsOf(lights.lights, opened, false).length) {
+                doorCheck = opened;
+                nativeCheck(opened).catch((e) => log.warn('door check: ' + e)).then(() => { doorCheck = null; carDoors(); ourRed(); });
+            }
+            carDoors();
+            ourRed();
         };
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
                 const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
                 if (now2.join() === openDoors.join()) return;
-                const was = openDoors; openDoors = now2;
+                const was = openDoors, opened = now2.filter((k) => was.indexOf(k) < 0)[0];
+                openDoors = now2;
                 footwells();
-                carDoors();
-                if (armed() && !bmw && doorMode() === 'car') now2.filter((k) => was.indexOf(k) < 0).slice(0, 1).forEach((k) => { nativeCheck(k).catch((e) => log.warn('door check: ' + e)); });
-                if (!armed() || doorMode() !== 'on' || bmw) return;
-                link().then(() => {
-                    if (!lights) return;
-                    was.filter((k) => now2.indexOf(k) < 0).forEach((k) => lights.overlay('door|' + k, null));
-                    now2.forEach((k) => lights.overlay('door|' + k, (l) => DR.lightsOf(lights.lights, k, val('doorTwo') === 'on').indexOf(l) >= 0, DR.blink));
-                });
+                doorsNow(opened);
+                if (lights || !armed() || bmw || !now2.length || doorMode() !== 'on') return;
+                link().then(() => doorsNow(openDoors.indexOf(opened) >= 0 ? opened : null));
             },
         }, log).catch(() => {});
 
@@ -589,7 +624,7 @@ mgu.run({
             topic: (i) => { st.topic = i; },
             set: (k, v) => { settings.set(k, v, 'user'); if (k === 'demo' && v !== 'on') link(); if (k === 'demo' && v === 'on') stopAll('demo'); },
             stopAll: () => stopAll('Stop all'),
-            lookAgain: () => { asked = true; if (search) search.again(); else link(); },
+            lookAgain: () => { asked = true; settings.set('doorChecked', 0, 'app'); if (search) search.again(); else link(); },
             region: (k) => { V.region = k; },
             // the controller's buttons on the Ambient page: a push round (dir -1 or 1), leaning back (dp 1) or straight above (-1)
             // each holds the car there for 10 s (owner, 2026-11-27 00:59), then it turns on by itself from that pose
@@ -651,7 +686,7 @@ mgu.run({
             bmwOnly: (on) => {
                 if (!!on === bmw) return;
                 if (on) {
-                    if (lights) openDoors.forEach((k) => lights.overlay('door|' + k, null));
+                    if (lights) openDoors.forEach((k) => lights.overlay('door|' + k, null)); redOn = [];
                     chargeClear();
                     stopAll('BMW colours only');
                 }

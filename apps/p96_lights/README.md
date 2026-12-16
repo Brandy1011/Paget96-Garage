@@ -34,7 +34,9 @@ sequences from Paget96's Exterior Lights, PR #254). Not tried on a car as Lights
 Units (Metric, Metric with psi, Mph with °C, Imperial) are one setting shared with the other Garage apps (`lib/units.js`): the
 headlights' temperature in the Strobe notes follows it; the 90 °C limit itself does not change.
 
-**Open door red** (Settings, on by default): the line on an open door blinks red until it shuts. Only the line, since every
+**Open door red** (Settings, Car's own by default): the open door's line is left to the car, so a car that warns by itself
+shows its own red. Lights looks for that warning on the first doors opened; once seen, the choice is greyed. Ours: Lights blinks
+the line red until the door shuts. Only the line, since every
 light is a write of its own to the car and more of them make the blink slower. A door line in two parts can blink as a whole
 (second strip, off by default).
 
