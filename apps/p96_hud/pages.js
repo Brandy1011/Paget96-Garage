@@ -41,6 +41,8 @@ const APP_ROWS = [
     { key: 'clusterWhen', label: 'Cluster picture in', hint: 'Comfort and Eco Pro give BMW\'s cluster back', type: 'choice', default: 'sport', options: [['sport', 'Sport only'], ['always', 'Every mode']] },
     // T215: a small blue thermometer on BMW's own cluster while the oil is cold; the HUD comes first (F214)
     { key: 'clusterCold', label: 'Cold engine mark', hint: 'A blue thermometer and the oil temperature on BMW\'s cluster while the engine runs and the oil is under 90 °C. Shown while the HUD is off or on the glass', type: 'bool', default: false },
+    // T437: the next turn on a card low in BMW's cluster, over the map; the HUD comes first (F214)
+    { key: 'clusterTurn', label: 'Turn on cluster', hint: 'The next turn, its distance and the road on a card low in the middle of BMW\'s cluster while a route runs. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
     { key: 'shiftBand', label: 'Yellow band', hint: 'Warm engine: the revs from here to the red zone in yellow', type: 'choice', default: 0, options: [['off', 'Off'], [0, 'At the shift point'], [500, '500 rpm before'], [1000, '1000 rpm before'], [1500, '1500 rpm before']] },
     // T433: the Track layout's lights as today's segments, or ten lamps in stages (blue building, green to shift, red at the limit)
@@ -217,6 +219,15 @@ function pageHud(cv, f, st, act) {
             : /^shown/.test(p) ? ['Cluster: our picture is on', C.green]
             : p === 'off' ? ['Cluster: ' + (s.clusterWhen === 'always' ? 'waiting for the car' : 'shown in Sport'), C.dim]
             : ['Cluster: ' + p, C.amber];
+        UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
+    } else if (s.clusterTurn === true && (s.clusterCold !== true || st.turnMark === 'shown')) {
+        // the turn card on BMW's cluster (turnmark.js, T437); the cold mark's line while no turn is up
+        const m = String(st.turnMark || 'off');
+        const cl = m === 'held: HUD' ? ['Turn on cluster: off for this drive, the HUD comes first', C.dim]
+            : m === 'blocked' ? ['Turn on cluster: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
+            : m === 'wait' ? ['Turn on cluster: waiting for the car\'s display (two minutes after it is up)', C.amber]
+            : m === 'shown' ? ['Turn on cluster: the next turn is on the cluster', C.green]
+            : ['Turn on cluster: shown while a route runs', C.dim];
         UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
     } else if (s.clusterCold === true) {
         // the cold engine mark on BMW's cluster (coldmark.js, T215)

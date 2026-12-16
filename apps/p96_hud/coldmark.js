@@ -70,25 +70,32 @@ function draw(cv, m) {
 const clock = () => { const h = process.hrtime(); return h[0] * 1e3 + h[1] / 1e6; };
 const asBuffer = (u8) => Buffer.from(u8.buffer, u8.byteOffset, u8.length);
 
-class ColdMark {
-    constructor(log) {
-        this.log = log; this.cr = null; this.ready = new Ready({ target: 'panel', upMs: UP_MS });
+/**
+ * One small picture layer on BMW's own cluster (the cold mark here, the turn card in turnmark.js, T437): connects to
+ * cluster-render while wanted, waits for the car's display, sends the picture again only when its key changes, and gives
+ * way to the HUD for the rest of the drive. opt: { name (for the log), client (cluster-render's client name),
+ * box: { x, y, w, h } on the panel, paint(cv, m) -> cv, key(m) -> string }.
+ */
+class Mark {
+    constructor(log, opt) {
+        this.log = log; this.opt = opt; this.cr = null; this.ready = new Ready({ target: 'panel', upMs: UP_MS });
         this.layer = 0; this.key = null; this.may = ''; this.held = false; this.now = 0;
-        this.cv = new Canvas(MARK.w, MARK.h);
+        this.cv = new Canvas(opt.box.w, opt.box.h);
     }
-    _client() { return new PanelRender('p96_hud_cold'); }
+    _client() { return new PanelRender(this.opt.client); }
     _connect() {
         if (this.cr) return;
+        const n = this.opt.name;
         this.cr = this._client();
-        this.cr.on('ready', () => { this._drop(); this.ready.reset(this.now); this.log.info('cold mark: connected to cluster-render'); });
+        this.cr.on('ready', () => { this._drop(); this.ready.reset(this.now); this.log.info(n + ': connected to cluster-render'); });
         this.cr.on('status', (text) => this.ready.heard(text, this.now));
-        this.cr.on('refused', (op, ref, reason) => { this.log.warn('cold mark: refused ' + op + ': ' + reason); this._drop(); });
-        this.cr.on('quarantine', (reason) => this.log.warn('cold mark: quarantined by cluster-render: ' + reason));
+        this.cr.on('refused', (op, ref, reason) => { this.log.warn(n + ': refused ' + op + ': ' + reason); this._drop(); });
+        this.cr.on('quarantine', (reason) => this.log.warn(n + ': quarantined by cluster-render: ' + reason));
         this.cr.connect();
     }
     _drop() { if (this.cr && this.layer) this.cr.drop(this.layer); this.layer = 0; this.key = null; }
     close() { this._drop(); if (this.cr) { this.cr.removeAllListeners(); this.cr.close(); this.cr = null; } this.may = ''; }
-    hudLost() { if (this.held) return; this.held = true; if (this.cr) { this.log.info('cold mark: off for this drive, the HUD comes first'); this.close(); } }
+    hudLost() { if (this.held) return; this.held = true; if (this.cr) { this.log.info(this.opt.name + ': off for this drive, the HUD comes first'); this.close(); } }
     reset() { this.held = false; }
     says() { if (this.held) return 'held: HUD'; if (!this.cr) return 'off'; if (this.may && this.may !== 'ok') return this.may; return this.layer ? 'shown' : 'off'; }
 
@@ -100,17 +107,25 @@ class ColdMark {
         if (!this.cr.ready) { this.may = ''; return; }
         if (this.ready.due(now)) this.cr.status();
         const may = this.ready.state(now);
-        if (may !== this.may) { this.may = may; if (may === 'blocked') this.log.info('cold mark: the renderer turned the cluster pictures off'); }
+        if (may !== this.may) { this.may = may; if (may === 'blocked') this.log.info(this.opt.name + ': the renderer turned the cluster pictures off'); }
         if (may !== 'ok') { this._drop(); return; }
+        const b = this.opt.box;
         if (!this.layer) {
-            this.layer = this.cr.image({ target: 'panel', klass: 'content', z: 5, x: MARK.x, y: MARK.y, w: MARK.w, h: MARK.h, iw: MARK.w, ih: MARK.h, fps: 1 });
+            this.layer = this.cr.image({ target: 'panel', klass: 'content', z: 5, x: b.x, y: b.y, w: b.w, h: b.h, iw: b.w, ih: b.h, fps: 1 });
             this.key = null;
             if (!this.layer) return;
         }
-        const key = JSON.stringify([typeof m.oil === 'number' ? Math.round(m.oil) : null, m.unit]);
+        const key = this.opt.key(m);
         if (key === this.key) return;
-        if (this.cr.pixels(this.layer, null, asBuffer(draw(this.cv, m).d))) this.key = key;
+        if (this.cr.pixels(this.layer, null, asBuffer(this.opt.paint(this.cv, m).d))) this.key = key;
     }
 }
 
-module.exports = { ColdMark, Cold, wanted, draw, MARK, WARM_C, BACK_C, RUN_RPM, OIL_FRESH_MS };
+class ColdMark extends Mark {
+    constructor(log) {
+        super(log, { name: 'cold mark', client: 'p96_hud_cold', box: MARK, paint: draw,
+            key: (m) => JSON.stringify([typeof m.oil === 'number' ? Math.round(m.oil) : null, m.unit]) });
+    }
+}
+
+module.exports = { Mark, ColdMark, Cold, wanted, draw, MARK, WARM_C, BACK_C, RUN_RPM, OIL_FRESH_MS };
