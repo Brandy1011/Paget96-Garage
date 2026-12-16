@@ -89,6 +89,21 @@ test('AdBlue level from OBD 01 85', () => {
     assert.strictEqual(E.parseCatTemp([0x41, 0x3C, 0x1B, 0x58], 0x3C), 660);
 });
 const vinReply = (vin) => [0x62, 0xF1, 0x90].concat(vin.split('').map((c) => c.charCodeAt(0)));
+test('the model gated red line (T624, I352): only named M models, the car\'s own figure never above their nominal one', () => {
+    const six = { fuel: 'petrol', cylinders: 6, units: 1 };
+    assert.strictEqual(E.revScale(E.profile(Object.assign({ typeVehicle: 58 }, six))).redline, 7600);    // F82, S55
+    assert.strictEqual(E.revScale(E.profile(Object.assign({ typeVehicle: 122 }, six))).redline, 7200);   // G82, S58
+    assert.strictEqual(E.revScale(E.profile(Object.assign({ typeVehicle: 12 }, six))).redline, 7000);    // another model: as before
+    assert.strictEqual(E.revScale(E.profile(six)).redline, 7000);
+    assert.strictEqual(E.revScale(E.profile(Object.assign({ typeVehicle: 58, redline: 7000 }, six))).redline, 7000);   // a figure given wins
+    assert.strictEqual(E.modelRedline({ typeVehicle: 121 }), 7200);
+    assert.strictEqual(E.carRedline(144, 122), 7200);
+    assert.strictEqual(E.carRedline(163, 122), null, 'their G82 sent 8150 against 7200');
+    assert.strictEqual(E.carRedline(140, 12), null, 'not a named model');
+    assert.strictEqual(E.carRedline(40, 58), null, 'under 4000 rpm');
+    assert.strictEqual(E.carRedline(NaN, 58), null);
+    assert.strictEqual(E.carRedline(null, 58), null);
+});
 test('a V8\'s redline (F210): N63 6500, M 7200, from the index or the VIN maker code; only the code is kept', async () => {
     assert.strictEqual(E.parseMaker(vinReply('WBS83CH0X0CE12345')), 'WBS');
     assert.strictEqual(E.parseMaker([0x62, 0xF1, 0x90, 0x57, 0x42, 0x53]), null);

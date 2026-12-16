@@ -106,6 +106,35 @@ test('the chime file is a short WAV, its loudness in the file, never more than h
     assert.ok(peak > 8000 && peak <= 32767 * 0.5, 'peak ' + peak);
     assert.ok(w.length < 44 + 44100 * 2, 'under a second');
 });
+test('no chime while the phone rings or a call is on; back after it, and a lost "call over" lets go (T501)', async () => {
+    const c = car(), fed = {};
+    c.signals.watch = async (iface, inst, h) => { Object.keys(h).forEach((k) => { fed[iface + '.' + k] = h[k]; }); };
+    let now = 1000;
+    const s = new Sound({ signals: c.signals, dir: dir(), tmp: dir(), clock: () => now });
+    await s.start();
+    const feed = fed['de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator.aggregatedCallState'];
+    assert.ok(feed, 'the call state is watched');
+    feed('ACTIVE');
+    assert.strictEqual(await s.chime(), false, 'quiet during a call');
+    assert.strictEqual(c.calls.indexOf('connect'), -1, 'nothing joined');
+    feed({ aggregatedCallState: 0 });
+    assert.strictEqual(await s.chime(), true, 'back once the call is over');
+    feed(1);
+    assert.strictEqual(await s.chime(), false, 'quiet while it rings');
+    now += 91000;
+    assert.strictEqual(await s.chime(), true, 'a ring lost after 90 s');
+    feed(4); now += 4 * 3600000;
+    assert.strictEqual(await s.chime(), true, 'a held call lost after 4 hours');
+    feed('SOMETHING'); feed(7);
+    assert.strictEqual(await s.chime(), true, 'an odd value changes nothing');
+});
+test('the call watch refused (not declared): the chime as before', async () => {
+    const c = car();
+    c.signals.watch = () => Promise.reject(new Error('not declared'));
+    const s = new Sound({ signals: c.signals, dir: dir(), tmp: dir() });
+    assert.strictEqual(await s.start(), true);
+    assert.strictEqual(await s.chime(), true);
+});
 test('an app that uses the chime declares its signals', () => {
     const app = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'apps', 'p96_datalog', 'app.json'), 'utf8'));
     Object.keys(SIGNALS).forEach((k) => assert.deepStrictEqual(app.signals[k]._methods, SIGNALS[k]._methods, k));
