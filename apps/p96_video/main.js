@@ -36,6 +36,7 @@ const PL = require('./player');
 const YT = require('./youtube');
 const { Route } = require('./route');
 const Uplink = (function () { try { return require('./garage_uplink'); } catch (e) { return require('../../lib/uplink'); } })();
+const G = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();
 const { spawn } = require('child_process');
 
 const HOME = '/var/opt/p96-player/current/';   // the Store tool p96-player
@@ -57,12 +58,11 @@ function uplinkDns(dataDir) {
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        // a timer that throws is logged, once per message, and keeps running: uncaught, the kit ends the app (F229)
-        const warned = {};
-        const safe = (name, fn) => () => {
-            const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
-            try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
-        };
+        // the app's own timers and callbacks (F229, F286): one that throws or rejects is logged with its place, at most a
+        // line a minute per name, and keeps running (uncaught, the kit ends the app, on the head unit its data goes with it).
+        // The player's: 5 errors in 10 s stop the video and its picture until Play is pressed again (lib/guard.js).
+        const g = new G.Guard(log, { tag: 'video' });
+        const safe = (name, fn, stop) => g.wrap(name, fn, stop);
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
@@ -124,10 +124,11 @@ mgu.run({
             return hasPlayer;
         };
         const dns = () => uplinkDns(ctx.dataDir), penv = Object.assign({}, process.env, { SSL_CERT_FILE: CERTS });
-        const pl = new PL.Player({ log: log, dns: dns, start: () => (playerReady() ? PL.program(PLAYER, spawn, penv, (l) => log.info('player: ' + l)) : null) });
+        const pl = new PL.Player({ log: log, dns: dns, wrap: safe,
+            start: () => (playerReady() ? PL.program(PLAYER, spawn, penv, (l) => log.info('player: ' + l), safe) : null) });
         // the speakers: asked for only while something plays; taken by another source, the video pauses
         let taken = false;
-        const route = new Route({ signals: ctx.signals, log: log, dir: ctx.dataDir, onTaken: () => { taken = true; } });
+        const route = new Route({ signals: ctx.signals, log: log, dir: ctx.dataDir, onTaken: safe('taken', () => { taken = true; }) });
         if (playerReady()) route.start();
         function speakers() {
             if (taken && pl.state === 'playing') pl.pause();
@@ -216,9 +217,15 @@ mgu.run({
         }
         const ytShown = () => (usingDemo() ? { ready: true, busy: false, why: null, query: YT.DEMO_WORDS, searched: true, list: shownLinks().found.list }
             : { ready: ytReady(), busy: ys.busy, why: ys.why, query: ys.query, searched: ys.searched, list: found.list });
-        let failedFor = null;
-        // the picture only while parked, the player's retries and the place it stopped: whether the screen shows or not
+        let failedFor = null, halted = false;
+        // the picture only while parked, the player's retries and the place it stopped: whether the screen shows or not.
+        // Its errors count: tripped, the video stops and the picture goes, once, until Play is pressed (act.play)
         setInterval(safe('player', () => {
+            if (g.tripped()) {
+                if (!halted) { halted = true; UI.videoFile(null); stopPlayer(); }
+                return;
+            }
+            halted = false;
             const t = now();
             const parked = park.state(t) === 'parked';
             pl.picture(parked);
@@ -229,7 +236,7 @@ mgu.run({
             if (pl.state === 'failed' && failedFor !== pl.url) { failedFor = pl.url; const l = shownLinks().get(pl.id); if (l) yt.forget(l.url); }
             if (pl.busy()) keep(false);
             if (pl.state === 'ended') { keep(true); pl.state = 'idle'; }
-        }), 250);
+        }, true), 250);
 
         /* ---------- the screen ---------- */
         const V = { page: 'main', tab: 0, filter: 'All', more: 0, sel: null, topic: 0, ask: null, typed: null };
@@ -259,6 +266,7 @@ mgu.run({
             // the same link again pauses or goes on; another one (or one that failed) starts where it stopped
             play: (id) => {
                 touchedAt = now(); taken = false;
+                g.reset();   // the player stopped by its errors: Play is the turn off and on
                 const l = shownLinks().get(id);
                 if (!playerReady() || !l) return;
                 if (!finding && pl.id === l.id && (pl.state === 'playing' || pl.state === 'paused')) { pl.toggle(); return; }
@@ -378,7 +386,7 @@ mgu.run({
         }
         const report = Report.forApp(ctx);
         ctx.loop('MAIN', 60, render);
-        process.on('exit', () => { stopPlayer(); route.stop(); phone.stop(); save(); });
+        process.on('exit', safe('exit', () => { stopPlayer(); route.stop(); phone.stop(); save(); }));
         log.info('Video started, ' + links.list.length + ' link(s)');
     },
 });

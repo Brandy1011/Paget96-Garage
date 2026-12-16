@@ -43,8 +43,9 @@ const FRAMES = /^\/dev\/shm\/mgu-video-[A-Za-z0-9._-]{1,80}$/;
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
 /**
- * new Player({ start, log, now, dns })
+ * new Player({ start, log, now, dns, wrap })
  *   dns():   the DNS servers of the internet the car has now, or []
+ *   wrap(name, fn): the app's guard (lib/guard.js) around what the program's lines and its exit call; none: as they are
  *   start(): a started program as { write(line), kill(), on(ev, fn) } with ev 'line' (one line from it) and 'exit';
  *            null when there is none. main.js gives it the real program, the tests a stand-in.
  *
@@ -57,6 +58,7 @@ class Player {
         this.log = opts.log || { info() {}, warn() {} };
         this.now = opts.now || Date.now;
         this.dns = opts.dns || (() => []);
+        this.wrap = opts.wrap || ((name, fn) => fn);
         this.proc = null;
         this.pic = false;
         this.reset();
@@ -75,8 +77,8 @@ class Player {
         try { p = this.startProc ? this.startProc() : null; } catch (e) { this.log.warn('player start: ' + e); }
         if (!p) { this.state = 'failed'; this.why = 'The player did not start.'; return false; }
         this.proc = p;
-        p.on('line', (s) => { if (this.proc === p) this.heard(s, this.now()); });
-        p.on('exit', () => { if (this.proc === p) { this.proc = null; this.gone(this.now()); } });
+        p.on('line', this.wrap('player line', (s) => { if (this.proc === p) this.heard(s, this.now()); }));
+        p.on('exit', this.wrap('player exit', () => { if (this.proc === p) { this.proc = null; this.gone(this.now()); } }));
         this.send({ cmd: 'picture', on: this.pic });
         const o = { cmd: 'open', url: this.url, at: this.live ? 0 : this.at }, dns = /^file:/i.test(this.url) ? [] : this.dns();
         if (this.audio) o.audio = this.audio;
@@ -178,32 +180,34 @@ function neighbour(list, id, d, at) {
 
 /**
  * A program started from a file, its lines read one by one: the real player for main.js. env: its environment;
- * said(line): what it writes as errors, the first 20 lines, addresses left out.
+ * said(line): what it writes as errors, the first 20 lines, addresses left out. wrap(name, fn): the app's guard around
+ * the stream and exit handlers (a throw in one would end the app); none: as they are.
  */
-function program(file, spawn, env, said) {
+function program(file, spawn, env, said, wrap) {
+    const w = wrap || ((name, fn) => fn);
     const opt = { stdio: ['pipe', 'pipe', said ? 'pipe' : 'ignore'] };
     if (env) opt.env = env;
     const cp = spawn('' + file, [], opt);
     if (said && cp.stderr) {
         let n = 0, part = '';
         cp.stderr.setEncoding('utf8');
-        cp.stderr.on('data', (s) => {
+        cp.stderr.on('data', w('player said', (s) => {
             const rows = (part + s).split(/\r?\n/);
             part = rows.pop().slice(-2000);
             rows.forEach((l) => { if (l.trim() && n++ < 20) said(l.trim().replace(/\b(https?|file):\/\/\S+/g, '<address>').slice(0, 200)); });
-        });
+        }));
     }
     const fns = { line: [], exit: [] };
     let buf = '';
     cp.stdout.setEncoding('utf8');
-    cp.stdout.on('data', (s) => {
+    cp.stdout.on('data', w('player out', (s) => {
         buf += s;
         let n;
         while ((n = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, n).trim(); buf = buf.slice(n + 1); if (l) fns.line.forEach((f) => f(l)); }
         if (buf.length > MAX_LINE) buf = '';
-    });
+    }));
     let ended = false;
-    const end = () => { if (!ended) { ended = true; fns.exit.forEach((f) => f()); } };
+    const end = w('player end', () => { if (!ended) { ended = true; fns.exit.forEach((f) => f()); } });
     cp.on('exit', end);
     cp.on('error', end);
     cp.stdin.on('error', () => {});
