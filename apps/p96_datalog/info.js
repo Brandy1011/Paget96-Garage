@@ -225,6 +225,20 @@ const INFO = {
             'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.',
         note: 'The split is the car\'s own figure, not worked out by the app. It has not been checked on a car yet.',
     },
+    inclinePitch: {
+        label: 'Incline', title: 'How steeply the nose points', draw: A.inclineArt,
+        text: 'The car seen from the side: + is nose up, - nose down, with the grade in % beside it. Read from the airbag ' +
+            'unit\'s own acceleration sensor while this page is open, every 0.2 to 1 s. While the car moves, its own speeding ' +
+            'up and turning are taken off; over 40 km/h nothing is shown.\n\nOn flat ground, tap Zero here so the ground there ' +
+            'reads 0.',
+        note: 'Only on the airbag unit this read is known on (0F2040). The axes are not checked on a car of ours yet.',
+    },
+    inclineRoll: {
+        label: 'Incline', title: 'How far the car leans', draw: A.inclineArt,
+        text: 'The car seen from behind: + is the right side down, - the left. A value shaken more than a steady car would ' +
+            'be is left out, and the last one stays up to 15 s, marked old.',
+        note: 'No safe angle is given: nobody knows it for your car and its load.',
+    },
     xdriveState: {
         label: 'xDrive', title: 'xDrive normal or off', draw: A.xdriveArt,
         text: 'Read from the DSC every 2 seconds while this page is open (its xDrive function, LMV): Normal, all four wheels can ' +
@@ -399,13 +413,11 @@ const INFO = {
         note: 'When the corrected times are closer than the raw ones, the air made the difference.' },
     ethanol: {
         label: 'Ethanol in the tank', title: 'How much ethanol the fuel holds', draw: FM.fuelArt,
-        text: 'Some engines report the ethanol share of a fuel line sensor through the standard OBD read (PID 52); else ' +
-            'Datalog asks the engine unit\'s own value, which some flex fuel kits fill in.\n\nWith an MHD map, turn on Settings, Fuel mix, Ethanol from an MHD map: Datalog then reads the share the ' +
-            'flex fuel sensor reports and the share the map uses, through a read block it sets up in the engine unit\'s RAM, ' +
-            'which the unit forgets at ignition off. Otherwise Datalog shows -- and never guesses: set the tank\'s share in the calculator.\n\n' +
-            'On a petrol engine Datalog also reads, once a minute, the fuel quality the engine unit has adapted to and its history ' +
-            '(five entries and three counters). They are shown as the raw numbers the unit sends: what each number means and which ' +
-            'entry is the newest is not confirmed yet.',
+        text: 'Some engines report a fuel line sensor\'s ethanol share through OBD (PID 52); else Datalog asks the engine ' +
+            'unit\'s own value, which some flex fuel kits fill in.\n\nWith an MHD map, turn on Settings, Fuel mix, Ethanol from an MHD map: Datalog then reads the share the ' +
+            'flex fuel sensor reports and the share the map uses, through a read block in the engine unit\'s RAM, gone at ignition off. Otherwise it shows --, never a guess.\n\n' +
+            'Once a minute it also reads the fuel quality the engine adapted to and its history, as the unit\'s raw numbers: ' +
+            'their meaning is not confirmed yet.',
         note: 'Pump petrol is E5 or E10; E85 is 70 to 85 % ethanol, depending on the season and the station.',
     },
     blend: {
@@ -473,6 +485,11 @@ const TOPICS = [
             'its own torque split (BasicDataSet, marked valid by its qualifier), the share at each axle shows in %; ' +
             'where it does not, the transfer case\'s torque to the front axle shows in Nm while the page is open; neither is checked on a car yet.\n\n' +
             'The page is there only when the car\'s transfer case answers, so a rear-wheel drive car never shows it.' },
+    { title: 'Incline', needs: 'incline', draw: A.inclineArt, note: 'Reads only: this page never changes the car.',
+        text: 'Incline shows how steeply the car stands: pitch from the side (nose up or down, and the grade in %) and roll ' +
+            'from behind (which side is down), in degrees, from the airbag unit\'s sensor while the page is open.\n\n' +
+            'Stand on flat ground and tap Zero here once; Clear zero takes it back. Nothing is shown over 40 km/h.\n\n' +
+            'The page is there only when the car\'s airbag unit is the one this read is known on.' },
     { title: 'Cockpit sets', draw: HW.cockpitArt, note: 'Your sets are kept on the head unit.',
         text: 'Cockpit has sets of tiles, named above them: tap a name to show that set, + makes a new one.\n\n' +
             'Hold a name (or tap Arrange) to put the sets in the order you like, rename them, delete one or open its tiles. ' +

@@ -290,6 +290,26 @@ mgu.run({
             return Promise.all([d, p]);
         }), 1000);
 
+        /* ---------- the Incline page (incline.js, T447): reads only, the page only on the airbag unit the read is known on ---------- */
+        const IN = require('./incline');
+        const inFile = path.join(ctx.dataDir, 'incline.json');
+        const inc = m.incline = new IN.Incline({ log,
+            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; },
+            record: {
+                get: () => { try { return JSON.parse(fs.readFileSync(inFile, 'utf8')); } catch (e) { return null; } },
+                set: (r) => { fs.writeFileSync(inFile, JSON.stringify(r) + '\n'); },
+            } });
+        setInterval(safe('Incline', () => {
+            // nothing asked while the menu cannot offer the page (pages.js TABS)
+            if (m.isDemo() || P.TABS.indexOf('Incline') < 0) return;
+            const had = inc.view().has;
+            const d = inc.detect().then(() => { if (inc.view().has !== had) UI.frameWake(); });
+            const st = car ? car.data().stage : null;
+            const p = inc.poll(shown && m.ui.view === 'main' && m.ui.page === 'Incline', { speed: L.speed, reverse: st === 'R' })
+                .then(() => { if (m.ui.page === 'Incline') UI.frameWake(); });
+            return Promise.all([d, p]);
+        }), IN.POLL_MS);
+
         /* ---------- the ethanol share from an MHD map (T326, mhd.js): Off by default, nothing sent while Off ---------- */
         const MHD = require('./mhd');
         let mhdLink = null;

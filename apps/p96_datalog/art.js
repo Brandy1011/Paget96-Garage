@@ -368,6 +368,38 @@ function xdriveArt(cv, x, y, w, h, t) {
     lbl(cv, on ? 'xDrive normal: front and rear' : 'xDrive off: the rear alone', cx, y + h - 14, on ? C.green : C.amber, 16, true);
 }
 
+/* ---------- Incline (pageIncline, T447): the car from the side and from behind, tilted ---------- */
+/**
+ * The car tilted by deg on its ground line, centred at cx, cy (the ground under the wheels), k its scale. view 'side':
+ * nose to the right, + nose up; 'rear': seen from behind, + the right side down.
+ */
+function tiltCar(cv, cx, cy, k, deg, view) {
+    const a = (typeof deg === 'number' && isFinite(deg) ? (view === 'rear' ? -deg : deg) : 0) * Math.PI / 180;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const P = (px, py) => [cx + (px * ca + py * sa) * k, cy + (-px * sa + py * ca) * k];
+    // the level ground, faint, and the slope the car stands on
+    cv.line(cx - 170 * k, cy, cx + 170 * k, cy, 2, UI.withAlpha(C.soft, 0.35));
+    const g0 = P(-160, 0), g1 = P(160, 0);
+    cv.line(g0[0], g0[1], g1[0], g1[1], 3, C.line);
+    const body = view === 'rear'
+        ? [[-80, -14], [80, -14], [82, -40], [58, -74], [-58, -74], [-82, -40]]
+        : [[-112, -14], [112, -14], [114, -36], [78, -44], [40, -72], [-50, -72], [-92, -44], [-114, -40]];
+    cv.fill(body.map((q) => P(q[0], q[1])), UI.withAlpha(C.accent, 0.85));
+    if (view === 'rear') {
+        [[-84, -64], [64, 84]].forEach((x) => cv.fill([P(x[0], 0), P(x[1], 0), P(x[1], -26), P(x[0], -26)], C.text));
+        cv.fill([P(-50, -66), P(50, -66), P(44, -46), P(-44, -46)], UI.withAlpha(C.ink, 0.55));
+    } else {
+        [-70, 70].forEach((wx) => { const c = P(wx, -17); cv.circle(c[0], c[1], 17 * k, C.text); cv.circle(c[0], c[1], 7 * k, C.soft); });
+        cv.fill([P(36, -66), P(66, -46), P(-8, -46), P(-8, -66)], UI.withAlpha(C.ink, 0.55));
+    }
+}
+/** The info picture: the car rolling over a hump, from the side, then from behind on a camber. */
+function inclineArt(cv, x, y, w, h, t) {
+    const side = (t % 8) < 4, d = (side ? 8 : 5) * Math.sin(t * 1.4), cx = x + w / 2, cy = y + h * 0.62, k = Math.min(1, (w - 40) / 360);
+    tiltCar(cv, cx, cy, k, d, side ? 'side' : 'rear');
+    lbl(cv, (side ? 'pitch ' : 'roll ') + d.toFixed(1) + '°', cx, y + h - 14, C.text, 16, true);
+}
+
 /* ---------- a temperature and its zones ---------- */
 
 /** A bar with the zones (warming, ok, warm, too hot) of a temperature kind, a marker sweeping over it. */
@@ -531,4 +563,4 @@ function heatSoakArt(cv, x, y, w, h, t) {
     cv.circle(bx + 120, y + 40, 6, C.amber); cv.text('charge air', bx + 132, y + 45, 14, C.dim, { literal: true });
 }
 
-module.exports = { xdriveArt, setEngine, warmLimitArt, warmEtaArt, warmAdviceArt, heatSoakArt, airPath, boostArt, wastegateArt, runArt, splitsArt, correctionArt, pressureArt, tyreArt, thermoArt, logArt, compareArt, dynoArt, miniGauge };
+module.exports = { tiltCar, inclineArt, xdriveArt, setEngine, warmLimitArt, warmEtaArt, warmAdviceArt, heatSoakArt, airPath, boostArt, wastegateArt, runArt, splitsArt, correctionArt, pressureArt, tyreArt, thermoArt, logArt, compareArt, dynoArt, miniGauge };

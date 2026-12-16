@@ -43,7 +43,9 @@ const SB = need('./garage_shiftband', '../../lib/shiftband');
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
 // Warm-up second, under Now (owner, Q7 and Q8, 2026-12-02)
-const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Dyno', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips'];
+const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Dyno', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
+    // Incline (T447) only once the menu has an icon of its own for it (ICON_OF in lib/ui.js, lane A's)
+    .filter((n) => n !== 'Incline' || UI.iconFor(n) !== 'list');
 /** Warm-up needs a combustion engine that reports its engine oil, its gearbox oil or its coolant. */
 function hasWarmup(m) {
     const p = m.car ? m.car() : null;
@@ -76,6 +78,8 @@ function tabsFor(m) {
         'Fuel mix': () => hasPetrol(m),
         // xDrive (owner 2026-12-10): only a car whose transfer case answered (xdview.js); never a rear wheel drive car
         xDrive: () => m.isDemo() || !!(m.xdv && m.xdv.view().has === true),
+        // Incline (T447): only a car whose airbag unit is the one the read is known on (incline.js)
+        Incline: () => m.isDemo() || !!(m.incline && m.incline.view().has === true),
         // Clips (T58): while Clip recording is on, or when clips are saved
         Clips: () => m.isDemo() || m.setting('clipRec') === 'on' || (m.clips && m.clips().length > 0),
     };
@@ -1105,6 +1109,38 @@ function pageTyres(cv, m) {
         .forEach((ln, i) => ltext(cv, ln, x + 20, ny + 112 + i * 25, 17, C.dim));
 }
 
+/* ---------- Incline (T447, I394): pitch and roll from the airbag unit's sensor, reads only (incline.js) ---------- */
+
+const IN = require('./incline');
+function inclineNow(m, t) {
+    if (m.isDemo()) return { has: true, pitch: 6 * Math.sin(t * 0.5), roll: 4 * Math.sin(t * 0.37), old: false, zero: null, why: null, demo: true };
+    return m.incline ? m.incline.view() : { has: null, pitch: null, roll: null, old: false, zero: null, why: null };
+}
+function pageIncline(cv, m, t) {
+    const v = inclineNow(m, t), hw = Math.round((CW - 14) / 2), ch = UI.hh() - 120, by = T + ch + 14;
+    const col = v.old ? C.dim : C.text;
+    [['Pitch', 'side', v.pitch, INFO.inclinePitch], ['Roll', 'rear', v.roll, INFO.inclineRoll]].forEach((c, i) => {
+        const x = L + i * (hw + 14), ok = isNum(c[2]);
+        UI.card(cv, x, T, hw, ch, c[0], { info: c[3] });
+        const k = Math.min(1.3, (hw - 60) / 360, (ch - 150) / 150);
+        ART.tiltCar(cv, x + hw / 2, T + ch - 70, k, ok ? c[2] : 0, c[1]);
+        cv.text(ok ? (c[2] > 0 ? '+' : '') + c[2].toFixed(1) + '°' : '--', x + 24, T + 92, 52, col, { font: 'num', literal: true });
+        const word = !ok ? (m.isDemo() ? '' : v.why || 'reading') : Math.abs(c[2]) < 0.5 ? 'level'
+            : c[1] === 'side' ? (c[2] > 0 ? 'nose up, ' : 'nose down, ') + Math.abs(IN.grade(c[2])).toFixed(0) + ' %'
+            : c[2] > 0 ? 'right side down' : 'left side down';
+        ltext(cv, word + (v.old ? ' (old)' : ''), x + 24, T + 124, 18, C.dim, 'label', hw - 48);
+    });
+    // below: the zero and where it comes from
+    UI.card(cv, L, by, CW, UI.bottom() - by, null);
+    const zx = L + 20, zy = by + Math.round((UI.bottom() - by - 52) / 2);
+    const zw = UI.button(cv, zx, zy, 'Zero here', () => { const r = m.incline ? m.incline.zero() : 'Not on this car'; m.ui.incMsg = r || 'Zero set: this ground reads 0 now'; },
+        { key: 'dlinczero', disabled: !!v.demo || v.pitch === null });
+    let x2 = zx + zw + 14;
+    if (v.zero) x2 += UI.button(cv, x2, zy, 'Clear zero', () => { m.incline.clearZero(); m.ui.incMsg = 'Zero cleared'; }, { key: 'dlincclear' }) + 14;
+    ltext(cv, m.ui.incMsg || (v.demo ? 'Demo: a car on a hump and a camber.' : 'From the airbag unit\'s sensor while this page is open; nothing over ' + IN.MAX_KMH + ' km/h. Not checked on a car of ours yet.'),
+        x2 + 6, zy + 33, 17, C.dim, 'label', R - x2 - 26);
+}
+
 /* ---------- xDrive (owner 2026-12-10): the drivetrain, only on a car whose transfer case answers (xdview.js) ---------- */
 
 const XV = require('./xdview');
@@ -1802,14 +1838,14 @@ function dscWarning(m) {
 
 /* ---------- one frame ---------- */
 
-const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Dyno: pageDyno, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
+const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Dyno: pageDyno, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
 
 /** Draw one frame of what model.ui shows. t: seconds (the animations). */
 function draw(cv, m, t) {
     const ui = m.ui;
     ART.setEngine(m.car());
     if (ui.view === 'help') {
-        const topics = TOPICS.filter((tp) => !tp.needs || (tp.needs === 'warmup' ? hasWarmup(m) : tp.needs === 'petrol' ? hasPetrol(m) : tp.needs === 'xdrive' ? tabsFor(m).indexOf('xDrive') >= 0 : m.has(tp.needs))).concat([UI.DEMO_TOPIC, UI.REPORT_TOPIC, UI.DATA_TOPIC]);
+        const topics = TOPICS.filter((tp) => !tp.needs || (tp.needs === 'warmup' ? hasWarmup(m) : tp.needs === 'petrol' ? hasPetrol(m) : tp.needs === 'xdrive' ? tabsFor(m).indexOf('xDrive') >= 0 : tp.needs === 'incline' ? tabsFor(m).indexOf('Incline') >= 0 : m.has(tp.needs))).concat([UI.DEMO_TOPIC, UI.REPORT_TOPIC, UI.DATA_TOPIC]);
         if (ui.topic >= topics.length) ui.topic = 0;
         UI.howToUse(cv, topics, ui.topic, t, { title: NAME, onSelect: (i) => { ui.topic = i; },
             onBack: () => { ui.view = 'main'; }, onSettings: () => { ui.view = 'settings'; } });
