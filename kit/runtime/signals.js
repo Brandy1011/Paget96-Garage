@@ -87,6 +87,14 @@ function wakeWatch() {
         if (wakeTimer.unref) wakeTimer.unref();
     } else if (!live.size && wakeTimer) { clearInterval(wakeTimer); wakeTimer = null; }
 }
+// The sleep guard (sleep.js, F434): while the car is locked and left, or the head unit is off, no pollMs re-read
+// goes; notifications still come, and when the guard lets go every live watch reads once again. The guard's own two
+// interfaces keep their re-read: they are how the wake is seen. A car that never says its state is never held.
+let guard = null;
+function sleepGuard(log) {
+    if (!guard) { guard = require('./sleep').of(module.exports, log); guard.onWake(woke); }
+    return guard;
+}
 /** How many watches this app has on an interface now. */
 const watching = (iface) => watched.get(iface) || 0;
 
@@ -96,7 +104,8 @@ const watching = (iface) => watched.get(iface) || 0;
  * show up without waiting for the next change.
  * res.refresh(): re-read the fields with a getter once, now (a standing car notifies nothing that does not change).
  * opts.pollMs: also re-read those fields that often while the provider is available - for
- * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes).
+ * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes). Paused while the sleep
+ * guard holds (sleep.js), read again once it lets go.
  */
 async function watch(iface, instance, handlers, log, opts) {
     const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
@@ -159,7 +168,15 @@ async function watch(iface, instance, handlers, log, opts) {
         }
         if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
         if (!down) { live.add(res); wakeWatch(); }
-        if (opts && opts.pollMs && !down) poll = setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
+        if (opts && opts.pollMs && !down) {
+            const Sleep = require('./sleep');
+            const g = iface === Sleep.IFACE || iface === Sleep.POWER_IFACE ? null : sleepGuard(log);
+            poll = setInterval(() => {
+                if (!res.available) return;
+                if (g && g.held()) { g.skip(); return; }
+                setImmediate(fetchAll);
+            }, opts.pollMs);
+        }
     } catch (e) {
         uncount();
         res.error = String(e);

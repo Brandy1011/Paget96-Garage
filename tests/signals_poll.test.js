@@ -141,6 +141,36 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
         assert.strictEqual(await w.read('level'), false, 'nothing after shutdown');
         assert.strictEqual(proxy.asked, 3);
     });
-    console.log('6 tests, ' + failed + ' failed');
+    await test('a car locked and left pauses the pollMs re-read, notifications go on, and it reads again on wake (T618)', async () => {
+        const Sleep = require(path.join(__dirname, '..', 'kit', 'runtime', 'sleep'));
+        const g = Sleep.of(signals, null);     // the app's guard; this test feeds it the car's state itself
+        proxy = provider();
+        let notify = null;
+        proxy.subscribe = (s) => { if (s.name === 'level') notify = s.onReceive; };
+        const got = [];
+        const w = await signals.watch(IFACE, '1', { level: (v) => got.push(v) }, null, { pollMs: 20 });
+        await tick(10);
+        proxy.answer(1);
+        await tick(10);
+        g.feed({ statusConditionVehicle: 'PARKEN_BN_IO' });
+        g.since -= Sleep.GRACE_MS;             // parked for the grace: held
+        assert.ok(g.held());
+        await tick(40);                        // a poll in flight when it was held may still answer
+        while (proxy.open.length) proxy.answer('late');
+        const asked = proxy.asked;
+        await tick(120);
+        assert.strictEqual(proxy.asked, asked, 'no re-read while held');
+        notify(2);
+        assert.strictEqual(got[got.length - 1], 2, 'a notification still comes');
+        g.feed({ statusConditionVehicle: 'WOHNEN' });
+        assert.ok(!g.held());
+        await tick(10);
+        assert.ok(proxy.asked > asked, 'read again on wake');
+        proxy.answer(3);
+        await tick(10);
+        assert.strictEqual(got[got.length - 1], 3);
+        await w.shutdown();
+    });
+    console.log('7 tests, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })();
