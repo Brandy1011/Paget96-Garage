@@ -846,12 +846,7 @@ Open	開啟
 Close	關閉
 OEM	原廠控制
 Exhaust Flap	排氣閥門
-Disarmed — simulated (safe)	未啟用：模擬模式（安全）
-Armed — actuates the real valve	已啟用：控制實際閥門
 Tuning software	調校軟體
-Off — nothing is sent to the car (safe)	關閉：不向車輛傳送指令（安全）
-BM3 — engine map, burbles, ASD	BM3：引擎程式、回火聲浪、主動聲浪
-MHD — engine map, Max Cooling	MHD：引擎程式、最大冷卻
 View / refresh	檢視／重新整理
 EGS variant	EGS 控制單元版本
 Verified only (0F25D0)	僅使用已驗證版本（0F25D0）
@@ -932,15 +927,10 @@ temperature	溫度
 - waiting for it to change	等待數值變化
 Accepted	已接受
 Active Sound	主動聲浪
-Active Sound Design — the last setting the DME accepted	主動聲浪：DME 上次接受的設定
-Active map — read from the DME	目前程式：從 DME 讀取
 Aggression	回火強度
-Aggression 0.0 – 12.0	回火強度 0.0-12.0
 Apply	套用
 BM3 ROM not identified	未識別 BM3 ROM
 BM3 flap control is not armed	BM3 閥門控制未啟用
-BM3 — exhaust flap	BM3：排氣閥門
-Bosch MG1 — electric flap	博世 MG1：電動閥門
 Burbles	回火聲浪
 CLOSED	已關閉
 DME (unvalidated)	DME（未經驗證）
@@ -950,14 +940,10 @@ DME took it	DME 已接受
 DME took it (read back)	DME 已接受（已回讀）
 ERROR	錯誤
 Engine Map	引擎程式
-Engine off — needs over	引擎未運轉，轉速需高於
-Engine running —	引擎運轉：
 Engine speed unknown	引擎轉速未知
 MAP	程式
-MAP –	程式 -
 MG1 flap control is confirmed but not armed (needs bench validation + authorisation)	MG1 閥門控制已確認但未啟用（需台架驗證及授權）
 MHD flap control is not armed	MHD 閥門控制未啟用
-MHD — exhaust flap	MHD：排氣閥門
 Map	自適應圖
 Max Cooling	最大冷卻
 NONE	無
@@ -969,11 +955,8 @@ OFF	關閉
 OPEN	已開啟
 Pick a map	選擇引擎程式
 SIM	模擬
-Selected map — accepted by the DME	所選程式：DME 已接受
 Sending	傳送中
 Simulated	模擬模式
-Start the engine first — Max Cooling needs over	請先啟動引擎：最大冷卻所需轉速高於
-The engine light may flash while the map changes — that is normal	切換引擎程式時故障燈可能閃爍，屬於正常現象
 UNKNOWN	未知
 Unavailable	不可用
 Waiting for the diagnostic link	等待診斷連線
@@ -991,7 +974,6 @@ no state read for this DME	無法讀取此 DME 的狀態
 not sent:	未傳送：
 real control blocked:	實際控制已阻止：
 real flap control is not validated/authorised on this build	本版本的實際閥門控制尚未驗證或授權
-selected — press Apply to send	已選擇，點選「套用」傳送
 simulated (safe) mode	模擬模式（安全）
 unexpected reply	回應異常
 accepted by the DME	DME 已接受
@@ -1038,7 +1020,6 @@ IDENTIFYING	識別中
 KF1 / KF2 keep separate adaptation maps.	KF1／KF2 分別儲存自適應圖。
 LINK STALE	連線資料已過期
 LIVE	即時
-LIVE — UNVERIFIED	即時（未經驗證）
 LOCKED HIGH	高位鎖止
 LOCKED LOW	低位鎖止
 Learned offsets	學習偏移量

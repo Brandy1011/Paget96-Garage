@@ -4,7 +4,8 @@
 /**
  * No long or short dash in any translated text of the kit's catalogs (F441), as tests/i18n_switch.test.js asks of
  * garage/ru.json: every value of kit/runtime/locales (its .json and .tsv files, the apps/ and garage/ folders too).
- * Only the values: a key is the app's own English text and is matched as it is written there.
+ * The keys too (T648): a key is the app's own English text, so a key with a dash is one no app writes any more
+ * (the old Exhaust texts were) and is dropped from the catalog rather than kept.
  *
  *   node tests/kit_locales_dash.test.js
  */
@@ -31,10 +32,11 @@ files.forEach((f) => {
         : text.split(/\r?\n/).filter((l) => l.indexOf('\t') >= 0).map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]);
     pairs.forEach(([k, v]) => {
         if (typeof v === 'string' && /[\u2013\u2014]/.test(v)) bad.push(path.relative(root, f) + ': ' + k);
+        if (/[–—]/.test(k)) bad.push(path.relative(root, f) + ': key ' + k);
     });
 });
 if (bad.length) {
-    console.log('FAIL ' + bad.length + ' translated texts with a long or short dash:\n  ' + bad.slice(0, 20).join('\n  '));
+    console.log('FAIL ' + bad.length + ' translated texts or keys with a long or short dash:\n  ' + bad.slice(0, 20).join('\n  '));
     process.exit(1);
 }
 console.log('ok   no long or short dash in ' + files.length + ' kit catalogs');
