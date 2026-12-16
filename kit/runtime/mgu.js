@@ -207,7 +207,7 @@ class Settings {
             this.values._themeV = 2;            // (a fresh install has the default: the mark is saved with its first setting)
             if (saved) {
                 this.values.theme = th.default;
-                try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
+                try { Settings.writeWhole(this.file, JSON.stringify(this._saved(), null, 1)); } catch (e) { /* read-only */ }
             }
         }
         // a setting with "reset": n in app.json goes back to its default once when n changes
@@ -217,7 +217,7 @@ class Settings {
             const mark = '_reset_' + it.key;
             if (it.reset && this.values[mark] !== it.reset) { this.values[it.key] = it.default; this.values[mark] = it.reset; changed = true; }
         }
-        if (changed && fs.existsSync(this.file)) try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
+        if (changed && fs.existsSync(this.file)) try { Settings.writeWhole(this.file, JSON.stringify(this._saved(), null, 1)); } catch (e) { /* read-only */ }
     }
     get(key) { return this.values[key]; }
     /** Leave memory-only (safe mode, started normally again): the saved settings back. */
@@ -236,9 +236,22 @@ class Settings {
         this._save();
         this.listeners.forEach((fn) => { try { fn(key, value); } catch (e) { log.error(e); } });
     }
+    /**
+     * What goes to the file (T623): every setting not at its default, and every key the schema does not name (the
+     * kit's own marks, an app's own values). A setting at its default is left out, so a later change of the default
+     * in app.json reaches the car; a file saved whole before this sheds those keys at its next save.
+     */
+    _saved() {
+        const out = {};
+        Object.keys(this.values).forEach((k) => {
+            const s = this.item(k);
+            if (!s || JSON.stringify(this.values[k]) !== JSON.stringify(s.default)) out[k] = this.values[k];
+        });
+        return out;
+    }
     _save() {
         if (this.memoryOnly) return;
-        try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { log.warn('settings save: ' + e); }
+        try { Settings.writeWhole(this.file, JSON.stringify(this._saved(), null, 1)); } catch (e) { log.warn('settings save: ' + e); }
     }
     /**
      * The settings before each change, newest first, at most 10: { at, by, changes: [{ key, from, to }], before }.
