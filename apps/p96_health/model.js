@@ -252,6 +252,51 @@ function byUnit(units) {
     return rows.sort((a, b) => (b.faults + b.perm) - (a.faults + a.perm) || b.info - a.info || a.addr - b.addr);
 }
 
+/*
+ * Where each unit sits in the car, seen from above (I413, T473): [from the nose 0 to the tail 1, from the left -1 to
+ * the right 1], a left hand drive car. Rough places, for a picture, not a workshop map; no extra requests.
+ */
+const CAR_SPOTS = {
+    0x21: [0.03, 0], 0x43: [0.05, -0.8], 0x44: [0.05, 0.8], 0x29: [0.12, -0.55], 0x12: [0.16, 0], 0x13: [0.19, 0.35],
+    0x30: [0.21, -0.25], 0x18: [0.31, 0], 0x38: [0.35, -0.3], 0x5D: [0.37, 0.15], 0x60: [0.40, -0.45], 0x63: [0.42, 0],
+    0x40: [0.44, 0.6], 0x78: [0.47, 0], 0x10: [0.50, 0.6], 0x01: [0.53, 0], 0x6D: [0.58, -0.45], 0x56: [0.66, 0],
+    0x1D: [0.72, 0.3], 0x76: [0.80, -0.5], 0x61: [0.86, 0], 0x64: [0.95, 0], 0x2C: [0.97, 0.4],
+};
+const CAR_LABELS = 9;
+/**
+ * The marks for the car from above: units null (no scan yet) gives every place grey; else each unit that answered
+ * and has a place, green with nothing in its fault memory, amber with a stored or permanent fault, red with an active
+ * one (info notes are not faults). Labels (name and count) only on units with faults, the most first, at most
+ * CAR_LABELS, the active ones first; the rest are counted in more. Units with faults and no place are in elsewhere.
+ * Returns { marks: [{ addr, f, s, color, faults, label }], more, elsewhere: [{ addr, name, faults }] }.
+ */
+function carMarks(units) {
+    if (!units) return { marks: Object.keys(CAR_SPOTS).map((a) => ({ addr: +a, f: CAR_SPOTS[a][0], s: CAR_SPOTS[a][1], color: 'dim', faults: 0, label: false })), more: 0, elsewhere: [] };
+    const rows = byUnit(units), marks = [], elsewhere = [];
+    rows.forEach((r) => {
+        const n = r.faults + r.perm, sp = CAR_SPOTS[r.addr];
+        const color = r.color === 'bad' ? 'bad' : n ? 'warm' : 'ok';
+        if (sp) marks.push({ addr: r.addr, f: sp[0], s: sp[1], color: color, faults: n, name: r.name, label: false });
+        else if (n) elsewhere.push({ addr: r.addr, name: r.name, faults: n });
+    });
+    // the labels go to the active ones first, then the most faults
+    const faulty = marks.filter((m) => m.faults > 0).sort((a, b) => (b.color === 'bad') - (a.color === 'bad') || b.faults - a.faults || a.addr - b.addr);
+    faulty.slice(0, CAR_LABELS).forEach((m) => { m.label = true; });
+    return { marks: marks, more: Math.max(0, faulty.length - CAR_LABELS), elsewhere: elsewhere };
+}
+/**
+ * Labels that do not overlap: ys (wanted heights, any order) spread at least gap apart between top and bottom, each
+ * as near its wish as it can be, the order kept. Returns the heights in the order given.
+ */
+function spreadLabels(ys, gap, top, bottom) {
+    const idx = ys.map((y, i) => i).sort((a, b) => ys[a] - ys[b] || a - b), out = ys.slice();
+    let at = top - gap;
+    idx.forEach((i) => { at = Math.max(ys[i], at + gap, top); out[i] = at; });
+    let lim = bottom + gap;
+    for (let k = idx.length - 1; k >= 0; k--) { const i = idx[k]; lim = Math.min(out[i], lim - gap); out[i] = lim; }
+    return out;
+}
+
 /** Every fault of one memory ('fault', 'info', 'perm'), with its unit's address, active ones first. */
 function listOf(units, mem) {
     const out = [];
@@ -1213,7 +1258,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, contextTrend, didRange, logDone, doneLine, LOG_MAX, byUnit, listOf, CAR_SPOTS, CAR_LABELS, carMarks, spreadLabels,
     kmStale, KM_STALE_MS, TYRE_SETS, TYRE_FIELDS, TYRE_AXLES, tyreSetsOf, tyreStep, tyreSizeText, tyreSetText,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,

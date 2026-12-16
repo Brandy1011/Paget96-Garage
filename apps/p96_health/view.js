@@ -217,12 +217,12 @@ function overviewCards(S) {
 
 /* ---------- Faults ---------- */
 
-const MEMS = [['fault', 'Fault memory'], ['info', 'Info memory'], ['perm', 'Permanent'], ['history', 'History'], ['ready', 'Readiness']];
+const MEMS = [['fault', 'Fault memory'], ['info', 'Info memory'], ['perm', 'Permanent'], ['car', 'Car'], ['history', 'History'], ['ready', 'Readiness']];
 /** The memories this car answers (history goes with the fault memory; Readiness only when the engine unit answers 01 01). */
 const memsFor = (S) => MEMS.filter((m) => M.has(S.caps, m[0] === 'perm' ? 'perm' : m[0] === 'info' ? 'info' : m[0] === 'ready' ? 'readiness' : 'faults'));
 
 function memTabs(cv, x, y, S, V, A) {
-    const opts = memsFor(S).map((m) => [m[0], m[1] + (m[0] === 'history' || m[0] === 'ready' ? '' : ' (' + M.listOf(S.units, m[0]).length + ')')]);
+    const opts = memsFor(S).map((m) => [m[0], m[1] + (m[0] === 'history' || m[0] === 'ready' || m[0] === 'car' ? '' : ' (' + M.listOf(S.units, m[0]).length + ')')]);
     // segmented() is right aligned: its width is the labels' (bold 16) plus 40 each, plus 8
     const w = opts.reduce((a, o) => a + Math.ceil(cv.textWidth(o[1], 16, { font: 'bold' })) + 40, 8);
     return UI.segmented(cv, x + w, y, opts, V.mem, A.mem, 'memtabs');
@@ -253,10 +253,11 @@ function faults(cv, S, V, A, t) {
     if (!rows.length) cv.text(S.units ? 'No unit answered' : 'Scanning when the page opens', X0 + 20, TOP + 80, 17, C.dim, { literal: true });
     // the list
     const rx = X0 + lw + 14, rw = X1 - rx;
-    UI.card(cv, rx, TOP, rw, UI.hh(), '', { info: info(V.mem === 'ready' ? 'readiness' : 'memories') });
+    UI.card(cv, rx, TOP, rw, UI.hh(), '', { info: info(V.mem === 'ready' ? 'readiness' : V.mem === 'car' ? 'onCar' : 'memories') });
     if (V.detail) return faultDetail(cv, S, V, A, t, rx, rw);
     memTabs(cv, rx + 20, TOP + 34, S, V, A);
     if (V.mem === 'ready') return readinessView(cv, S, V, A, t, rx, rw);
+    if (V.mem === 'car') return carView(cv, S, V, A, t, rx, rw);
     // Save report and Clear faults at the card's bottom right (the memory tabs take the top row's whole width)
     const by = TOP + UI.hh() - 64;
     let bx = X1 - 20;
@@ -286,6 +287,57 @@ function faults(cv, S, V, A, t) {
     // above the buttons, never under them (it stood at a fixed height and ran into Save report)
     UI.fitText(cv, S.faultMsg || 'Fault memory: real faults. Info memory: notes the units keep, not faults. Permanent: emission faults only the car can clear.',
         rx + 20, by - 14, 14, S.faultMsgColor ? col(S.faultMsgColor) : C.dim, { literal: true }, rw - 40);
+}
+
+/**
+ * The car from above with its units (I413, T473): a dot per unit that answered, its colour its state (D14: data
+ * colours, never the accent), a label with name and count only on units with faults, spread so none overlap. A tap on a
+ * dot or a label opens that unit's faults. Nothing more is read for it.
+ */
+function carView(cv, S, V, A, t, rx, rw) {
+    const top = TOP + 80, bottom = TOP + UI.hh() - 20, k = Math.min(1.1, (bottom - top) / 305);
+    const cx = rx + rw / 2, cy = (top + bottom) / 2, hw = 70 * k, hl = 152.5 * k;
+    UI.carTop(cv, cx, cy, k * 0.98);
+    const cm = M.carMarks(S.units), units = (S.values || {}).units;
+    const at = (m) => ({ x: cx + m.s * hw * 0.78, y: cy - hl + m.f * 2 * hl });
+    const open = (a) => () => { if (V.unit !== a) A.unit(a); A.mem('fault'); };
+    // the labels: left of the car for units on its left, right for the right, the middle ones to the side with fewer
+    const lab = cm.marks.filter((m) => m.label), sides = { l: [], r: [] };
+    lab.slice().sort((a, b) => Math.abs(b.s) - Math.abs(a.s)).forEach((m) => {
+        const side = m.s < -0.05 ? 'l' : m.s > 0.05 ? 'r' : sides.l.length <= sides.r.length ? 'l' : 'r';
+        sides[side].push(m);
+    });
+    const lx = cx - hw - 70, rxl = cx + hw + 70;
+    ['l', 'r'].forEach((sd) => {
+        const list = sides[sd], ys = M.spreadLabels(list.map((m) => at(m).y), 30, top + 10, bottom - 10);
+        list.forEach((m, i) => {
+            const p = at(m), x = sd === 'l' ? lx : rxl, y = ys[i], c = col(m.color);
+            cv.line(p.x, p.y, x + (sd === 'l' ? 8 : -8), y, 1.5, UI.withAlpha(c, 0.7));
+            const tx = UI.litText(m.name) + '  ' + m.faults;
+            const w = cv.textWidth(tx, 17, { font: 'bold', literal: true });
+            cv.text(tx, x, y + 6, 17, c, { font: 'bold', align: sd === 'l' ? 'right' : 'left', literal: true });
+            if (cv.target) cv.target(sd === 'l' ? x - w - 8 : x - 8, y - 18, w + 16, 34, open(m.addr), 'carlab|' + m.addr, 10);
+        });
+    });
+    cm.marks.forEach((m) => {
+        const p = at(m), c = col(m.color);
+        cv.circle(p.x, p.y, m.label ? 9 : 7, '#0b0f16');
+        cv.circle(p.x, p.y, m.label ? 7 : 5, c);
+        if (cv.target && S.units) cv.target(p.x - 16, p.y - 16, 32, 32, open(m.addr), 'cardot|' + m.addr, 16);
+    });
+    // what is not on the picture: more labels than fit, units without a place
+    const notes = [];
+    if (cm.more) notes.push('+ ' + cm.more + ' more with faults: see the list on the left');
+    if (cm.elsewhere.length) notes.push('Not drawn: ' + cm.elsewhere.map((e) => UI.litText(e.name) + ' ' + e.faults).join(', '));
+    notes.forEach((n, i) => UI.fitText(cv, n, rx + 24, bottom - 26 + i * 22, 15, C.amber, { literal: true }, (rw - 2 * hw) / 2 - 90));
+    // the key, bottom left: the four states
+    const keyY = top + 6;
+    (S.units ? [] : [['dim', 'not scanned yet']]).concat([['ok', 'no faults'], ['warm', 'stored'], ['bad', 'active']]).forEach((q, i) => {
+        const y = keyY + i * 26;
+        cv.circle(rx + 32, y, 6, col(q[0]));
+        cv.text(q[1], rx + 46, y + 6, 15, C.dim, { literal: true });
+    });
+    if (!S.units) cv.text('Scanning when the page opens', rx + rw - 24, keyY + 6, 15, C.dim, { align: 'right', literal: true });
 }
 
 /** One fault in the list: code, words, unit and how often, its state as a pill, and the way into its details. */
@@ -1311,4 +1363,4 @@ function draw(cv, S, V, A, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, tyreSetsBody,clearDialog, clearedText, info, helpTopics, MEMS };
+module.exports = { draw, TABS, APP_ROWS, appRowsFor, overviewCards, addPartBody, tyreSetsBody, clearDialog, clearedText, info, helpTopics, MEMS };

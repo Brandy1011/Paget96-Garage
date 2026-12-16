@@ -60,6 +60,9 @@ programs); it closes nothing and sends nothing to the car. Below 300 MB of free 
 Your tyre sets (summer, winter, all-season, each with a pressure and a size per axle, and which is on the car) are kept
 by Health on the head unit, from the Tyres page; they are never sent to the car. Your intervals' "Done today" is not
 saved while the engine runs and the car has sent no speed for 90 s, as the km Health counts would be short.
+The Faults page's Car tab draws the car from above with every unit that answered the last scan as a dot where it
+roughly sits (green no faults, amber stored, red active) and the name and count on the units with faults; a tap opens
+that unit's faults. It reads nothing more for the picture.
 After each scan the Faults page says what is new, back, failed again or gone since the previous scan; a unit that
 did not answer both times is left out, so its faults never look gone.
 
