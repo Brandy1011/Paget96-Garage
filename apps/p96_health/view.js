@@ -615,12 +615,30 @@ function chargingPage(cv, S, V, A, t) {
 function headUnit(cv, S) {
     const d = S.headunit, gap = 14, hh = UI.hh(), w1 = 330, cpu = d ? d.cpu : null, up = d ? d.up : null;
     UI.card(cv, X0, TOP, w1, hh, 'Processor now', { info: info('huCpu') });
-    UI.ring(cv, X0 + w1 / 2, TOP + 178, 112, { value: cpu, min: 0, max: 100, decimals: 0, unit: '%', color: HU.cpuState(cpu), scale: [0, 20, 40, 60, 80, 100] });
-    cv.text(HU.cpuWord(cpu), X0 + w1 / 2, TOP + 330, 24, col(HU.cpuState(cpu)), { font: 'bold', align: 'center', literal: true });
-    if (d) UI.fitText(cv, 'Load ' + d.load.map((x) => x.toFixed(1)).join('  ') + ' on ' + d.cores + ' cores', X0 + w1 / 2, TOP + 358, 14, C.dim, { align: 'center', literal: true }, w1 - 40);
+    UI.ring(cv, X0 + w1 / 2, TOP + 156, 80, { value: cpu, min: 0, max: 100, decimals: 0, unit: '%', color: HU.cpuState(cpu), scale: [0, 20, 40, 60, 80, 100] });
+    cv.text(HU.cpuWord(cpu), X0 + w1 / 2, TOP + 278, 24, col(HU.cpuState(cpu)), { font: 'bold', align: 'center', literal: true });
+    if (d) UI.fitText(cv, 'Load ' + d.load.map((x) => x.toFixed(1)).join('  ') + ' on ' + d.cores + ' cores', X0 + w1 / 2, TOP + 300, 14, C.dim, { align: 'center', literal: true }, w1 - 40);
+    // each core on its own (a short bar each), then the whole processor over the last 3 minutes
+    const pcs = d && d.perCore ? d.perCore.slice(0, 16) : [], cx = X0 + 20, cw = w1 - 40;
+    if (pcs.length) {
+        const g = 4, bw = Math.max(4, (cw - g * (pcs.length - 1)) / pcs.length);
+        pcs.forEach((p, i) => {
+            const bx = cx + i * (bw + g), y0 = TOP + 310, bh = 22;
+            cv.roundRect(bx, y0, bw, bh, 2, C.track);
+            if (p != null && p > 0) { const fh = Math.max(2, bh * p / 100); cv.roundRect(bx, y0 + bh - fh, bw, fh, 2, col(HU.cpuState(p))); }
+        });
+    }
+    const hist = d && d.history ? d.history.map((x) => x.cpu) : [];
+    UI.spark(cv, cx, TOP + 340, cw, 18, hist, 'info', { minSpan: 20 });
+    if (d) {
+        const facts = [d.temp != null ? Math.round(d.temp) + ' °C' : null, d.gpuMhz != null ? 'graphics ' + d.gpuMhz + ' MHz' : null,
+            hist.filter((x) => x != null).length >= 2 ? 'line: last 3 min' : null].filter(Boolean);
+        if (facts.length) UI.fitText(cv, facts.join('   '), X0 + w1 / 2, TOP + 380, 14, d.temp != null && d.temp >= HU.HOT_C ? C.amber : C.dim, { align: 'center', literal: true }, w1 - 40);
+    }
     const fr = d ? HU.size(d.free) : ['--', ''], own = d ? HU.size(d.ours.mb) : ['--', ''];
+    const memSub = d ? 'of ' + HU.size(d.total).join(' ') + (d.swap != null ? ', swap ' + HU.size(d.swap).join(' ') + ' used' : '') : '';
     const tiles = [
-        ['Free memory', fr[0], fr[1], d ? 'of ' + HU.size(d.total).join(' ') : '', d ? HU.memState(d.free) : 'dim', 'huMemory'],
+        ['Free memory', fr[0], fr[1], memSub, d ? HU.memState(d.free) : 'dim', 'huMemory'],
         ['Paget96 apps', own[0], own[1], d ? d.ours.n + ' running' : '', 'ok', 'huOurs'],
         ['Running for', up == null ? '--' : up < 10 ? up.toFixed(1) : String(Math.round(up)), up == null ? '' : 'h', 'since the head unit started', 'ok', 'huUp']];
     const x2 = X0 + w1 + gap, w2 = 290, th = Math.floor((hh - gap * 2) / 3);
@@ -642,7 +660,9 @@ function headUnit(cv, S) {
     cv.text('CPU', x3 + w3 - 20, TOP + 62, 13, C.dim, { align: 'right', literal: true });
     list.slice(0, rows).forEach((a, i) => {
         const y = TOP + 88 + i * 26;
-        UI.fitText(cv, a.name, x3 + 20, y, 16, a.ours ? C.text : C.soft, a.ours ? { font: 'bold', literal: true } : { literal: true }, 186);
+        // a program that is not ours with the user it runs as (the system's own names say little alone)
+        const nm = !a.ours && a.user && a.user !== 'root' && a.user !== a.name ? a.name + ' (' + a.user + ')' : a.name;
+        UI.fitText(cv, nm, x3 + 20, y, 16, a.ours ? C.text : C.soft, a.ours ? { font: 'bold', literal: true } : { literal: true }, 186);
         UI.bar(cv, bx, y - 9, bw, 6, Math.max(0.01, a.mb / top), a.ours ? 'accent' : 'info', 'hu|' + i);
         cv.text(String(Math.round(a.mb)), mx, y, 16, C.text, { align: 'right', literal: true });
         cv.text(a.cpu === null ? '--' : Math.round(a.cpu) + ' %', x3 + w3 - 20, y, 16, a.cpu !== null && a.cpu >= HU.HOT ? C.amber : C.soft, { align: 'right', literal: true });

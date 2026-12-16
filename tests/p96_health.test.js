@@ -981,6 +981,55 @@ test('head unit: a reading touches the file system only to read, and the module 
     assert.ok(h.read(Date.now() + 10000), 'a second reading');
     assert.ok(used.length && used.every((k) => k === 'readFileSync' || k === 'readdirSync'), used.join());
 });
+test('head unit (I231, I261): each core, swap, the hottest sensor, the graphics clock, own memory, users and 3 minutes of growth', () => {
+    const HU = require(path.join(APP, 'headunit'));
+    let files = {};
+    const dirs = { '/proc': ['5', '7', 'self'], '/sys/class/thermal': ['thermal_zone0', 'thermal_zone1', 'cooling_device0'], '/sys/class/hwmon': ['hwmon0'],
+        '/sys/class/devfreq': ['ddr', 'gpu'] };
+    const fake = {
+        readFileSync(p) { if (p in files) return files[p]; throw new Error('ENOENT ' + p); },
+        readdirSync(d) { if (d in dirs) return dirs[d].slice(); throw new Error('ENOENT ' + d); },
+    };
+    const stat = (pid, name, ticks, pages) => pid + ' (' + name + ') S 1 1 1 0 -1 4 0 0 0 0 ' + ticks + ' 0 0 0 20 0 1 0 100 1000000 ' + pages + ' 1 1 1';
+    const set = (c0, c1, ticks, anonKb, base) => {
+        files = { '/proc/stat': 'cpu  ' + (c0 + c1) + ' 0 0 ' + (2 * base - c0 - c1) + ' 0 0 0 0\ncpu0 ' + c0 + ' 0 0 ' + (base - c0) + '\ncpu1 ' + c1 + ' 0 0 ' + (base - c1) + '\n',
+            '/proc/meminfo': 'MemTotal: 4096000 kB\nMemAvailable: 2048000 kB\nSwapTotal: 1024000 kB\nSwapFree: 921600 kB\n', '/proc/uptime': '7200 1',
+            '/proc/5/stat': stat(5, 'Hmi', ticks, 51200), '/proc/5/cmdline': 'Hmi', '/proc/5/status': 'Uid:\t1003\t1003\t1003\t1003\nRssAnon:\t 102400 kB\n',
+            '/proc/7/stat': stat(7, 'node', ticks, 51200), '/proc/7/cmdline': 'node\0/apps/p96_datalog/main.js', '/proc/7/status': 'Uid:\t0\nRssAnon:\t' + anonKb + ' kB\n',
+            '/etc/passwd': 'root:x:0:0::/:/bin/sh\nhmi:x:1003:1003::/:/bin/false\n',
+            '/sys/class/thermal/thermal_zone0/temp': '51000\n', '/sys/class/thermal/thermal_zone1/temp': '88500\n', '/sys/class/hwmon/hwmon0/temp1_input': '60000',
+            '/sys/class/devfreq/ddr/cur_freq': '933000000', '/sys/class/devfreq/gpu/cur_freq': '400000000' };
+    };
+    const h = new HU.HeadUnit(null, { fs: fake, os: { cpus: () => [1, 2], loadavg: () => [1, 1, 1] }, pid: 7 });
+    set(20, 40, 10, 51200, 200);
+    let d = h.read(0);
+    assert.deepStrictEqual(d.perCore, [null, null], 'no share from one reading');
+    assert.strictEqual(Math.round(d.swap), 100);
+    assert.strictEqual(d.temp, 88.5, 'the hottest sensor');
+    assert.strictEqual(d.gpuMhz, 400, 'the graphics clock, not the memory clock');
+    const hmi = d.apps.filter((a) => a.name === 'Hmi')[0], dl = d.apps.filter((a) => a.id === 'p96_datalog')[0];
+    assert.strictEqual(Math.round(hmi.mb), 100, 'RssAnon, not the 200 MB of resident pages');
+    assert.strictEqual(hmi.user, 'hmi'); assert.strictEqual(dl.user, null, 'ours need no user');
+    assert.strictEqual(dl.grew, null);
+    set(120, 60, 20, 51200 + 40 * 1024, 400);
+    d = h.read(30000);
+    assert.deepStrictEqual(d.perCore.map(Math.round), [50, 10]);
+    assert.strictEqual(d.apps.filter((a) => a.id === 'p96_datalog')[0].grew, null, 'less than a minute of history says nothing');
+    d = h.read(90000);
+    assert.strictEqual(Math.round(d.apps.filter((a) => a.id === 'p96_datalog')[0].grew), 40);
+    assert.strictEqual(d.history.length, 3);
+    const w = HU.says(d);
+    assert.ok(w.some((x) => /Datalog grew by 40 MB/.test(x.text)), JSON.stringify(w));
+    assert.ok(w.some((x) => /processor is hot: 89/.test(x.text)), JSON.stringify(w));
+    // the page left: the history starts again
+    h.rest();
+    assert.strictEqual(h.read(100000).history.length, 1);
+    // a head unit without swap, sensors or a graphics clock: none of them shown
+    files['/proc/meminfo'] = 'MemTotal: 4096000 kB\nMemAvailable: 2048000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n';
+    delete dirs['/sys/class/thermal']; delete dirs['/sys/class/hwmon']; delete dirs['/sys/class/devfreq'];
+    d = h.read(110000);
+    assert.ok(d.swap === null && d.temp === null && d.gpuMhz === null, JSON.stringify([d.swap, d.temp, d.gpuMhz]));
+});
 
 /* ---------- I366: a "no value" from the car is dropped after 10 s, silence drops nothing ---------- */
 test('no value: the last good reading stays 10 s, then shows as not known; a good one in time keeps it', () => {
