@@ -820,8 +820,16 @@ async function runInner(impl) {
     ui.display = display;
     widget.gpuShown = () => display.active();
     display.frontCcu(require('./signals'));
+    let initDone = null;
+    const initialized = new Promise((res) => { initDone = res; });
     const ctx = {
         app, ui, settings, log, spec: SPEC, dataDir: DATA_DIR, display, widget, background,
+        /**
+         * initialized: a promise, true once app.initialized() is through (the app is registered with MainApp and its
+         * start reason known), false when that call failed. Never rejects. A HUD holds its first glass and cluster
+         * picture until it is there.
+         */
+        initialized,
         signals: require('./signals'),
         /**
          * onPanic(fn): fn(true, by) when Stop all is pressed in any app (at once if it is on already), fn(false) when
@@ -1079,7 +1087,8 @@ async function runInner(impl) {
     };
     if (boot.safe) startSafe();
     else { await startApp(); startedOk(); }
-    await app.initialized();
+    try { await app.initialized(); } catch (e) { initDone(false); throw e; }
+    initDone(true);
     log.info('initialized (start reason ' + app.startReason + ', ' + upMs() + ' ms)');
     // launched by a tile tap / bookmark: the execute event came before we
     // listened, so open the screen ourselves (M Laptimer does the same)
