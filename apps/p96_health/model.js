@@ -493,6 +493,25 @@ function ourItems(values, used, caps) {
     });
 }
 
+/**
+ * True only when the engine is known to stand still: a fresh engine speed of 0 (a plug-in hybrid driving on the
+ * motor, T203). No engine speed, or an old one, counts as running, so a car that never sends it loses no km.
+ */
+const RPM_FRESH_MS = 10000;
+function engineKnownOff(rpm, rpmAt, now) {
+    return rpm === 0 && typeof rpmAt === 'number' && now - rpmAt < RPM_FRESH_MS;
+}
+
+/**
+ * The engine km since an item was marked done (T203, I143: an air filter wears with the engine's km, not the
+ * motor's). done: { km, engKm } as saved by Done today; a mark from before engKm was kept counts all km.
+ */
+function engineKmSince(done, km, engKm) {
+    if (!done || typeof done.km !== 'number') return null;
+    if (typeof done.engKm === 'number' && typeof engKm === 'number') return Math.max(0, engKm - done.engKm);
+    return typeof km === 'number' ? km - done.km : null;
+}
+
 /** The parts a user can plan for the next service (I10), grouped as the Add a part dialog shows them. */
 const PARTS = {
     Engine: E.engineParts(null),
@@ -1020,7 +1039,7 @@ module.exports = {
     DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
-    CBS, RESETTABLE, parseWay, parseDue, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, PARTS, partsFor,
+    CBS, RESETTABLE, parseWay, parseDue, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,
     CYL_DIDS, ENGINE_DIDS, ENGINE_CAPS, DRIVE_DIDS, cylinderReads, decodeNum, cylStatus, MISFIRE_NORMS, engineFamily, misfireNorm, DRIVE_NORM, misfireNormWords, capsForCar, CYL_FMT,
     slopePerWeek, WHEELS, WHEEL_NAMES, tyreCheck, score, weekly, ago, dateText, dayMonth, report,
     parseReadiness, readiness, readinessChanges, ENGINE_UNITS, isEngine, clearDefaults, clearWarning, CLEAR_ENGINE_WARNING,

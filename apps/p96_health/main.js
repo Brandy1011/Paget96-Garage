@@ -92,7 +92,7 @@ mgu.run({
         T.setOnline(Online.load(ctx.dataDir));      // the words fetched earlier stay when the car is offline
         let P = {};
         try { P = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* first start */ }
-        P = Object.assign({ log: {}, nights: [], starts: [], socHist: [], cold: {}, km: 0, done: {}, parts: [], partsOff: [], scores: [],
+        P = Object.assign({ log: {}, nights: [], starts: [], socHist: [], cold: {}, km: 0, engKm: 0, done: {}, parts: [], partsOff: [], scores: [],
             changes: [], seen: {}, reminded: {}, dcLearned: {}, dcDrives: [], obd: null, readyLast: null, lastDriveEnd: null, warm: null, rest: null, restAt: null, startMin: null, caps: {}, carKey: 'car' }, P);
         /** What this car supports, remembered per car (by its VIN, read from the engine unit when the screen first shows). */
         const caps = () => (P.caps[P.carKey] = P.caps[P.carKey] || {});
@@ -230,7 +230,13 @@ mgu.run({
                     const s = v && v.speedVehicleCentreOfGravity;
                     if (typeof s !== 'number' || s === 65535) return;
                     const kmh = s * 0.015625, now = Date.now();
-                    if (lastSpeedT && now - lastSpeedT < 5000 && kmh > 0.5) { P.km += kmh * (now - lastSpeedT) / HOUR; if (Math.random() < 0.02) save(); }
+                    if (lastSpeedT && now - lastSpeedT < 5000 && kmh > 0.5) {
+                        const d = kmh * (now - lastSpeedT) / HOUR;
+                        P.km += d;
+                        // the km the engine ran (T203): a plug-in hybrid's electric km do not age the air filter
+                        if (!M.engineKnownOff(live.rpm, live.rpmAt, now)) P.engKm += d;
+                        if (Math.random() < 0.02) save();
+                    }
                     lastSpeedT = now; live.speed = kmh; live.speedAt = now; join.speed(now, kmh); busc.feed('speed', kmh, now);
                     if (!caps().speed) found('speed', true);
                 },
@@ -860,7 +866,7 @@ mgu.run({
                         offNow: live.volts != null && live.voltsOff && now - live.voltsAt < 10 * 60000 ? live.volts : null },
                     charging: chargingState(now), headunit: headunit.now, headunitNone: huNone, freeMb: freeNow(now),
                     cbs: live.cbs || [],
-                    used: { oil: live.oilKm, plugs: live.plugKm, air: kmSince('air'), gearbox: kmSince('gearbox'),
+                    used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
                     parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now),
                     pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
@@ -1181,7 +1187,7 @@ mgu.run({
                         x, y + 250, 15, UI.C.dim, { literal: true });
                 },
                 buttons: byEngine ? [{ label: 'Close', kind: 'primary', run: closeDialog }] : [{ label: 'Close', run: closeDialog }, { label: 'Done today', kind: 'primary', run: () => {
-                    P.done[o.key] = { km: P.km, t: Date.now() };
+                    P.done[o.key] = { km: P.km, engKm: P.engKm, t: Date.now() };
                     if (demo) demo.used[o.key] = 0;
                     change('ok', o.name + ' marked done');
                     closeDialog();

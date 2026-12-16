@@ -146,7 +146,8 @@ second engine unit. An engine unit that refuses BMW's misfire counters is asked 
 pressure. Diesel: rough running and the rail pressure on its own scale (up to about 2 700 bar), glow plugs, fuel
 filter and AdBlue among the service parts, no spark plug interval, the diesel readiness monitors. Plug-in hybrid
 (and start-stop): the Drive check and the warm-up go on through the engine's stops in one drive; a drive ends once
-the engine is off and the car has stood still for three minutes. Electric: no Engine page and no engine items in Service. Settings, Demo car shows each layout.
+the engine is off and the car has stood still for three minutes; the air filter counts only the km driven with the
+engine running (oil and spark plugs come from the engine unit's own counters). Electric: no Engine page and no engine items in Service. Settings, Demo car shows each layout.
 
 | Car | Screenshot |
 |---|---|

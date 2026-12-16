@@ -323,6 +323,19 @@ test('our intervals: left, colours, a setting overrides the default', () => {
     assert.strictEqual(o[2].leftText, '--');
     assert.strictEqual(o[4].leftText, '2 years');
 });
+
+test('air filter on engine km: a plug-in hybrid\'s electric km do not count; an old mark counts all km (T203)', () => {
+    const now = 1e9;
+    assert.strictEqual(M.engineKnownOff(0, now - 2000, now), true);
+    assert.strictEqual(M.engineKnownOff(0, now - 60000, now), false);   // an old 0: not known, counted
+    assert.strictEqual(M.engineKnownOff(null, null, now), false);       // no engine speed at all: counted
+    assert.strictEqual(M.engineKnownOff(1500, now, now), false);
+    assert.strictEqual(M.engineKmSince({ km: 1000, engKm: 400, t: 1 }, 6000, 2400), 2000);
+    assert.strictEqual(M.engineKmSince({ km: 1000, t: 1 }, 6000, 2400), 5000);
+    assert.strictEqual(M.engineKmSince(undefined, 6000, 2400), null);
+    assert.strictEqual(M.engineKmSince({ t: 1 }, 6000, 2400), null);
+    assert.strictEqual(M.engineKmSince({ km: 1000, engKm: 400 }, 6000, 300), 0);
+});
 test('oil intervals in Settings: 1000 km steps, short lists for the car menu; a value set in between is kept (F352)', () => {
     const rows = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).settings;
     ['ivOil', 'fvOil'].forEach((k) => {
