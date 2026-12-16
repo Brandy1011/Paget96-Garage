@@ -127,7 +127,9 @@ torque, the gear, oil and coolant temperature, the gearbox oil temperature, the 
 the tyre pressures and temperatures (TPMS), the steering, the sideways and lengthwise g, how fast the car turns (yaw
 rate), the speed of each wheel and, for the lap timer, the navigation's position. The position is used only while a
 lap session runs. The track, its start line and the laps stay in a file on the head unit until you end the session or
-start one on a new track; a position is never in a log or a report. From the engine unit, with read requests only (UDS 22, through the kit's
+start one on a new track; a position is never in a log or a report. Four more broadcasts are only written to Datalog's
+own log as they come, to see whether a car sends them, and are not shown or used yet: the front wheels' own steering
+angle, the handbrake, and the car's own last and best drift result (M Drive). A car without them leaves them out. From the engine unit, with read requests only (UDS 22, through the kit's
 read only diagnostic link) and only while Datalog's screen is shown: the intake air after the filter, the charge air
 before the throttle, the intake manifold pressure, the outside air pressure, the boost target, the engine's own torque
 figure, the accelerator pedal, the exhaust gas temperature model, knock control, lambda, the fuel rail pressure and,

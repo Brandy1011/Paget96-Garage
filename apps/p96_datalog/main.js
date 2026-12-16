@@ -161,6 +161,9 @@ mgu.run({
             statusFESVehicleDynamicSwitchHMI: (v) => { const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v; if (raw !== undefined && raw !== null && raw !== '' && raw !== 'SIGNAL_UNBEFUELLT') L.mode = raw; } }, log)
             .then((s) => log.info('signal DSC state ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         setInterval(safe('stability', () => ds.tick(Date.now())), 500);
+        // extra drift signals (T417, driftsignals.js): only written to the log as they come, to see if a car sends them
+        const driftRaw = require('./driftsignals').watch(ctx.signals, log);
+        setInterval(safe('drift signals', () => driftRaw.tick()), 1000);
 
         // where the car is, for the lap timer (laps.js): the navigation's own position, degrees, about three a second. It
         // is only used while a session runs, never logged and never in a report
