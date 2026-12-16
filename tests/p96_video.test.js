@@ -142,7 +142,10 @@ test('park: no speed no picture, standing 5 s picture, moving at once sound only
     assert.strictEqual(p.state(T0 + 4000), 'driving', 'stopped only a moment');
     assert.ok(p.picture(T0 + 5000));
     p.feed(0, T0 + 6000);
-    assert.ok(p.picture(T0 + 60000), 'a standing car that goes quiet stays parked');
+    assert.ok(p.picture(T0 + 11000), 'standing, its last answer 5 s old');
+    assert.strictEqual(p.state(T0 + 11001), 'unknown', 'a standing speed older than 5 s: the answers stopped, no picture (F250)');
+    for (let s = 7000; s <= 60000; s += 1000) p.feed(0, T0 + s);
+    assert.ok(p.picture(T0 + 60000), 'read every second while standing: parked');
     p.feed(12, T0 + 61000);
     assert.ok(!p.picture(T0 + 61000));
     assert.strictEqual(p.state(T0 + 61000 + 16000), 'unknown', 'a moving car that goes quiet is not known');

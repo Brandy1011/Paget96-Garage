@@ -378,10 +378,13 @@ class Shelf {
 
 const PARK_HOLD_MS = 5000;   // standing this long before the picture comes
 const SPEED_OLD_MS = 15000;  // a speed older than this, while not standing, is not known
+const STILL_OLD_MS = 5000;   // a standing speed older than this is not known (F250, I268): the car may have driven off
 const STILL_KMH = 1;
 /**
  * The picture shows only while the car stands, by its own speed, for PARK_HOLD_MS. No speed from the car means no
  * picture: the safe side. It goes the moment the car moves. Sound goes on either way.
+ * main.js reads the speed every second (a parked car notifies nothing that does not change, F275), so a standing
+ * speed older than STILL_OLD_MS means the car's answers stopped: the picture goes until they come back.
  */
 class Park {
     constructor(holdMs) { this.hold = isNum(holdMs) ? holdMs : PARK_HOLD_MS; this.speed = null; this.at = 0; this.still = 0; }
@@ -396,8 +399,8 @@ class Park {
     /** 'parked' (picture), 'driving' (sound only), 'unknown' (no speed: sound only). */
     state(t) {
         if (this.speed === null) return 'unknown';
-        // the car sends its speed when it changes: a standing car may go quiet, a moving one keeps sending
         if (this.speed >= STILL_KMH) return t - this.at > SPEED_OLD_MS ? 'unknown' : 'driving';
+        if (t - this.at > STILL_OLD_MS) return 'unknown';
         return t - this.still >= this.hold ? 'parked' : 'driving';
     }
     picture(t) { return this.state(t) === 'parked'; }
