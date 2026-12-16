@@ -14,7 +14,7 @@
  *   REGIONS                         { left, centre, right }: { x, y, w, h } on the panel
  *   draw(name, cv, f)               one region's picture on a canvas of its size
  *   f = { look: 'theme' | 'tiles', speed, speedUnit, limit, rpm, max, redline, cold: null | { rpm }, oil, coolant,
- *         outside, tempUnit, mode, modeClass: 'sport' | 'comfort' | 'eco' | null, attack (attackOf), tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
+ *         outside, tempUnit, mode, modeClass: 'sport' | 'comfort' | 'eco' | null, attack (attackOf), slam (gearSlam), tiles: [{ label, value, unit, warn, kind: 'arc' | 'bar' | 'num', k }], tyres }
  *         tyres: { p, target, unit, lowBy, temps: null | { FL, FR, RL, RR, unit } (shown in place of the pressures) }
  *   A value of null is not known: its row or tile is not drawn, never a made-up number.
  *
@@ -105,6 +105,7 @@ function right(cv, f) {
         cv.convex([m0, m1, m2], EMB);
     }
     T(cv, 'x1000 rpm', cx, cy + 126, 24, DIM, { align: 'center' });
+    if (f.slam) cv.arc(cx, cy, r - 18, r + 24, a0, a1, A(ICE, 0.55));     // a gear change between numbered gears
     // the red line reached (T317, I241): a dim red wash inside the ring and the word SHIFT, on at 98 % and off at 93 %
     if (f.attack) {
         cv.circle(cx, cy, r - 60, A(RED, 0.12));
@@ -119,6 +120,18 @@ function right(cv, f) {
 function attackOf(was, rpm, red) {
     if (!num(rpm) || !num(red) || red <= 0) return false;
     return was ? rpm >= red * 0.93 : rpm >= red * 0.98;
+}
+
+/**
+ * The gear slam (T317, I241): one 230 ms flash of the rev counter's ring on a change between two numbered gears only.
+ * A letter (P, R, N, or none) between them resets it, so P to 1 or R to 1 never flashes. st = { gear, until }, kept by the caller.
+ */
+const SLAM_MS = 230;
+function gearSlam(st, gear, t) {
+    const g = typeof gear === 'number' && gear > 0 && gear <= 10 ? gear : null;
+    if (g !== null && st.gear !== null && st.gear !== undefined && g !== st.gear) st.until = t + SLAM_MS;
+    st.gear = g;
+    return num(st.until) && t < st.until;
 }
 
 /** The drive mode's colour (T281, I212; T317, I241): sport red, comfort silver, eco and electric teal, else our blue. */
@@ -199,4 +212,4 @@ function draw(name, cv, f) {
     return cv;
 }
 
-module.exports = { draw, attackOf, modeColour, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };
+module.exports = { draw, attackOf, gearSlam, modeColour, REGIONS, CUTS, PANEL, MIN_TEXT, MIN_LINE, FLOOR_Y };

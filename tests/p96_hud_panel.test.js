@@ -152,3 +152,18 @@ console.log('ok   p96_hud panel: red-line attack with hysteresis, SHIFT under BM
     assert.notDeepStrictEqual(Buffer.from(a.d), Buffer.from(b.d), 'the mode name changes colour');
 }
 console.log('ok   p96_hud panel: the drive mode name in its colour');
+
+// T317 (I241): one 230 ms flash on a change between two numbered gears, never through P, R or N
+{
+    const st = { gear: null, until: 0 };
+    assert.strictEqual(D.gearSlam(st, 'P', 0), false);
+    assert.strictEqual(D.gearSlam(st, 1, 100), false, 'P to 1: no flash');
+    assert.strictEqual(D.gearSlam(st, 2, 1000), true, '1 to 2: flash');
+    assert.strictEqual(D.gearSlam(st, 2, 1200), true, 'still within 230 ms');
+    assert.strictEqual(D.gearSlam(st, 2, 1231), false, 'over after 230 ms');
+    assert.strictEqual(D.gearSlam(st, 'N', 2000), false);
+    assert.strictEqual(D.gearSlam(st, 3, 2100), false, 'N to 3: no flash');
+    const r = D.REGIONS.right, a = D.draw('right', new Canvas(r.w, r.h), f), b = D.draw('right', new Canvas(r.w, r.h), Object.assign({}, f, { slam: true }));
+    assert.notDeepStrictEqual(Buffer.from(a.d), Buffer.from(b.d), 'the ring flashes');
+}
+console.log('ok   p96_hud panel: gear slam only between numbered gears');
