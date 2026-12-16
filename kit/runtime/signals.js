@@ -109,6 +109,18 @@ function heldFor(iface) {
     g.skip();
     return true;
 }
+// Shown or hidden (T418, I364): mgu.js tells shown(bool) when a screen or widget of the app comes or goes. A watch made
+// with opts.hiddenPoll false skips its pollMs re-reads while the app is hidden and reads once when it is shown again;
+// every other watch polls as before (an app that records in the background needs its reads). Unknown counts as shown.
+let appShown = true;
+const showWaiters = new Set();
+function shown(on) {
+    if (on === undefined) return appShown;
+    const was = appShown;
+    appShown = !!on;
+    if (appShown && !was) showWaiters.forEach((fn) => { try { fn(); } catch (e) { /* the next poll reads again */ } });
+    return appShown;
+}
 /** How many watches this app has on an interface now. */
 const watching = (iface) => watched.get(iface) || 0;
 // A cap on held registrations (F446 b): a page that watches again each time it opens, and never shuts the old watch,
@@ -127,6 +139,9 @@ const onCount = new WeakMap();  // proxy -> { name: count }
  * opts.pollMs: also re-read those fields that often while the provider is available - for
  * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes). Paused while the sleep
  * guard holds (sleep.js), read again once it lets go.
+ * opts.hiddenPoll false: those re-reads also pause while the app is hidden (shown(false)), one read when shown again.
+ * No getter read goes while the watch is still being set up (T418: a provider available at once read every field
+ * before each subscription was made, and again after): the first read goes once every field is subscribed.
  */
 async function watch(iface, instance, handlers, log, opts) {
     const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
@@ -144,9 +159,9 @@ async function watch(iface, instance, handlers, log, opts) {
         const cfg = loadConfig(iface);
         const p = await nativeTick(() => someip.buildProxy(cfg, String(instance)).then((px) => px.init().then(() => px)));
         res.proxy = p;
-        let poll = null, down = false;
+        let poll = null, down = false, settingUp = true, onShown = null;
         // (the poll stopped too: it went on asking a proxy that was shut down)
-        res.shutdown = () => { down = true; uncount(); live.delete(res); wakeWatch(); if (poll) { clearInterval(poll); poll = null; } return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {}); };
+        res.shutdown = () => { down = true; uncount(); live.delete(res); wakeWatch(); if (poll) { clearInterval(poll); poll = null; } if (onShown) showWaiters.delete(onShown); return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {}); };
         const fields = Object.keys(handlers || {});
         // One read per field in flight: a hanging provider stacked a read every pollMs (3 at 1000 ms). The provider
         // going away starts a new round: an answer from before then is dropped, and a read may go again at once (F324).
@@ -174,15 +189,15 @@ async function watch(iface, instance, handlers, log, opts) {
         };
         const fetchAll = () => fields.forEach(fetchOne);
         // one field, now, with the same one-read-in-flight rule (Car.fastRpm asks the engine speed this way)
-        res.read = (f) => (res.available && !down && !heldFor(iface) ? fetchOne(f) : Promise.resolve(false));
+        res.read = (f) => (res.available && !down && !settingUp && !heldFor(iface) ? fetchOne(f) : Promise.resolve(false));
         // on demand, the same re-read: a parked car notifies nothing that does not change (F275)
-        res.refresh = () => { if (res.available && !down && !heldFor(iface)) setImmediate(fetchAll); };
+        res.refresh = () => { if (res.available && !down && !settingUp && !heldFor(iface)) setImmediate(fetchAll); };
         await nativeTick(() => {
             try {
                 return p.subscribeToAvailability((a) => {
                     if (res.available && !a) round++;
                     res.available = !!a;
-                    if (a) setImmediate(fetchAll);
+                    if (a && !settingUp) setImmediate(fetchAll);
                 });
             } catch (e) { return null; /* older binding */ }
         });
@@ -193,14 +208,23 @@ async function watch(iface, instance, handlers, log, opts) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
-        if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
+        settingUp = false;
+        if (p.isAvailable && p.isAvailable()) res.available = true;
+        if (res.available && !down) fetchAll();
         if (!down) { live.add(res); wakeWatch(); }
         if (opts && opts.pollMs && !down) {
             const Sleep = require('./sleep');
             const g = iface === Sleep.IFACE || iface === Sleep.POWER_IFACE ? null : sleepGuard(log);
+            const whenShown = opts.hiddenPoll === false;
+            let skipped = false;
+            if (whenShown) {
+                onShown = () => { if (skipped && res.available && !down) { skipped = false; setImmediate(fetchAll); } };
+                showWaiters.add(onShown);
+            }
             poll = setInterval(() => {
                 if (!res.available) return;
                 if (g && g.held()) { g.skip(); return; }
+                if (whenShown && !appShown) { skipped = true; return; }
                 setImmediate(fetchAll);
             }, opts.pollMs);
         }
@@ -282,5 +306,5 @@ function onAvailable(p, fn, log) {
         .then(() => { if (p.isAvailable && p.isAvailable()) tell(true); });
 }
 
-module.exports = { MAX_WATCHES, MAX_ON, watch, watching, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, found, watchFound,
+module.exports = { MAX_WATCHES, MAX_ON, watch, watching, shown, live: () => live.size, _wakeCheck: wakeCheck, _woke: woke, found, watchFound,
     _foundFrom: (f) => { foundFile = f; foundMap = null; }, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };

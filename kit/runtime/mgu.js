@@ -893,6 +893,13 @@ async function runInner(impl) {
     ui.display = display;
     widget.gpuShown = () => display.active();
     display.frontCcu(require('./signals'));
+    // shown: a screen of the app or one of its widgets is on (signals.js pauses the re-reads that asked for it, T418)
+    const tellShown = () => {
+        const on = Object.keys(ui._visible).some((k) => ui._visible[k]) || widget.active();
+        try { require('./signals').shown(on); } catch (e) { log.warn('signals shown: ' + e); }
+    };
+    ui.onVisible(tellShown);
+    widget.onChange(tellShown);
     let initDone = null;
     const initialized = new Promise((res) => { initDone = res; });
     const ctx = {
