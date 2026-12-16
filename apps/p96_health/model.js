@@ -167,6 +167,31 @@ const STATUS_BITS = [
 const statusWords = (b) => STATUS_BITS.filter((s, i) => b & (1 << i));
 
 /**
+ * What an identifier we have no name for is, by its range in ISO 14229-1 (annex C, T290): { text, own }. own: in a
+ * range the car maker or the supplier fills as they like, so only BMW's own tables could say more.
+ */
+const DID_RANGES = [
+    [0x0000, 0x00FF, 'reserved by ISO'], [0x0100, 0xA5FF, 'BMW\'s own', 1], [0xA600, 0xA7FF, 'for the law'],
+    [0xA800, 0xACFF, 'BMW\'s own', 1], [0xAD00, 0xAFFF, 'for the law'], [0xB000, 0xB1FF, 'BMW\'s own', 1],
+    [0xB200, 0xBFFF, 'for the law'], [0xC000, 0xC2FF, 'BMW\'s own', 1], [0xC300, 0xCEFF, 'for the law'],
+    [0xCF00, 0xEFFF, 'BMW\'s own', 1], [0xF000, 0xF00F, 'trailer network'], [0xF010, 0xF0FF, 'BMW\'s own', 1],
+    [0xF100, 0xF17F, 'BMW\'s identification', 1], [0xF180, 0xF19F, 'identification'], [0xF1A0, 0xF1EF, 'BMW\'s identification', 1],
+    [0xF1F0, 0xF1FF, 'supplier\'s identification', 1], [0xF200, 0xF2FF, 'periodic data'], [0xF300, 0xF3FF, 'defined while running'],
+    [0xF400, 0xF4FF, 'OBD PID'], [0xF500, 0xF5FF, 'OBD data'], [0xF600, 0xF6FF, 'OBD monitor'], [0xF700, 0xF7FF, 'OBD data'],
+    [0xF800, 0xF8FF, 'OBD info type'], [0xF900, 0xF9FF, 'tachograph'], [0xFA00, 0xFA0F, 'airbag deployment'],
+    [0xFA10, 0xFAFF, 'safety systems'], [0xFB00, 0xFCFF, 'reserved by ISO'], [0xFD00, 0xFEFF, 'supplier\'s own', 1],
+    [0xFF00, 0xFF00, 'UDS version'], [0xFF01, 0xFFFF, 'reserved by ISO'],
+];
+function didRange(did) {
+    if (typeof did !== 'number' || did < 0 || did > 0xFFFF) return null;
+    const r = DID_RANGES.filter((x) => did >= x[0] && did <= x[1])[0];
+    const hx = ('0' + (did & 0xFF).toString(16).toUpperCase()).slice(-2);
+    // an OBD identifier names its PID, monitor or info type in the low byte, as a scan tool shows it
+    const text = r[2] === 'OBD PID' || r[2] === 'OBD monitor' || r[2] === 'OBD info type' ? r[2] + ' ' + hx : r[2];
+    return { text: text, own: !!r[3] };
+}
+
+/**
  * A fault's details as the unit kept them (diaglink.js readContext) in rows for the freeze frame block: { rows, wide }.
  * One record with values: its id and its bytes two by two (two columns). More records, or one that was refused or
  * not answered: one line each (wide), its id and its first bytes, a refusal with its code, silence as no answer (I414).
@@ -175,14 +200,16 @@ function contextRows(c) {
     const hex = (a) => a.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join(' ');
     const id4 = (n) => ('000' + n.toString(16).toUpperCase()).slice(-4);
     const recs = (c && c.records) || [], s = c && c.snapshot;
+    // the identifier's ISO 14229 range after it (T290), as we have no names for them
+    const rg = (did) => { const r = didRange(did); return r ? ', ' + r.text : ''; };
     if (recs.length > 1 || (recs.length === 1 && !s)) {
         return { wide: true, rows: recs.map((r) => (r.refused != null ? ['Record ' + r.record, 'refused (' + hex([r.refused]) + ')']
             : r.silent ? ['Record ' + r.record, 'no answer']
-                : ['Record ' + r.record + (r.did != null ? ', id ' + id4(r.did) : ''), r.data.length ? hex(r.data.slice(0, 8)) + (r.data.length > 8 ? ' ...' : '') : 'no values'])) };
+                : ['Record ' + r.record + (r.did != null ? ', id ' + id4(r.did) + rg(r.did) : ''), r.data.length ? hex(r.data.slice(0, 8)) + (r.data.length > 8 ? ' ...' : '') : 'no values'])) };
     }
     const rows = [];
     if (s) {
-        rows.push(['Record ' + s.record, 'id ' + id4(s.did)]);
+        rows.push(['Record ' + s.record + rg(s.did), 'id ' + id4(s.did)]);
         for (let i = 0; i < s.data.length && rows.length < 8; i += 2) rows.push(['Bytes ' + (i + 1) + '-' + (i + 2), hex(s.data.slice(i, i + 2))]);
     }
     return { rows: rows };
@@ -1082,7 +1109,7 @@ module.exports = {
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,
     derive, CAPS, ALL_CAPS, has, found, pagesFor, CHARGING_PAGE, HEADUNIT_PAGE,
-    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, byUnit, listOf,
+    DAY, WEEK, UNITS, unitName, parseDtcReply, parsePermanent, faultState, statusWords, contextRows, didRange, byUnit, listOf,
     fkey, addScan, scanSummary, markCleared, historyRows, EVENT_WORDS,
     batteryVerdict, restCharge, startVerdict,
     CBS, RESETTABLE, parseWay, parseDue, dueMonth, cbsItems, fmtThousands, distText, resettableNow, resetRequest, OURS, REMIND_KM, ourItems, engineKnownOff, engineKmSince, PARTS, partsFor,

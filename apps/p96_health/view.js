@@ -339,7 +339,8 @@ function faultDetail(cv, S, V, A, t, rx, rw) {
     } else if (snap && snap.rows && snap.rows.length) {
         snap.rows.slice(0, 8).forEach((r, i) => {
             const cw = (X1 - 24 - fx) / 2, cx = fx + (i % 2) * cw, cy = TOP + 210 + Math.floor(i / 2) * 34;
-            cv.text(r[0], cx, cy, 16, C.dim, { literal: true });
+            const vw = Math.ceil(cv.textWidth(r[1], 17, { font: 'bold' }));
+            UI.fitText(cv, r[0], cx, cy, 16, C.dim, { literal: true }, Math.max(80, cw - (i % 2 ? 0 : 24) - vw - 12));
             cv.text(r[1], cx + cw - (i % 2 ? 0 : 24), cy, 17, C.text, { font: 'bold', align: 'right', literal: true });
         });
     } else cv.text(d.mem === 'perm' ? 'Permanent faults carry no freeze frame here.' : V.context && V.context.failed ? 'Not read: no answer. Open it again to retry.' : 'The unit kept no freeze frame for it.', fx, TOP + 208, 17, C.dim, { literal: true });

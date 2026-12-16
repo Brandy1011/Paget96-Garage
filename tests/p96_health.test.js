@@ -683,10 +683,22 @@ test('fault details: every snapshot record (at most 8, 3 s each), refusals and s
     assert.deepStrictEqual(c.snapshot, c.records[0], 'the freeze frame is the first record with values');
     const w = M.contextRows(c);
     assert.ok(w.wide);
-    assert.deepStrictEqual(w.rows, [['Record 1, id 400A', '01 11'], ['Record 2, id 400A', '02 12'], ['Record 3', 'refused (31)'], ['Record 4', 'no values'], ['Record 5', 'no answer']]);
+    assert.deepStrictEqual(w.rows, [['Record 1, id 400A, BMW\'s own', '01 11'], ['Record 2, id 400A, BMW\'s own', '02 12'], ['Record 3', 'refused (31)'], ['Record 4', 'no values'], ['Record 5', 'no answer']]);
     const one = M.contextRows({ records: [c.records[0]], snapshot: c.records[0] });
     assert.ok(!one.wide);
-    assert.deepStrictEqual(one.rows, [['Record 1', 'id 400A'], ['Bytes 1-2', '01 11']], 'one record: its bytes two by two, as before');
+    assert.deepStrictEqual(one.rows, [['Record 1, BMW\'s own', 'id 400A'], ['Bytes 1-2', '01 11']], 'one record: its bytes two by two, as before');
+    // T290: an identifier we have no name for, by its ISO 14229 range
+    assert.deepStrictEqual(M.didRange(0x400A), { text: 'BMW\'s own', own: true });
+    assert.strictEqual(M.didRange(0xF190).text, 'identification');
+    assert.strictEqual(M.didRange(0xF40C).text, 'OBD PID 0C');
+    assert.strictEqual(M.didRange(0xF802).text, 'OBD info type 02');
+    assert.strictEqual(M.didRange(0xFD10).text, 'supplier\'s own');
+    assert.strictEqual(M.didRange(0xFF00).text, 'UDS version');
+    assert.strictEqual(M.didRange(0x0042).text, 'reserved by ISO');
+    assert.strictEqual(M.didRange(0xA650).text, 'for the law');
+    assert.strictEqual(M.didRange(null), null);
+    assert.strictEqual(M.didRange(0x10000), null);
+    for (let d = 0; d <= 0xFFFF; d += 0x37) assert.ok(M.didRange(d), 'every identifier has a range: ' + d.toString(16));
     assert.deepStrictEqual(M.contextRows({ records: [], snapshot: null }).rows, []);
     const many = [];
     for (let i = 0; i < 12; i++) many.push(i);
@@ -702,8 +714,8 @@ test('fault details: every snapshot record (at most 8, 3 s each), refusals and s
     for (let i = 1; i <= 6; i++) recs.push({ record: i, did: 0x400A, data: [i, 0x10] });
     const tc = textCanvas(), A = new Proxy({}, { get: () => () => {} });
     VIEW.draw(tc.cv, S, { page: 1, mode: 'main', mem: 'fault', first: 0, detail: d, context: M.contextRows({ records: recs, snapshot: recs[0] }) }, A, 0);
-    assert.ok(tc.texts.indexOf('Record 3, id 400A') >= 0 && tc.texts.indexOf('03 10') >= 0, 'a record on its line');
-    assert.ok(tc.texts.indexOf('and 3 more records') >= 0 && tc.texts.indexOf('Record 4, id 400A') < 0, tc.texts.join(' | '));
+    assert.ok(tc.texts.indexOf('Record 3, id 400A, BMW\'s own') >= 0 && tc.texts.indexOf('03 10') >= 0, 'a record on its line');
+    assert.ok(tc.texts.indexOf('and 3 more records') >= 0 && !tc.texts.some((x) => /^Record 4/.test(x)), tc.texts.join(' | '));
 });
 test('clear goes to each ticked unit, never to all units at once; readiness reads only 01 01 / 01 41', async () => {
     const sent = [];
