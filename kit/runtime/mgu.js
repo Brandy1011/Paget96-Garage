@@ -202,6 +202,7 @@ class Settings {
         this.driver = null;                     // the driver profile (setDriver), none known yet
         for (const s of this.schema) this.values[s.key] = s.default;
         if (this.memoryOnly) return;
+        if (!fs.existsSync(this.file)) this._restoreFile();
         try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
         // "aliases": { old value: new value } - a value saved before the setting's values were renamed
         for (const s of this.schema) {
@@ -252,6 +253,24 @@ class Settings {
             const v = this.get(k);
             if (JSON.stringify(v) !== JSON.stringify(before[i])) this.listeners.forEach((fn) => { try { fn(k, v); } catch (e) { log.error(e); } });
         });
+    }
+    /**
+     * Settings kept across a reinstall (F205): the stock crash ladder or an install by another route wipes the app's
+     * data folder. With no settings.json yet, a settings.restore.json in the data folder or the app folder above it
+     * (put there by the user or a deploy) becomes the saved settings once, and is renamed settings.restore.used.json
+     * so a later reset is not undone by it.
+     */
+    _restoreFile() {
+        for (const dir of [DATA_DIR, path.dirname(DATA_DIR)]) {
+            const f = path.join(dir, 'settings.restore.json');
+            let v;
+            try { v = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { continue; }
+            if (!v || typeof v !== 'object' || Array.isArray(v)) { log.warn('settings restore: ' + f + ' is not an object, left out'); continue; }
+            try { Settings.writeWhole(this.file, JSON.stringify(v, null, 1)); } catch (e) { log.warn('settings restore: ' + e); return; }
+            try { fs.renameSync(f, path.join(dir, 'settings.restore.used.json')); } catch (e) { /* read-only: settings.json is there now */ }
+            log.info('settings restored from ' + f + ' (' + Object.keys(v).length + ' keys)');
+            return;
+        }
     }
     /** Leave memory-only (safe mode, started normally again): the saved settings back. */
     load() {
