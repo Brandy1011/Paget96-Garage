@@ -15,7 +15,7 @@
  * writes (2E), I/O control (2F), routines (31), downloads (34-37), tester present (3E), DTC
  * settings (85), any functional request but 22 F1 50, and a physical request to 0xDF.
  *
- * It also paces: one request at a time and at least gapMs between two (25 ms), a 1 s pause after a
+ * It also paces: one request at a time (two in the trial below) and at least gapMs between two (25 ms), a 1 s pause after a
  * unit answers busy (NRC 21), and a unit that didn't answer silentAfter requests in a row is held back
  * (asleep, or not there): until wake(address), only one request in RETRY_MIN_MS goes to it, the gap doubling up
  * to RETRY_MAX_MS, and its first answer lets everything through again. Before, a held unit was asked again only
@@ -26,6 +26,12 @@
  * the same refusal back without sending (I135; a page polling ten identifiers a unit lacks sent ten requests a
  * second for nothing). A wake of the unit or of the car forgets the refusals. engine(rpm), fed the engine speed,
  * probes every held unit at once when the engine starts (I365).
+ * Two lanes, a trial an app turns on with opts.lanes 2 (I398, T451; off by default, simulated only, never measured on
+ * a car): a second request may go while one is out, to another unit, never two to one unit and never beside the scan
+ * of all units, at least gapMs after the first; replies are told apart by the answering unit (diag.js). After
+ * TRIAL_REPLIES overlapped replies the trial counts as proven (trial.state 'proven'); it ends for good, until the app
+ * starts again, when the link says busy with two out, a unit that had answered gives no answer with two out, or the
+ * transport refuses or errs with two out (neither names its request, so it may end both). trial = { lanes, state, replies, why }.
  * stats: requests sent, replies and the time they took (ms / timed), ones without an answer (missed),
  * refused requests (blocked).
  *
@@ -49,6 +55,7 @@ const REFUSED_MS = 30000;             // an identifier refused as out of range: 
 // sees every reply, so one may be another app's (F244)
 const REFUSE_STRIKES = 3;
 const ENGINE_RUN_RPM = 400;           // engine(rpm): at or above this the engine runs (kit/runtime/car.js reads lower as stopped)
+const TRIAL_REPLIES = 40;             // two lanes (opts.lanes 2): overlapped replies before the trial counts as proven
 const DISCOVER = Object.freeze([0xF1, 0x50]);
 const LINKS = new WeakMap();          // ReadOnlyDiag -> its Diag, out of reach of the app
 
@@ -68,7 +75,6 @@ function check(target, sid, data, functional) {
     }
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** ms on a steady clock: pacing on the wall clock stalled every read for as long as a clock set back went back (F306). */
 function steady() { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; }
 
@@ -88,10 +94,19 @@ class ReadOnlyDiag {
         this.retry = {};              // address -> { at, gap }: when a held unit may be probed next (this.now())
         this.refused = {};            // 'address:DID' -> { until, uds }: refused as out of range, given back until then
         this.stats = { sent: 0, replies: 0, missed: 0, silent: 0, blocked: 0, ms: 0, timed: 0 };
-        this.chain = Promise.resolve();
+        this.jobs = [];               // requests waiting their turn: { fn, gen, target, resolve, reject, overlap }
+        this.running = new Set();     // requests on the link now (one, or two in the trial)
+        this.waking = null;           // the timer that starts the next request once the gap has passed
         this.now = (opts && opts.now) || steady;   // the clock the pacing goes by, never the wall clock
         this.next = 0;                // the earliest time (this.now()) the next request may go
         this.gen = 0;                 // cancel() counts it up: older queued requests are dropped
+        this.answered = {};           // address -> true: the unit answered at least once (the trial's guard)
+        // the two lane trial (opts.lanes 2, see the top of this file): state 'trial', 'proven' after TRIAL_REPLIES
+        // overlapped replies, 'off' until restart; replies = overlapped replies so far; why = what ended it
+        this.trial = { lanes: opts && opts.lanes === 2 ? 2 : 1, state: opts && opts.lanes === 2 ? 'trial' : 'off', replies: 0, why: '' };
+        // a transport rejection or error names no request: with two out it may end both, so the trial ends
+        const shared = (what) => () => { if (this.running.size > 1) this.endTrial('the transport ' + what + ' with two requests out'); };
+        if (typeof diag.on === 'function') { diag.on('tasReject', shared('refused a request')); diag.on('tasError', shared('reported an error')); }
         // units that went quiet with the car are asked again once it is in use
         diag.sleep.onWake(() => this.wake());
     }
@@ -138,20 +153,36 @@ class ReadOnlyDiag {
     }
 
     /** Drop every request still waiting in the queue: they resolve with undefined (not sent), not null. */
-    cancel() { this.gen++; }
+    cancel() {
+        this.gen++;
+        const dropped = this.jobs.splice(0);
+        if (this.waking) { clearTimeout(this.waking); this.waking = null; }
+        dropped.forEach((j) => j.resolve(undefined));
+        this.pump();
+    }
 
     /** Physical request (kit/dids.js calls this): the unit's reply bytes, or null. */
     physical(target, sid, data, timeoutMs, accept) {
         const d = Array.isArray(data) ? data.slice() : data;          // checked = sent: no change after the check
         try { check(target, sid, d, false); } catch (e) { return this.blocked(e); }
         if (this.silent(target) && !this.probeDue(target)) return Promise.resolve(null);
-        return this.queue(async () => {
+        return this.queue(async (job) => {
+            const diag = LINKS.get(this);
             // parked and left: not sent, and no miss of the unit's
-            if (LINKS.get(this).sleep.held()) { LINKS.get(this).sleep.skip(); return null; }
+            if (diag.sleep.held()) { diag.sleep.skip(); return null; }
             this.stats.sent++;
-            const t0 = this.now();
-            const uds = await LINKS.get(this).physical(target, sid, d, timeoutMs || 1500, accept);
+            const t0 = this.now(), busy0 = diag.busy;
+            const uds = await diag.physical(target, sid, d, timeoutMs || 1500, accept);
             if (uds) { this.stats.ms += this.now() - t0; this.stats.timed++; }
+            if (job.overlap) {
+                if (diag.busy > busy0) this.endTrial('the link said busy with two requests out');
+                else if (!uds && this.answered[target]) this.endTrial('unit ' + hex(target) + ', which had answered, gave no answer with two requests out');
+                else if (uds && this.trial.state === 'trial' && ++this.trial.replies >= TRIAL_REPLIES) {
+                    this.trial.state = 'proven';
+                    this.log.info('two lane reads: ' + TRIAL_REPLIES + ' overlapped replies, kept on');
+                } else if (uds && this.trial.state === 'proven') this.trial.replies++;
+            }
+            if (uds) this.answered[target] = true;
             if (!uds) {
                 this.stats.missed++;
                 this.misses[target] = (this.misses[target] || 0) + 1;
@@ -163,7 +194,7 @@ class ReadOnlyDiag {
             this.stats.replies++;
             if (uds[0] === 0x7F && uds[2] === 0x21) this.next = Math.max(this.next, this.now() + 1000);      // busy: give it a second
             return uds;
-        });
+        }, target);
     }
 
     /** One identifier from one unit: its reply (positive 62 or refusal 7F 22), or null. */
@@ -208,7 +239,7 @@ class ReadOnlyDiag {
             });
             this.stats.replies += out.size;
             return out;
-        });
+        }, ALL);
     }
 
     blocked(e) {
@@ -217,20 +248,62 @@ class ReadOnlyDiag {
         return Promise.reject(e);
     }
 
-    /** Run fn after the requests before it, at least gapMs after the last one ended. */
-    queue(fn) {
-        const gen = this.gen;
-        const run = async () => {
-            if (gen !== this.gen) return undefined;
-            const wait = Math.max(0, this.next - this.now());
-            if (wait) await sleep(wait);
-            if (gen !== this.gen) return undefined;
-            try { return await fn(); } finally { this.next = Math.max(this.next, this.now() + this.gapMs); }
+    /** How many requests may be on the link at once now: 2 only while the two lane trial runs and was not ended. */
+    lanesNow() { return this.trial.lanes === 2 && this.trial.state !== 'off' ? 2 : 1; }
+
+    /** Ends the two lane trial until the app starts again (one request at a time from then on). */
+    endTrial(why) {
+        const tr = this.trial;
+        if (tr.lanes !== 2 || tr.state === 'off') return;
+        tr.state = 'off'; tr.why = why;
+        this.log.info('two lane reads off until restart: ' + why + ' (' + tr.replies + ' overlapped replies before)');
+    }
+
+    /**
+     * Run fn(job) after the requests before it, at least gapMs after the last one ended (and after the last one
+     * started). One lane: strictly in turn. Two lanes (the trial): a second request may go while one is out, never to
+     * the same unit and never beside the scan of all units; each unit's requests keep their order.
+     */
+    queue(fn, target) {
+        return new Promise((resolve, reject) => {
+            this.jobs.push({ fn, gen: this.gen, target, resolve, reject, overlap: false });
+            this.pump();
+        });
+    }
+
+    pump(waited) {
+        if (this.waking) return;
+        while (this.running.size < this.lanesNow() && this.jobs.length) {
+            let i = 0;
+            if (this.running.size) {
+                const busy = new Set(Array.from(this.running, (j) => j.target));
+                i = -1;
+                for (let k = 0; k < this.jobs.length; k++) {
+                    const t = this.jobs[k].target;
+                    if (t === ALL || busy.has(ALL)) break;           // the scan of all units goes alone, in its turn
+                    if (!busy.has(t)) { i = k; break; }
+                }
+                if (i < 0) return;
+            }
+            // the wait is taken once: a clock that stands still (tests) or a gap that moved meanwhile never stalls it
+            const wait = waited ? 0 : this.next - this.now();
+            if (wait > 0) { this.waking = setTimeout(() => { this.waking = null; this.pump(true); }, wait); return; }
+            waited = false;
+            this.start(this.jobs.splice(i, 1)[0]);
+        }
+    }
+
+    start(job) {
+        if (this.running.size) { job.overlap = true; this.running.forEach((j) => { j.overlap = true; }); }
+        this.running.add(job);
+        this.next = Math.max(this.next, this.now() + this.gapMs);
+        const end = () => {
+            this.running.delete(job);
+            this.next = Math.max(this.next, this.now() + this.gapMs);
+            this.pump();
         };
-        const p = this.chain.then(run, run);
-        this.chain = p.catch(() => {});
-        return p;
+        Promise.resolve().then(() => job.fn(job)).then((v) => { end(); job.resolve(v); }, (e) => { end(); job.reject(e); });
     }
 }
 
-module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, REFUSE_STRIKES, ENGINE_RUN_RPM };
+module.exports = { ReadOnlyDiag, check, READ, NRC, MAX_DIDS, RETRY_MIN_MS, RETRY_MAX_MS, REFUSED_MS, REFUSE_STRIKES, ENGINE_RUN_RPM, TRIAL_REPLIES };
