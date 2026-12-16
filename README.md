@@ -117,6 +117,9 @@ Apps still being built are listed there as offers: the Store shows them as Pendi
 An app's title and description in other languages come from `tools/catalog_texts/<language>.json` (Russian today); a
 Store that knows them shows them in the car's language, others show the English.
 
+Something does not install, a tile is gone after a software update, or the car does not answer?
+[docs/HELP.md](docs/HELP.md) has the common Store and head unit problems with what to do.
+
 **Usage statistics.** Every app's Settings has Statistics, Share usage statistics, Off by default. Its note says what
 would be counted (which Garage apps are installed, their versions, iDrive 7 or 8; never the VIN, location, driving data
 or faults). Nothing is sent today, On or Off: there is no place to send counts yet, so the switch only keeps your choice.
