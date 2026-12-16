@@ -34,4 +34,14 @@ h2[S].actualSteeringAngleDriverNoCRC({ actualValueSteeringAngleDriver: 3000 });
 assert.ok(Math.abs(bus2.get('steer') - 500 * 0.04395) < 1e-9, 'the first name keeps it');
 h2[S].ActualSteeringAngleDriver({ actualValueSteeringAngleDriver: 65535 });
 assert.strictEqual(bus2.get('steer'), null, '65535 is no value');
-console.log('ok   bus: pedal, boost, g, freshness, steering under both names');
+// T637: no engine runs below 400 rpm, as the kit's car.js; a hybrid's run-down value (160 rpm) reads as stopped
+const h3 = {};
+const bus3 = Bus.start({ signals: { watch: (i, inst, handlers) => { h3[i] = Object.assign(h3[i] || {}, handlers); return Promise.resolve({}); } } }, null, ['rpm']);
+const E = h3['de.bmw.infotainment.vehicle.CDS'] || h3[Object.keys(h3).find((k) => h3[k].statusEngineSpeed2)];
+E.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 640 });
+assert.strictEqual(bus3.get('rpm'), 0, '160 rpm after a hybrid engine stops is 0');
+E.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 3200 });
+assert.strictEqual(bus3.get('rpm'), 800, '800 rpm idle stays');
+E.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 65535 });
+assert.strictEqual(bus3.get('rpm'), null, '65535 is no value');
+console.log('ok   bus: pedal, boost, g, freshness, steering under both names, rpm floor');
