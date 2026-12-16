@@ -110,6 +110,16 @@ test('a speed that stalls a second during a run does not move the crossing onto 
     assert(Math.abs(old.result['60-100'] - (40 / 3.6) / 5) > 0.3, 'without the speed\'s age the crossing lands on the jump (the bug)');
 });
 
+test('0 to 60 mph is timed beside 0 to 100 km/h and listed when the speed shows in mph (T277)', () => {
+    assert.deepStrictEqual(M.splitsFor(402, null, { mph: true }).map((s) => s.key), ['0-60mph', '0-100', '60-100', 'd201', 'd402']);
+    assert.strictEqual(M.splitsFor(402, null, { mph: true })[0].label, '0 - 60 mph');
+    const d = [];
+    launch(new RunLog({ length: () => 402, onDone: (r) => d.push(r) }), { acc: 5 });
+    near(d[0].result['0-60mph'], tSpeed(60 * 1.609344, 5), 0.02, '0-60 mph');
+    near(d[0].result['0-100'], tSpeed(100, 5), 0.02, '0-100 still');
+    near(M.flatTime('0-60mph', d[0].result['0-60mph'], 0), d[0].result['0-60mph'], 0.001, 'flat 0-60 mph on a flat road');
+});
+
 test('201 m and 1/2 mile run lengths end where they should', () => {
     const d = [];
     launch(new RunLog({ length: () => 201, onDone: (r) => d.push(r) }), { acc: 5 });

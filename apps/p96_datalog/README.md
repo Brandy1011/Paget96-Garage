@@ -282,7 +282,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/read-the-result.gif" width="400" alt="Read the result"></td>
-<td><b>3. Read the result</b><br><br>Runs shows the last run big, with 0 to 100 km/h, 60 to 100 km/h, 201 m, the trap speed and your reaction.<br><br>The list on the right has every run of today, the best one marked.<br><br><b>Lifting off before the line ends the run early.</b></td>
+<td><b>3. Read the result</b><br><br>Runs shows the last run big, with 0 to 100 km/h, 60 to 100 km/h, 201 m, the trap speed and your reaction (and 0 to 60 mph first when Units shows mph).<br><br>The list on the right has every run of today, the best one marked.<br><br><b>Lifting off before the line ends the run early.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/start-lights.gif" width="400" alt="Start lights"></td>

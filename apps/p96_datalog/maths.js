@@ -42,9 +42,11 @@ function ownWindow(from, to) {
 /**
  * The splits of a run of `length` (201, 402, 804 or 1000): speed windows in km/h and distances in metres, in the
  * shape kit/run_timer.js takes. `own`: the driver's speed window [from, to] (ownWindow), timed as the split
- * 'own'. The run ends when every split is done or the car slows down.
+ * 'own'. The run ends when every split is done or the car slows down. opts.mph: 0 to 60 mph first (T277); the timer
+ * always times it, the screen lists it when the speed shows in mph.
  */
-function splitsFor(length, own) {
+const MPH_60 = 60 * 1.609344;
+function splitsFor(length, own, opts) {
     const out = [
         { key: '0-100', label: '0 - 100 km/h', from: 0, to: 100 },
         { key: '60-100', label: '60 - 100 km/h', from: 60, to: 100 },
@@ -58,6 +60,7 @@ function splitsFor(length, own) {
     if (length >= 1000) out.push({ key: 'd1000', label: '1000 m', dist: 1000 });
     const w = own ? ownWindow(own[0], own[1]) : null;
     if (w && !(w[0] === 100 && w[1] === 200 && length >= 804)) out.push({ key: 'own', label: w[0] + ' - ' + w[1] + ' km/h', from: w[0], to: w[1] });
+    if (opts && opts.mph) out.unshift({ key: '0-60mph', label: '0 - 60 mph', from: 0, to: MPH_60 });
     return out;
 }
 /** The key of the run's own distance ('d402'). */
@@ -384,7 +387,7 @@ class SlopeMeter {
  */
 function flatTime(key, raw, grade, own) {
     if (typeof raw !== 'number' || !(raw > 0) || typeof grade !== 'number' || !isFinite(grade)) return null;
-    const sp = splitsFor(1000, own).filter((x) => x.key === key)[0];
+    const sp = splitsFor(1000, own, { mph: true }).filter((x) => x.key === key)[0];
     if (!sp) return null;
     if (sp.dist) {
         const a = 2 * sp.dist / (raw * raw), af = a + G * grade;

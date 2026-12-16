@@ -66,7 +66,7 @@ class RunLog {
         this.len = this.length();
         this.ro = this.rollout();
         this.win = this.window();
-        this.timer = new RunTimer(M.splitsFor(this.len, this.win), {
+        this.timer = new RunTimer(M.splitsFor(this.len, this.win, { mph: true }), {
             rollout: this.ro,
             onLaunch: () => this._launch(),
             onDone: (r) => this._done(r),

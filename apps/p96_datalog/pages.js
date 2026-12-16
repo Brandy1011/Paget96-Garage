@@ -87,7 +87,7 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 function units(m) {
     const u = UNITS.of(m.setting('units')), imp = u.imperial;
     return {
-        imp: imp,
+        imp: imp, mph: !!u.miles,
         speed: u.speed, speedU: u.speedU,
         press: u.press, pressU: u.pressU, pressD: u.pressD,
         temp: u.temp, tempU: u.tempU,
@@ -618,7 +618,7 @@ function withFlat(run, key, raw) {
 /** The splits of a run as rows [label, value text]. fit: the rows the card has room for (optional). */
 function splitRows(run, U, fit) {
     const rows = [];
-    M.splitsFor(run ? run.length : 402, run ? run.window : null).forEach((s) => {
+    M.splitsFor(run ? run.length : 402, run ? run.window : null, { mph: U.mph }).forEach((s) => {
         if (run && s.key === M.finalKey(run.length)) return;
         const raw = run && run.result ? run.result[s.key] : null;
         rows.push([s.label, withFlat(run, s.key, raw)]);
@@ -678,7 +678,7 @@ function runCard(cv, m, x, y, w, h, run, opts) {
         if (i < rows.length - 1) cv.fillRect(x + 20, ry + pitch / 2 - 2, w - 40, 1, C.hair);
     });
     if (running) {
-        const live = log.live().result, done = M.splitsFor(len, log.win).filter((s) => isNum(live[s.key]));
+        const live = log.live().result, done = M.splitsFor(len, log.win, { mph: U.mph }).filter((s) => isNum(live[s.key]));
         done.forEach((s, i) => {
             const ry = top + i * 38;
             ltext(cv, s.label, x + 20, ry, 18, C.dim);
@@ -1418,7 +1418,7 @@ function pageCompare(cv, m) {
     if (hasCorr) rows.push(['corrected', M.correctTime(a.result[fa], a.cf, true), M.correctTime(b.result[fb], b.cf, true), 1]);
     // the driver's own window only where both runs timed the same one
     const sameWin = a.window && b.window && String(a.window) === String(b.window) ? a.window : null;
-    M.splitsFor(Math.min(a.length, b.length), sameWin).forEach((sp) => { if (sp.key !== fa && sp.key !== fb) rows.push([sp.label, a.result[sp.key], b.result[sp.key], 1]); });
+    M.splitsFor(Math.min(a.length, b.length), sameWin, { mph: U.mph }).forEach((sp) => { if (sp.key !== fa && sp.key !== fb) rows.push([sp.label, a.result[sp.key], b.result[sp.key], 1]); });
     rows.push(['trap ' + U.speedU, U.speed(a.trap && a.trap[fa]), U.speed(b.trap && b.trap[fb]), -1]);
     rows.push(['reaction', a.reaction, b.reaction, 1]);
     // the time on a flat road (T57): only where the road was measured; a flat road keeps the raw time

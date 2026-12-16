@@ -397,7 +397,7 @@ const TOPICS = [
             'Go full throttle. The time starts the moment the car moves, so your reaction is shown on its own and not counted.\n\n' +
             'At the run length (Settings: 201 m, 402 m, 1/2 mile or 1000 m) the run is saved with the air, boost and temperatures.' },
     { title: 'Read the result', draw: A.splitsArt, note: 'Lifting off before the line ends the run early.',
-        text: 'Runs shows the last run big, with 0 to 100 km/h, 60 to 100 km/h, 201 m, the trap speed and your reaction.\n\n' +
+        text: 'Runs shows the last run big, with 0 to 100 km/h, 60 to 100 km/h, 201 m, the trap speed and your reaction (and 0 to 60 mph first when Units shows mph).\n\n' +
             'The list on the right has every run of today, the best one marked.' },
     { title: 'Start lights', draw: D.lightsArt, note: 'Only on closed roads or a strip. Never in traffic.',
         text: 'On Runs, with the car READY, tap Start lights: five red lights, a wait of unknown length, then green.\n\n' +
