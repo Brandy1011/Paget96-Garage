@@ -205,7 +205,9 @@ const ok = (s) => console.log('ok   ' + s);
     assert.ok(fnSeen.every((f) => f.ticks <= 15), 'never lit more than 150 ms');
     await until('a second round', () => capped || fnSeen.filter((f) => f.ticks).length > party[di].beats.reduce((n, b) => n + b.length, 0) + 4, 60000);
     if (capped) ok('(this PC is so busy that the show ended early: ' + tail.filter((s) => /Sequence (done|stopped)/.test(s)).pop() + ')');
-    await tap('p96button|lstop');
+    // (a show that ended early has no Stop left to press)
+    const stopKey = (await frame()).targets.filter((q) => q.key === 'p96button|lstop')[0];
+    if (stopKey) stopKey.run(); else assert.ok(capped, 'no Stop while the show runs');
     await until('the lamps off', () => session === 1);
     await until('the cabin as it was before the show', () => Object.keys(cabin).every((k) => is(cabin[k], inReg.indexOf(k) >= 0 ? B : A)));
     ok('a show: lamps and the cabin on the beats, round again, Stop, the cabin as it was');
