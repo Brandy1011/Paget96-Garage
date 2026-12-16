@@ -14,7 +14,9 @@ the app's log. Uninstalling an app from the MGU Store removes its folder with it
 Each app asks the head unit only for the values its own pages show, and lists them in its `app.json`. Most are the
 car's own broadcasts: speed, engine speed, temperatures, pressures, the gear, the drive mode, the ambient light
 colour, the outside temperature. Health, Exhaust, Lights and Datalog also ask the car's control units directly, the
-way a workshop tester does, for faults, service items, the exhaust flap, the lights' coding and engine values.
+way a workshop tester does, for faults, service items, the exhaust flap, the lights' coding and engine values. For
+the 3D car's paint (Car colour, Auto detect), an app reads the car's vehicle order once, and the head unit's own coding
+file for the series, the trim line and a paint number; the model and the paint code are kept with the app's settings.
 
 Two things are worth naming:
 

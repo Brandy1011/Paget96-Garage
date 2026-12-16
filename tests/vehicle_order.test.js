@@ -45,4 +45,31 @@ const ascii = (s) => Array.from(Buffer.from(s));
     assert.deepStrictEqual(await P.detect(l, null, () => true), { paint: null, model: null });
     assert.deepStrictEqual(l.asked, []);
     console.log('ok   a car that is locked and left is not asked');
+
+    // the head unit's own coding (T189): 4144 bytes, valid with 0x09 at 0x28, the data from 0x2c
+    const coding = (series, trim, paint, flags) => {
+        const b = Buffer.alloc(4144); b[0x28] = flags == null ? 0x09 : flags;
+        b[0x2c + 0x12d + 0x1b] = series; b[0x2c + 0x3d] = trim; b[0x2c + 0x3c] = paint; return b;
+    };
+    assert.deepStrictEqual(P.fromCoding(coding(0x2a, 1, 0x41)), { series: 'G20', trim: 'M Sport', paintByte: 0x41, seriesByte: 0x2a, trimByte: 1 });
+    assert.deepStrictEqual(P.fromCoding(coding(0x34, 8, 3, 0x0b)), { series: 'G30 LCI', trim: 'Sport Line', paintByte: 3, seriesByte: 0x34, trimByte: 8 });
+    assert.deepStrictEqual(P.fromCoding(coding(0x77, 5, 3)), { series: null, trim: null, paintByte: 3, seriesByte: 0x77, trimByte: 5 });
+    [coding(0x2a, 1, 0, 0x08), coding(0x2a, 1, 0, 0x01), Buffer.alloc(100), null].forEach((b) => assert.strictEqual(P.fromCoding(b), null));
+    console.log('ok   series, trim and the paint number out of the head unit coding; not valid without 0x09, a short file is none');
+
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p96coding-')), file = path.join(dir, 'rawcodingdata');
+    fs.writeFileSync(file, coding(0x2a, 4, 0x41));
+    const lines = [], log = { info: (t) => lines.push(t), warn: (t) => lines.push(t) };
+    l = link({});
+    assert.deepStrictEqual(await P.detect(l, log, null, { coding: file }), { paint: null, model: 'G20' });
+    assert.ok(lines.indexOf('car: head unit coding: series G20, trim xLine, paint number 0x41') >= 0, lines.join('\n'));
+    l = link({ '10 3f06': pack('0722G0205R110C4EKGSW') });
+    assert.deepStrictEqual(await P.detect(l, null, null, { coding: file }), { paint: 'C4E', model: 'G20 LCI' });
+    l = link({ '10 3f06': g20 });
+    assert.deepStrictEqual(await P.detect(l, null, () => true, { coding: file }), { paint: null, model: 'G20' });
+    assert.deepStrictEqual(l.asked, []);
+    assert.deepStrictEqual(await P.detect(link({}), null, null, { coding: path.join(dir, 'none') }), { paint: null, model: null });
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log('ok   the coding is read from a file before any request: its series is the model where no vehicle order names one');
 })().catch((e) => { console.error(e); process.exit(1); });
