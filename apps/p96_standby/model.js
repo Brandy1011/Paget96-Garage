@@ -278,7 +278,13 @@ class Drives {
     }
     /** One speed sample (km/h) at t, with the outside temperature and the trip average (either may be null). */
     feed(t, speed, outside, fuelAvg) {
-        if (!isNum(speed)) { this.last = null; return; }
+        if (!isNum(speed)) {
+            // the car went silent (F276): a drive under way ends at its last sign of life once it has been quiet as long
+            // as a stop that ends a drive, so it neither stays open nor joins the next drive
+            this.last = null;
+            if (this.cur && isNum(t) && t - this.cur.end >= END_MS) this.finish();
+            return;
+        }
         let prev = this.last;
         this.last = [t, speed];
         // the clock was set while the car ran (back, far ahead, or out of a year before 2025): the drive under way moves
@@ -358,6 +364,30 @@ class Seen {
     list() { return Object.keys(this.keys); }
 }
 
+/* ---------- the fuel in the tank ---------- */
+
+const FUEL_MEAN_MS = 10000;   // the mean of the readings of the last 10 s
+const FUEL_STEP_L = 0.6;      // the shown litres move only when that mean is this far away
+
+/**
+ * Tank litres without jumping: the tank sender swings with the fuel sloshing, so the shown value is the mean of the
+ * readings of the last 10 s and moves only when that mean is 0.6 l or more away from it. Never hidden for age: the
+ * cluster sends the level only when it changes, so a quiet minute is no sign of an old value.
+ */
+class FuelMean {
+    constructor() { this.reads = []; this.shown = null; }
+    /** One reading in litres at time t (ms); returns the litres to show. */
+    push(l, t) {
+        if (!isNum(l) || !isNum(t)) return this.shown;
+        this.reads.push([t, l]);
+        // keep the readings of the last 10 s, and always the newest
+        while (this.reads.length > 1 && t - this.reads[0][0] > FUEL_MEAN_MS) this.reads.shift();
+        const mean = this.reads.reduce((s, r) => s + r[1], 0) / this.reads.length;
+        if (this.shown === null || Math.abs(mean - this.shown) >= FUEL_STEP_L) this.shown = Math.round(mean * 10) / 10;
+        return this.shown;
+    }
+}
+
 /* ---------- demo ---------- */
 
 /**
@@ -419,5 +449,5 @@ module.exports = {
     isNight, nightOf, nightFigure, nightLine, mixColour,
     MENU_FADE_MS, menuAlpha, ICE_AT, iceRisk,
     doorsOf, windowsOf, roofOf, lockOf, hoodOf, trunkOf, seatLevel, one,
-    Drives, Seen, Demo, dayKey,
+    Drives, Seen, Demo, dayKey, FuelMean, FUEL_MEAN_MS, FUEL_STEP_L,
 };

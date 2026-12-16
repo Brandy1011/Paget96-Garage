@@ -79,7 +79,7 @@ const INFO = {
         text: 'The voltage of the 12 V battery, from the engine unit\'s battery sensor, read only while this page is shown. Standing with the engine off, 12.4 V and more is healthy; under 12.2 V it needs a charge or a drive. While the engine runs the alternator charges it to about 14 V.\n\n' +
             'The charge in % is the car\'s own figure, when it sends one.' },
     range: { label: 'Range', title: 'How far the tank takes you', draw: A.rangeArt,
-        text: 'The range the car computes from the fuel in the tank and your recent consumption, the same as on the dash. The fuel in litres is the tank sender\'s reading.' },
+        text: 'The range the car computes from the fuel in the tank and your recent consumption, the same as on the dash. The fuel in litres is the tank sender\'s reading, averaged over 10 seconds so it does not jump while the fuel sloshes.' },
     doors: { label: 'Doors and windows', title: 'Is everything closed?', draw: A.doorsArt,
         text: 'Each door\'s switch as the car reports it, the windows, the sunroof and the central locking when the car sends them. If a door is open, it is named here.' },
     heat: { label: 'Seats and wheel', title: 'Seat and steering wheel heating', draw: A.heatArt,

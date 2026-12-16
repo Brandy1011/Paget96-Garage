@@ -179,7 +179,42 @@ test('seat level and one(): lists of zones, levels capped at 3', () => {
     assert.strictEqual(M.one({ list: [{ statusSeatHeaterDR: 1 }] }, 'statusSeatHeaterDR'), 1);
 });
 
+/* ---------- the fuel in the tank ---------- */
+
+test('tank litres: the mean of 10 s, moved only by 0.6 l or more', () => {
+    const f = new M.FuelMean();
+    assert.strictEqual(f.push(40, 0), 40);                 // the first reading shows at once
+    assert.strictEqual(f.push(41, 1000), 40);              // mean 40.5: under 0.6 l away, stays
+    assert.strictEqual(f.push(39, 2000), 40);              // sloshing both ways: stays
+    assert.strictEqual(f.push(42, 3000), 40);              // mean 40.5 of four: 0.5 l away, stays
+    assert.strictEqual(f.push(44, 4000), 41.2);            // mean 41.2: 1.2 l away, moves to the mean
+});
+
+test('tank litres: a fill moves the value once its mean is far enough, an old reading leaves after 10 s', () => {
+    const f = new M.FuelMean();
+    f.push(10, 0);
+    assert.strictEqual(f.push(50, 1000), 30);              // mean 30, 20 l away: moves to the mean
+    assert.strictEqual(f.push(50, 12000), 50);             // the 10 l reading is over 10 s old: mean 50
+    assert.strictEqual(f.push(50, 60000), 50);             // a quiet minute: the value stays (never hidden for age)
+    assert.strictEqual(f.push(null, 61000), 50);           // no number: nothing changes
+});
+
 /* ---------- drives ---------- */
+
+test('drives: a car gone silent while moving ends its drive at its last sign of life, not joined to the next (F276)', () => {
+    const d = new M.Drives(), t0 = at(9, 0).getTime();
+    for (let s = 0; s <= 600; s++) d.feed(t0 + s * 1000, 50, null, null);        // 10 minutes at 50 km/h
+    const km = d.cur.km;
+    d.feed(t0 + 601000, null, null, null);                                       // silent: not over yet
+    assert.ok(d.cur, 'a short silence keeps the drive');
+    d.feed(t0 + 600000 + 3 * 60000, null, null, null);                           // silent as long as a stop: ends
+    assert.strictEqual(d.cur, null);
+    assert.strictEqual(d.list.length, 1);
+    assert.strictEqual(d.list[0].end, t0 + 600000);
+    assert.ok(Math.abs(d.list[0].km - km) < 1e-9, 'no km added while silent');
+    d.feed(t0 + 2 * 3600000, 60, null, null);                                    // two hours later it moves: a new drive
+    assert.strictEqual(d.list.length, 2);
+});
 test('drives: a drive from the speed, ends after 3 minutes standing', () => {
     const d = new M.Drives();
     const t0 = at(8, 0).getTime();

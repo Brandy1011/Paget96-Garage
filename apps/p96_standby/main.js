@@ -108,6 +108,9 @@ mgu.run({
             odo: null, doors: null, windows: null, locked: null, seats: {}, wheel: null, climate: null, ac: null, blower: null, left: false, cond: null, electric: null };
         const hist = { outside: [], volts: [], seq: 0 };
         let lastCar = 0;
+        const fuelMean = new M.FuelMean();
+        let speedAt = 0;                         // when the car last sent its speed
+        const SPEED_OLD_MS = 30000;              // no speed for this long: the car went silent, the last one is not fed on (F276)
         const put = (k, v) => { live[k] = v; if (v !== null && v !== undefined) { seen.mark(k); lastCar = now(); } };
         const onOff = (x) => (x === true || x === 1 || /(_EIN|_ON|^EIN|^ON)$/.test(String(x)) ? true : x === false || x === 0 || /(_AUS|_OFF|^AUS|^OFF)$/.test(String(x)) ? false : null);
         const entries = (v, key, out) => {
@@ -132,7 +135,8 @@ mgu.run({
                     if (!v) return;
                     const km = E.rangeKm(v.range);
                     if (km) put('range', km);
-                    if (typeof v.fluidLevelFuelTank === 'number' && v.fluidLevelFuelTank > 0 && v.fluidLevelFuelTank < 255) put('fuelL', v.fluidLevelFuelTank);
+                    // the mean of 10 s with a 0.6 l step (model.js FuelMean), so the litres do not jump with the sloshing
+                    if (typeof v.fluidLevelFuelTank === 'number' && v.fluidLevelFuelTank > 0 && v.fluidLevelFuelTank < 255) put('fuelL', fuelMean.push(v.fluidLevelFuelTank, now()));
                     const odo = Trips.odoOf(v.mileageKilometre);
                     if (odo !== null) live.odo = odo;
                 },
@@ -146,6 +150,7 @@ mgu.run({
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
                 const k = v && v.speedVehicleCentreOfGravity;
                 put('speed', typeof k !== 'number' || k * 0.015625 > 400 ? null : k * 0.015625);
+                speedAt = now();
             } }],
             ['de.bmw.infotainment.vehicle.Vehicle', { statusDayNightChangeOver: (v) => { const n = M.nightOf(v); if (n !== null) live.carNight = n; } }],
             ['de.bmw.body.DoorsWindowsRoofMirrors', { CentralLockingSystemAndPanelStatus: (v) => {
@@ -239,7 +244,8 @@ mgu.run({
             const t = now();
             if (!usingDemo()) {
                 const was = drives.cur;
-                drives.feed(t, live.speed, live.outside, live.fuelAvg);
+                // a speed the car stopped sending is not fed on: a drive cut off while moving ends instead of adding km
+                drives.feed(t, t - speedAt <= SPEED_OLD_MS ? live.speed : null, live.outside, live.fuelAvg);
                 const c = drives.cur;
                 if (booking()) book.level(live.fuelL, t, c ? c.km : 0);
                 if (c && c !== was) { book.mark(c); c.odo0 = live.odo; }
