@@ -49,6 +49,15 @@ const PROTO = 1;
 const JSON_T = 0x4a;    /* 'J' */
 const FRAME_T = 0x46;   /* 'F' */
 const MESH_T = 0x4d;    /* 'M' */
+/*
+ * Limits measured in cars by others (I326, T384; not ours to change, they differ between renderer versions, so an
+ * error naming too many layers or assets is handled, never a number assumed): about 8 layers a client and 32 in all on
+ * 0.3 to 0.5 (64 and 96 on 0.4.x); pixel memory is the tight one, about 8 MiB of images per screen pair; over about
+ * 8 MB/s on the cluster link the scene drops. Hide a layer with visible false, never opacity 0 (still drawn). Send only
+ * the box of changed pixels, and more than MAX_DIRTY boxes as one whole write. Pure black on the cluster shows as lit
+ * backlight: a dark grey of at least about 15 there. A saved choice is set again on every reconnect, not only at start
+ * (I334).
+ */
 const MAX_DIRTY = 16;
 const BACKOFF_MS = [250, 500, 1000, 2000];
 const SET_KEYS = ['klass', 'z', 'x', 'y', 'w', 'h', 'visible', 'exclusive', 'prewarm', 'contend', 'guide_hold',
