@@ -39,6 +39,10 @@
       "mode": "0644"
     },
     {
+      "path": "garage_cabin.bin",
+      "mode": "0644"
+    },
+    {
       "path": "garage_drift.bin",
       "mode": "0644"
     },

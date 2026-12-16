@@ -15,7 +15,13 @@ of a set has the same size: the renderer then only overwrites the picture as the
 per set, L and S; pixels are premultiplied RGBA (the renderer blends GL_ONE, 1 - alpha), each frame
 Sub filtered (as PNG) and deflated on its own.
 
-File: b'G20CAR04', uint32 LE index length, index JSON (utf-8), then the deflated frames.
+File: b'G20CAR04', uint32 LE index length, index JSON (utf-8), then the deflated frames. The slanted cabin sets
+(cab30, cab45, cab60, cab75) go to garage_cabin.bin beside the car's pack, in the same form (T633: one file would pass
+GitHub's 100 MB, and the Store installs the renderer's folder from git); lib/car3d.js reads both.
+
+    python tools/pack_car.py --split [--out renderer/prebuilt/garage_car.bin]
+
+moves the cabin sets of a pack made before into garage_cabin.bin, each part copied as it is.
 
     python tools/pack_car.py --add low <render dir> [--out renderer/prebuilt/garage_car.bin]
 
@@ -166,14 +172,32 @@ def pack_set(meta, frames, d, size_name, blobs, off):
     return out, off
 
 
-def keep_sets(path, index, blobs, off):
-    """The sets of the pack at path that are not in index yet, their parts copied as they are."""
+CABIN = ('cab30', 'cab45', 'cab60', 'cab75')     # the sets that go to garage_cabin.bin
+
+
+def cabin_path(dst):
+    return os.path.join(os.path.dirname(os.path.abspath(dst)), 'garage_cabin.bin')
+
+
+def read_pack(path):
+    """(index, raw, base) of the pack at path."""
     raw = open(path, 'rb').read()
     if raw[:8] != b'G20CAR04':
         sys.exit('%s: not a car pack' % path)
     n = int.from_bytes(raw[8:12], 'little')
-    base = 12 + n
-    for name, st in json.loads(raw[12:base].decode('utf-8'))['sets'].items():
+    return json.loads(raw[12:12 + n].decode('utf-8')), raw, 12 + n
+
+
+def keep_sets(path, index, blobs, off):
+    """The sets of the pack at path and of the cabin pack beside it that are not in index yet, their parts copied as they are."""
+    for p in [path] + ([cabin_path(path)] if os.path.isfile(cabin_path(path)) else []):
+        off = copy_sets(p, index, blobs, off)
+    return off
+
+
+def copy_sets(path, index, blobs, off):
+    old_index, raw, base = read_pack(path)
+    for name, st in old_index['sets'].items():
         if name in index['sets']:
             continue
         moved = {}       # a part several frames share (the low set's nearest angles) is copied once
@@ -216,15 +240,49 @@ def add(argv):
         entry[sz] = out
         print('%s %s: %d frames rendered %dx%d' % (name, sz, len(have), out['w'], out['h']))
     index['sets'][name] = entry
+    write_pack(dst, index, [data] + blobs)
+
+
+def write_pack(dst, index, blobs):
     ib = json.dumps(index, separators=(',', ':')).encode('utf-8')
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     with open(dst, 'wb') as f:
         f.write(b'G20CAR04')
         f.write(len(ib).to_bytes(4, 'little'))
         f.write(ib)
-        f.write(data)
         for z in blobs:
             f.write(z)
     print('wrote %s (%.2f MB)' % (dst, os.path.getsize(dst) / 1e6))
+
+
+def write_split(dst, index, blobs):
+    """The car's sets to dst, the cabin sets to garage_cabin.bin beside it, each file with only its own parts."""
+    whole = b''.join(blobs)
+    cab = cabin_path(dst)
+    for path, names in ((dst, [n for n in index['sets'] if n not in CABIN]), (cab, [n for n in index['sets'] if n in CABIN])):
+        if not names:
+            continue
+        sub, parts, off, moved = {'v': index.get('v', 4), 'sets': {}}, [], 0, {}
+        for name in names:
+            st = json.loads(json.dumps(index['sets'][name]))
+            for sz in SIZES:
+                for fr in st[sz]['frames']:
+                    for part in [fr['b']] + ([fr['m']] if 'm' in fr else []) + list(fr.get('o', {}).values()):
+                        old = part[0]
+                        if old not in moved:
+                            parts.append(whole[old:old + part[1]])
+                            moved[old] = off
+                            off += part[1]
+                        part[0] = moved[old]
+            sub['sets'][name] = st
+        write_pack(path, sub, parts)
+
+
+def split(argv):
+    dst = argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(os.path.dirname(__file__), '..', 'renderer', 'prebuilt', 'garage_car.bin')
+    index, blobs = {'v': 4, 'sets': {}}, []
+    keep_sets(dst, index, blobs, 0)
+    write_split(dst, index, blobs)
 
 
 def main(argv):
@@ -232,6 +290,8 @@ def main(argv):
         sys.exit(__doc__)
     if argv[0] == '--add':
         return add(argv)
+    if argv[0] == '--split':
+        return split(argv)
     src = argv[0]
     dst = argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(os.path.dirname(__file__), '..', 'renderer', 'prebuilt', 'garage_car.bin')
     index = {'v': 4, 'sets': {}}
@@ -256,15 +316,7 @@ def main(argv):
             print('%s %s: %d frames %dx%d, %.2f MB so far' % (name, sz, len(frames), index['sets'][name][sz]['w'], index['sets'][name][sz]['h'], off / 1e6))
     if '--keep' in argv:
         off = keep_sets(argv[argv.index('--keep') + 1], index, blobs, off)
-    ib = json.dumps(index, separators=(',', ':')).encode('utf-8')
-    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-    with open(dst, 'wb') as f:
-        f.write(b'G20CAR04')
-        f.write(len(ib).to_bytes(4, 'little'))
-        f.write(ib)
-        for z in blobs:
-            f.write(z)
-    print('wrote %s (%.2f MB)' % (dst, os.path.getsize(dst) / 1e6))
+    write_split(dst, index, blobs)
 
 
 if __name__ == '__main__':

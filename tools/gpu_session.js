@@ -26,7 +26,7 @@ function stage() {
     const APP = path.join(ROOT, 'apps', id);
     fs.readdirSync(APP).filter((f) => /\.js(on)?$/.test(f)).forEach((f) => fs.copyFileSync(path.join(APP, f), path.join(dir, f)));
     Object.keys(LIB).forEach((f) => fs.copyFileSync(path.join(ROOT, 'lib', f), path.join(dir, LIB[f])));
-    ['garage_car.bin', 'garage_drift.bin'].forEach((n) => {
+    ['garage_car.bin', 'garage_cabin.bin', 'garage_drift.bin'].forEach((n) => {
         const pack = path.join(ROOT, 'renderer', 'prebuilt', n);
         if (fs.existsSync(pack)) fs.symlinkSync(pack, path.join(dir, n));
     });
