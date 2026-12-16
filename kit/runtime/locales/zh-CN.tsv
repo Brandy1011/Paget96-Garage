@@ -467,7 +467,7 @@ your pace now	当前驾驶节奏
 your pace	你的驾驶节奏
 typical pace	典型驾驶节奏
 engine starts at	发动机介入电量
-last hour  ·  healthy at rest: 12.4-12.8 V	近一小时 · 静置健康电压：12.4–12.8 V
+last hour  ·  healthy at rest: 12.4-12.8 V	近一小时 · 静置健康电压：12.4-12.8 V
 GOOD  (about 75 %)	良好（约 75%）
 HALF  (about 50 %) - drive or charge soon	中等（约 50%），建议行驶或充电
 LOW - charge the battery	电量低，请充电
@@ -935,7 +935,7 @@ Active Sound	主动声浪
 Active Sound Design — the last setting the DME accepted	主动声浪：DME 上次接受的设置
 Active map — read from the DME	当前程序：从 DME 读取
 Aggression	回火强度
-Aggression 0.0 – 12.0	回火强度 0.0–12.0
+Aggression 0.0 – 12.0	回火强度 0.0-12.0
 Apply	应用
 BM3 ROM not identified	未识别 BM3 ROM
 BM3 flap control is not armed	BM3 阀门控制未启用
@@ -954,7 +954,7 @@ Engine off — needs over	发动机未运行，转速需高于
 Engine running —	发动机运行：
 Engine speed unknown	发动机转速未知
 MAP	程序
-MAP –	程序 –
+MAP –	程序 -
 MG1 flap control is confirmed but not armed (needs bench validation + authorisation)	MG1 阀门控制已确认但未启用（需台架验证及授权）
 MHD flap control is not armed	MHD 阀门控制未启用
 MHD — exhaust flap	MHD：排气阀门
@@ -1006,7 +1006,7 @@ Additional measured data	其他测量数据
 Age	数据时间
 All available diagnostic records	全部可用诊断记录
 Cell indices do not reveal RPM/torque limits.	单元格索引不代表转速或扭矩限值。
-Clutch fill adaptation / A - E	离合器充油自适应／A–E
+Clutch fill adaptation / A - E	离合器充油自适应／A-E
 Clutches	离合器
 Cold / warm	冷态／暖态
 Cold KF	冷态 KF
@@ -1157,7 +1157,7 @@ Start the engine first · Max Cooling needs over	请先启动发动机：最大�
 The engine light may flash while the map changes · that is normal	切换发动机程序时故障灯可能闪烁，属于正常现象
 selected · press Apply to send	已选择，点击“应用”发送
 LIVE · UNVERIFIED	实时（未经验证）
-60-0 / 100-0 mph	60–0／100–0 mph
+60-0 / 100-0 mph	60-0／100-0 mph
 Parked only (pauses while driving)	仅停车时运行（行驶中暂停）
 Reset service	重置保养项目
 Service reset (brake fluid, vehicle check)	保养重置（制动液、车辆检查）
