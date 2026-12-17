@@ -35,7 +35,9 @@ fs.readdirSync(APP).filter((f) => /\.js(on)?$/.test(f)).forEach((f) => fs.writeF
 const LIB = { 'ui.js': 'garage_ui.js', 'engine.js': 'garage_engine.js', 'render.js': 'garage_render.js', 'qr.js': 'garage_qr.js', 'report.js': 'garage_report.js',
     'cartime.js': 'garage_time.js', 'ice.js': 'garage_ice.js', 'paints.js': 'garage_paints.js', 'car3d.js': 'garage_car3d.js', 'warmup.js': 'garage_warmup.js',
     'live.js': 'garage_live.js', 'units.js': 'garage_units.js', 'clip.js': 'garage_clip.js', 'bus.js': 'garage_bus.js', 'reads.js': 'garage_reads.js', 'volts.js': 'garage_volts.js', 'gearoil.js': 'garage_gearoil.js', 'ambient.js': 'garage_ambient.js',
-    'drivemode.js': 'garage_drivemode.js', 'uplink.js': 'garage_uplink.js', 'jpeg.js': 'garage_jpeg.js', 'guard.js': 'garage_guard.js' };
+    'drivemode.js': 'garage_drivemode.js', 'uplink.js': 'garage_uplink.js', 'jpeg.js': 'garage_jpeg.js', 'guard.js': 'garage_guard.js', 'battshare.js': 'garage_battshare.js' };
+// the shared battery readings in a folder of the run's own, so another run's files are never taken (T710)
+process.env.P96_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'p96sb-tmp-'));
 Object.keys(LIB).forEach((f) => fs.writeFileSync(path.join(dir, LIB[f]), fs.readFileSync(path.join(ROOT, 'lib', f))));
 fs.mkdirSync(path.join(dir, 'kit'));
 fs.readdirSync(RT).forEach((f) => { if (f !== 'mgu.js') fs.symlinkSync(path.join(RT, f), path.join(dir, 'kit', f)); });

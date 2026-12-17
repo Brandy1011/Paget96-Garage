@@ -39,6 +39,7 @@ const UI = require('./garage_ui');
 const E = require('./garage_engine');
 const Report = require('./garage_report');
 const Volts = require('./garage_volts');
+const BS = require('./garage_battshare');   // one battery reader per car among our own apps (T710, I217)
 const M = require('./model');
 const P = require('./pages');
 const Trips = require('./trips');
@@ -271,16 +272,26 @@ mgu.run({
         const source = new Volts.Volts();
         let link = null, linkFailed = false, voltAt = 0, reading = false;
         const wantVolts = () => shown && st.page === 'main' && (st.tab === 0 || st.tab === 1) && !live.left && !usingDemo() && !linkFailed;
+        // shared with our other apps (lib/battshare.js): a reading one of them put in the last 3 s is taken instead of
+        // asking the car, and the car is asked only while no other app of ours is asking it (T710, I217)
+        const share = new BS.BattShare({ app: 'p96_standby' });
+        const BUSY_RETRY_MS = 1000;
         async function readVolts() {
             if (reading || !wantVolts() || (voltAt && mono() - voltAt < VOLT_MS)) return;
             reading = true; voltAt = mono();
             try {
-                if (!link) {
-                    link = new ReadOnlyDiag(ctx.signals, log);
-                    try { await link.init(); } catch (e) { linkFailed = true; log.warn('engine unit link: ' + e); return; }
-                }
-                const v = await source.read((unit, did) => link.read(unit, did));
-                if (M.isNum(v)) put('volts', v);
+                const got = share.take();
+                if (got && M.isNum(got.readings.volts)) { put('volts', got.readings.volts); return; }
+                // another app is asking now: try again in a second, its reading is there by then
+                if (!share.claim()) { voltAt = mono() - VOLT_MS + BUSY_RETRY_MS; return; }
+                try {
+                    if (!link) {
+                        link = new ReadOnlyDiag(ctx.signals, log);
+                        try { await link.init(); } catch (e) { linkFailed = true; log.warn('engine unit link: ' + e); return; }
+                    }
+                    const v = await source.read((unit, did) => link.read(unit, did));
+                    if (M.isNum(v)) { put('volts', v); share.put({ volts: v, source: source.source ? source.source.id : null }); }
+                } finally { share.release(); }
             } catch (e) { log.warn('12 V read: ' + e); }
             finally { reading = false; }
         }

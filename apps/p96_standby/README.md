@@ -65,7 +65,8 @@ the climate control, A/C and the set temperature (ClimateMaster), the blower and
 left or has its ignition off after a drive (VehicleCondition). The 12 V voltage has no broadcast signal, so it is read from the engine
 unit's battery sensor (22 5853), or where a car has none (diesels, some M engines, electric cars) from the supply of the
 engine, gearbox or high-voltage battery unit (22 F442), through the kit's read-only link, every 10 seconds and only while
-Clock or Glance is on the screen, never while the car is locked and left.
+Clock or Glance is on the screen, never while the car is locked and left. A reading another Paget96 Garage app took in
+the last 3 seconds is used instead of asking again, and only one of these apps asks the car at a time.
 
 A card, a row or a small value appears only once your car has sent its value.
 
