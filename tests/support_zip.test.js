@@ -78,7 +78,13 @@ assert.ok(!/mgu-deploy|\brm\b|restart/.test(r.script.replace(/^t\(\).*$/m, '')),
 console.log('ok   only reading commands are sent, mgu-deploy never');
 // the Store's install error, cut short on its screen, is taken whole from the journal (F425)
 assert.ok(/installPackage\|AppManager\|nothing is installed/.test(r.script), 'the Store install errors are asked for');
-console.log('ok   the Store\'s whole install error goes into the ZIP');
+// the message runs over many lines and the reason is in the last one (issues 3 and 12): that line is taken too
+const storeGrep = new RegExp(/grep -i -E "(installPackage[^"]*)"/.exec(r.script)[1], 'i');
+const message = ['[ 91.2] AppManager::installPackage(String: p96_hud) failed due to generateSomeipInterfaces::generateSomeipInterfaces({ userId: 12229,',
+    '[ 91.2]   manifest: { proxies: [Object] } }) failed due to IFConfigGenerator::generate() Interface de.bmw.x.Y not found',
+    '[ 91.3] wlan0: link up'];
+assert.deepStrictEqual(message.map((l) => storeGrep.test(l)), [true, true, false], 'the line with the reason is taken, others are not');
+console.log('ok   the Store\'s whole install error goes into the ZIP, its last line with the reason too');
 
 const z = r['99'];
 const s = z['SUMMARY.txt'];

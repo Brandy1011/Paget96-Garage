@@ -62,10 +62,13 @@ PIECES = [
     ('logs/', 'the apps\' own logs',
      'for f in ' + APPS + '/oap_*/data/*.log; do [ -f "$f" ] && echo "@@LOG $f" && tail -c ' + str(PIECE_MAX) + ' "$f"; done; true'),
     # The Store's own screen cuts a failed install short ("AppManager::installPackage ... nothing is installed"):
-    # the whole line, since this start of the head unit, is in the journal (F425).
+    # the whole message, since this start of the head unit, is in the journal (F425). It runs over many lines: the
+    # first names installPackage and stops at what the installer was given, the reason is in the last ("... failed due
+    # to IFConfigGenerator::generate() Interface ... not found"), so those lines are taken too.
     ('journal/store-install.txt', 'the Store\'s install errors, whole',
      'journalctl --no-pager -b -o short-monotonic -n 20000'
-     + ' | grep -i -E "installPackage|AppManager|nothing is installed" | tail -n 200'),
+     + ' | grep -i -E "installPackage|AppManager|nothing is installed|failed due to|SomeipInterfaces|ConfigGenerator|AclGenerator"'
+     + ' | tail -n 200'),
 ]
 
 # A word in a command that would change the head unit. Redirection (>), tee and the like are out too.

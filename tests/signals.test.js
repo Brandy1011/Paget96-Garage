@@ -46,6 +46,17 @@ function watched(src) {
     return out;
 }
 
+// Issues 3 and 12: iDrive 8 refuses a whole app when one field is asked for in a way its unit does not have, and nothing
+// there takes it out of the list first. The accelerator and the navigation's position are sent by the car by themselves,
+// so they are only listened to ("s"), never read ("r" needs a getter).
+const EVENTS_ONLY = [['de.bmw.powertrain.AcceleratorPedal', 'AngleAcceleratorPedal'], ['de.bmw.infotainment.navigation.positioning.Positioning', 'currentLocation']];
+fs.readdirSync(path.join(ROOT, 'apps')).forEach((app) => {
+    const f = path.join(ROOT, 'apps', app, 'app.json');
+    if (!fs.existsSync(f)) return;
+    const signals = JSON.parse(fs.readFileSync(f, 'utf8')).signals || {};
+    EVENTS_ONLY.forEach(([iface, field]) => { if (signals[iface]) assert.strictEqual(signals[iface][field], 's', app + ': ' + field + ' is only listened to'); });
+});
+
 let failed = 0, n = 0;
 const listed = (spec, iface, field) => {
     const s = (spec.signals || {})[iface];
