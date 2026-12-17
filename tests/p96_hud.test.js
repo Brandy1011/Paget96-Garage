@@ -39,6 +39,16 @@ assert.deepStrictEqual(G.rectOf({ size: 100, x: 0, y: 0 }), { x: 120, y: 120, w:
 const big = G.rectOf({ size: 140, x: 300, y: 300 });
 assert.ok(big.x + big.w <= 800 && big.y + big.h <= 480 && big.x >= 0 && big.y >= 0, 'the picture stays on the scene');
 assert.strictEqual(G.testPattern(G.rectOf({})).w, 800);
+// the alignment grid (T387): 8 columns and 4 rows across the picture and a centre cross
+{
+    const r = G.rectOf({ size: 100, x: 0, y: 0 }), t = G.testPattern(r);
+    const at = (x, y) => Array.from(t.d.slice((y * t.w + x) * 4, (y * t.w + x) * 4 + 3));
+    const lit = (x, y) => at(x, y).some((v) => v > 40);
+    assert.ok(lit(r.x + r.w / 8, r.y + 20), 'the first column line');
+    assert.ok(lit(r.x + 20, r.y + r.h / 4), 'the first row line');
+    assert.ok(!lit(r.x + r.w / 16, r.y + r.h / 8), 'between the lines stays dark');
+    assert.deepStrictEqual(at(r.x + r.w / 2 + 10, r.y + r.h / 2), [255, 220, 120], 'the centre cross');
+}
 console.log('ok   p96_hud glass');
 // the HUD's size comes from the car's renderer: the smaller ones get the whole picture, in the middle
 {

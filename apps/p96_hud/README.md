@@ -16,7 +16,7 @@ A head-up display in the OS X look. It draws only our own picture on the HUD: th
 
 ## Pages
 
-- **HUD:** the picture on the glass, and four layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn) and Minimal (gear and speed). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass).
+- **HUD:** the picture on the glass, and four layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn) and Minimal (gear and speed). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass, with a grid and a centre cross over the picture: lines that are not straight show a tilted picture).
 - **Position:** where the picture sits on the glass and how big it is; set Show on the HUD to Test to see the frame while you move it.
 - **Setup:** the on and off settings the other Garage apps offer here, in one list. A switch changes that app's own setting, as its Settings would, within about two seconds; an app shows once it has been opened since the car started. Nothing is sent to the car.
 

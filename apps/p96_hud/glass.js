@@ -113,7 +113,7 @@ function roomOf(place, scene) {
     return { x: Math.min(r.x, sc.w - r.w - r.x), y: Math.min(r.y, sc.h - r.h - r.y) };
 }
 
-/** The test pattern: the whole scene with frames every 40 px and the picture's rectangle, so it can be placed. */
+/** The test pattern: the whole scene with frames every 40 px, the picture's rectangle with its alignment grid, so it can be placed. */
 function testPattern(r, scene) {
     const sc = scene || SCENE, cv = new Canvas(sc.w, sc.h);
     cv.clear([0, 0, 0, 255]);
@@ -121,6 +121,14 @@ function testPattern(r, scene) {
         const c = i === 3 ? [255, 220, 120, 255] : [134, 227, 244, 120];
         cv.strokeRoundRect(i * 40 + 1, i * 40 + 1, sc.w - i * 80 - 2, sc.h - i * 80 - 2, 2, 2, c);
     }
+    // the alignment grid (T387, I340): straight lines across the picture, 8 columns by 4 rows, and a centre cross,
+    // so a picture the glass shows tilted or bent is seen at once against the car's own frame
+    const g = [146, 240, 184, 110];
+    for (let i = 1; i < 8; i++) cv.fillRect(Math.round(r.x + r.w * i / 8), r.y, 1, r.h, g);
+    for (let i = 1; i < 4; i++) cv.fillRect(r.x, Math.round(r.y + r.h * i / 4), r.w, 1, g);
+    const cx = Math.round(r.x + r.w / 2), cy = Math.round(r.y + r.h / 2), arm = Math.round(Math.min(r.w, r.h) / 4);
+    cv.fillRect(cx - arm, cy - 1, 2 * arm, 3, [255, 220, 120, 255]);
+    cv.fillRect(cx - 1, cy - arm, 3, 2 * arm, [255, 220, 120, 255]);
     cv.strokeRoundRect(r.x, r.y, r.w, r.h, 8, 3, [146, 240, 184, 255]);
     cv.text('HUD', r.x + r.w / 2, r.y + r.h / 2 + 12, Math.min(40, Math.round(r.h / 3)), [242, 248, 255, 255], { align: 'center', font: 'bold', literal: true });
     return cv;
