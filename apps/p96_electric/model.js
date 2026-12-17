@@ -178,6 +178,8 @@ function comfortKw(seats, wheel) {
     Object.keys(seats || {}).forEach((k) => { const l = seats[k]; if (isNum(l)) kw += SEAT_KW[clamp(Math.round(l), 0, 3)]; });
     return kw + (wheel ? WHEEL_KW : 0);
 }
+/** Whether the car reported a seat heating level or the wheel heating at all (F268: not reported is not off). */
+function comfortRead(seats, wheel) { return typeof wheel === 'boolean' || Object.keys(seats || {}).some((k) => isNum(seats[k])); }
 /** Health in %: a plug-in hybrid's from the battery unit; a fully electric car's usable kWh against new (plausible 50 to 115). */
 function sohOf(kind, sohRead, usable, newUsable) {
     if (kind === 'bev') {
@@ -821,7 +823,7 @@ function hvReadings(mine, now) {
 
 module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
-    SEAT_KW, WHEEL_KW, comfortKw, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
+    SEAT_KW, WHEEL_KW, comfortKw, comfortRead, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
     readsAllowed, Backoff, notSupported, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,

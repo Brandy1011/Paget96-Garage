@@ -591,6 +591,20 @@ test('T734: the saved file and the share go through kit/durable.js writeWhole, f
     assert.deepStrictEqual(fs.readdirSync(dir), ['electric.json'], 'no temp file left');
 });
 
+test('T727: seats and wheel not reported are not off; a speed that stopped coming is not moving; all watches failed says NO ANSWER', () => {
+    const M = require(path.join(APP, 'model'));
+    assert.strictEqual(M.comfortRead({}, null), false, 'nothing read');
+    assert.strictEqual(M.comfortRead({ DR: 0 }, null), true, 'a seat level 0 is read, off');
+    assert.strictEqual(M.comfortRead({}, false), true, 'the wheel read off');
+    const pg = require('fs').readFileSync(path.join(APP, 'pages.js'), 'utf8');
+    assert.ok(/M\.comfortRead\(v\.seats, v\.wheel\) \? M\.comfortKw/.test(pg) && /\(comfort \|\| 0\)/.test(pg), 'the power split shows -- for seats and wheel not read');
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/const moving = \(t\) => M\.isNum\(live\.speed\) && live\.speed > 3 && t - live\.speedT < 5000;/.test(src), 'a fresh speed only');
+    assert.ok(!/M\.isNum\(live\.speed\) && live\.speed > 3[,;)]/.test(src.replace(/const moving = [^\n]*/, '')), 'every moving test goes through moving()');
+    assert.ok(/settled >= watches\.length && !live\.socT \? 'NO ANSWER' : 'WAIT'/.test(src), 'no endless WAIT');
+    assert.strictEqual((src.match(/settled\+\+/g) || []).length, 2, 'an answer and a failure both count');
+});
+
 test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
     const P = require(path.join(APP, 'pages'));
     assert.deepStrictEqual(P.useIn('metric', 16), { value: 16, unit: 'kWh/100 km' });

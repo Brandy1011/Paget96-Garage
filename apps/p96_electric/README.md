@@ -39,6 +39,9 @@ empty, never as a number. While Electric is not on the screen the blower is not 
 sums, the range learning, the charge log and the tank use is. A fault in one of Electric's own steps is written to the
 log and the app keeps running. What Electric keeps (the range learning, the charge log, the battery health) is written to
 the disk before it replaces the old file, so a car switched off right after a save keeps it whole.
+When every one of the car's signals answers with an error and no charge was read, the top says NO ANSWER instead of
+waiting for ever. Seat and wheel heating the car has not reported show as -- in Where the power goes, never as 0 kW,
+and a speed the car stopped sending more than 5 seconds ago no longer counts as driving.
 
 The battery's unit is asked by one Garage app at a time: a charge or a pack voltage and current another Garage app read
 in the last 3 seconds is taken instead of asking again, Electric asks only while no other Garage app is asking, and what

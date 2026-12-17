@@ -397,9 +397,10 @@ function pageEnergy(cv, S) {
     const y1 = y0 + ch + 14, h1 = H - ch - 14, hw = Math.round((x1 - x0 - 14) / 2);
     // where the power goes now
     UI.card(cv, x0, y1, hw, h1, 'Where the power goes', { info: INFO.where });
-    const e = S.est || {}, comfort = M.comfortKw(v.seats, v.wheel), base = 0.3;
+    // seats and wheel not reported yet: '--', never 0 kW as if they were off (F268)
+    const e = S.est || {}, comfort = M.comfortRead(v.seats, v.wheel) ? M.comfortKw(v.seats, v.wheel) : null, base = 0.3;
     const clim = v.climate === false ? 0 : Math.max(0, (e.auxKw || 0) - base);
-    const total = isNum(v.kw) ? Math.max(0, v.kw) : null, drive = isNum(total) ? Math.max(0, total - clim - comfort - base) : null;
+    const total = isNum(v.kw) ? Math.max(0, v.kw) : null, drive = isNum(total) ? Math.max(0, total - clim - (comfort || 0) - base) : null;
     const parts = [['Driving', drive, C.orange], ['Climate', clim, C.amber], ['Seats and wheel', comfort, C.amber], ['Car electrics', base, C.blue]];
     const maxKw = Math.max(1, parts.reduce((m, p) => Math.max(m, p[1] || 0), 0));
     // the bars start after the longest name (a longer language), never under it; they still end where they did

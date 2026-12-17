@@ -112,6 +112,9 @@ mgu.run({
         const climateNow = () => (live.ac ? 'ac' : live.climate);
         const climateSet = () => { const c = climateNow(); if (c !== null && seg.climate !== null && c !== seg.climate) seg.mixed = true; };
         let lastSpeedT = 0;
+        // moving only on a speed the car sent in the last 5 s: one that never came, or stopped coming, is not moving (F249).
+        // Vehicle2 is re-read every second, so a car that drives keeps it fresh
+        const moving = (t) => M.isNum(live.speed) && live.speed > 3 && t - live.speedT < 5000;
         const watches = [
             ['de.bmw.infrastructure.EnvironmentalInformation', { ExteriorTemperature: (v) => { const a = sc('ambient', v && v.temperatureExterior); if (a !== null) live.outside = a; } }],
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
@@ -191,12 +194,14 @@ mgu.run({
         // clock uses keeps its re-read while hidden; a change the car sends still comes in either way.
         const SHOWN_ONLY = { Climate2: true };
         const subs = [];
+        // every watch answered (an error too) and nothing came: the header says so instead of waiting for ever (F249)
+        let settled = 0;
         watches.forEach((w) => {
             const short = w[0].split('.').pop();
             const opts = POLL[short] ? (SHOWN_ONLY[short] ? { pollMs: POLL[short], hiddenPoll: false } : { pollMs: POLL[short] }) : undefined;
             ctx.signals.watch(w[0], '1', w[1], log, opts)
-                .then((s) => { subs.push(s); log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')); })
-                .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
+                .then((s) => { settled++; subs.push(s); log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')); })
+                .catch((e) => { settled++; log.warn('signal ' + short + ': ' + (e && e.message || e)); });
         });
 
         /* ---------- the screen state ---------- */
@@ -265,7 +270,7 @@ mgu.run({
             }
             const engine = M.isNum(live.rpm) && live.rpm > 400 && t - live.rpmT < 5000;
             seg.km = 0; seg.engine = engine; seg.engineAll = engine; seg.climate = climateNow(); seg.mixed = false; seg.comfort = comfortNow();
-            if (charges.reading(soc, t, { moving: M.isNum(live.speed) && live.speed > 3, engine: engine, kwhPerPct: kppNow(), kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null,
+            if (charges.reading(soc, t, { moving: moving(t), engine: engine, kwhPerPct: kppNow(), kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null,
                 battT: live.batt ? live.batt.avg : null })) dirty = true;
             live.soc = soc; live.socT = t; modes.charge(soc, t);
             const signWas = signer.sign;
@@ -309,7 +314,7 @@ mgu.run({
                             const r = await read('energy', cfg.energy);
                             if (r.value) { live.usable = r.value.cap; live.stored = r.value.stored; detect.energy(r.value.cap); if (M.isNum(r.value.cap)) st.cap = r.value.cap; }
                         }
-                        const wantPower = shown && (name === 'Energy' || name === 'Range') ? 1000 : M.isNum(live.speed) && live.speed > 3 ? 5000 : 15000;
+                        const wantPower = shown && (name === 'Energy' || name === 'Range') ? 1000 : moving(now()) ? 5000 : 15000;
                         const o = every('power', wantPower) ? others('power') : undefined;
                         if (o !== undefined && (o || turn('power'))) {
                             let v = null, a = null;
@@ -373,7 +378,7 @@ mgu.run({
             if (!usingDemo()) {
                 const kwOk = M.isNum(live.kw) && t - live.kwT < 10000;
                 if (kind() === 'phev') modes.tick(t, { start: val('bcStart') === true, low: val('lowMode'), at: val('lowAt') });
-                energy.feed(t, kwOk ? live.kw : null, M.isNum(live.speed) && live.speed > 3, live.climate === false ? 0 : null);
+                energy.feed(t, kwOk ? live.kw : null, moving(t), live.climate === false ? 0 : null);
             }
             if (t - histAt >= 1000) {
                 histAt = t;
@@ -410,10 +415,10 @@ mgu.run({
             const pace = live.lastMove && mono() - live.lastMove < 15 * 60000 ? live.pace : null;
             const est = M.hasHv(k) ? M.estimate(model, { kind: k, soc: live.soc, tC: live.outside, climate: v.climate, pace: pace, comfortKw: comfortNow(),
                 reserve: reserve, kwhPerPct: kpp, range20: val('range20'), usable: live.usable }) : null;
-            const moving = M.isNum(live.speed) && live.speed > 3;
+            const isMoving = moving(t);
             const S = {
-                kind: k, demo: false, status: lastCar || subs.some((s) => s.available) ? 'LIVE' : 'WAIT', now: t, settings: st2, v: v, est: est, kpp: kpp, newKwh: newKwh,
-                soh: soh, reserve: reserve, charge: charges.shown(t, kpp), charging: M.flowOf(v.kw, moving) === 'charge', log: charges.log,
+                kind: k, demo: false, status: lastCar || subs.some((s) => s.available) ? 'LIVE' : settled >= watches.length && !live.socT ? 'NO ANSWER' : 'WAIT', now: t, settings: st2, v: v, est: est, kpp: kpp, newKwh: newKwh,
+                soh: soh, reserve: reserve, charge: charges.shown(t, kpp), charging: M.flowOf(v.kw, isMoving) === 'charge', log: charges.log,
                 totals: M.logTotals(charges.log, t, val('price'), UI.T.carTime), drives: drives, energy: { used: energy.used, regen: energy.regen, net: energy.net,
                     climate: energy.climate, peak: energy.peak, peakRegen: energy.peakRegen }, kwHist: kwHist.slice(), kwSeq: kwSeq, bands: model.bands(), sohHist: st.sohHist,
                 tank: kind() === 'phev' ? { days: tank.days(t), note: tank.note(t), month: monthFuel(t) } : {},
