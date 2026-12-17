@@ -64,6 +64,7 @@ const CURRENCIES = {
     none: { d: 2, pd: 2, x: 1 }, EUR: { d: 2, pd: 2, x: 1 }, USD: { d: 2, pd: 2, x: 1 }, GBP: { d: 2, pd: 2, x: 1 }, CHF: { d: 2, pd: 2, x: 1 },
     RON: { d: 2, pd: 2, x: 5 }, PLN: { d: 2, pd: 2, x: 4 }, HUF: { d: 0, pd: 0, x: 400 }, CZK: { d: 0, pd: 1, x: 25 },
     SEK: { d: 0, pd: 1, x: 11 }, NOK: { d: 0, pd: 1, x: 11 }, DKK: { d: 2, pd: 2, x: 7.5 },
+    RSD: { d: 0, pd: 1, x: 117 }, BAM: { d: 2, pd: 2, x: 1.96 }, MKD: { d: 0, pd: 1, x: 61.5 },
 };
 const curOf = (k) => Object.assign({ code: CURRENCIES[k] && k !== 'none' ? k : '' }, CURRENCIES[k] || CURRENCIES.none);
 let CUR = curOf('none');

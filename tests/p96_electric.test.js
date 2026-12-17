@@ -663,7 +663,20 @@ test('T232: engine starts split by the charge left (I172); prices and costs in t
     assert.strictEqual(huf[1].unit, 'HUF/l');
     assert.strictEqual(ron[0].unit, 'RON/kWh'); assert.ok(ron[0].steps.every((v) => Math.round(v * 100) === v * 100 || Math.abs(Math.round(v * 100) - v * 100) < 1e-9));
     const opts = P.APP_ROWS.filter((r) => r.key === 'currency')[0].options.map((o) => o[0]);
-    ['RON', 'EUR', 'USD', 'GBP', 'CHF', 'PLN', 'HUF', 'CZK', 'SEK', 'NOK', 'DKK'].forEach((c) => assert.ok(opts.indexOf(c) >= 0, c));
+    ['RON', 'EUR', 'USD', 'GBP', 'CHF', 'PLN', 'HUF', 'CZK', 'SEK', 'NOK', 'DKK', 'RSD', 'BAM', 'MKD'].forEach((c) => assert.ok(opts.indexOf(c) >= 0, c));
+});
+
+test('T756: the dinar, the convertible mark and the denar, each with its own decimals and steps near its rate', () => {
+    const P = require(path.join(APP, 'pages'));
+    const rows = (c) => P.rowsFor({ kind: 'phev', settings: { currency: c } }).filter((r) => r.key === 'price' || r.key === 'fuelPrice');
+    const rsd = rows('RSD'), bam = rows('BAM'), mkd = rows('MKD');
+    assert.strictEqual(rsd[0].unit, 'RSD/kWh'); assert.strictEqual(rsd[0].decimals, 1); assert.strictEqual(rsd[1].unit, 'RSD/l');
+    assert.ok(rsd[0].steps.some((v) => v >= 20 && v <= 40), 'a kWh near 0.25 EUR in dinars');
+    assert.strictEqual(bam[0].unit, 'BAM/kWh'); assert.strictEqual(bam[0].decimals, 2);
+    assert.ok(bam[0].steps.some((v) => v >= 0.4 && v <= 0.6), 'a kWh near 0.25 EUR in marks');
+    assert.strictEqual(mkd[0].unit, 'MKD/kWh'); assert.strictEqual(mkd[0].decimals, 1);
+    assert.ok(mkd[0].steps.some((v) => v >= 10 && v <= 20), 'a kWh near 0.25 EUR in denars');
+    [rsd, bam, mkd].forEach((r) => r.forEach((row) => assert.strictEqual(new Set(row.steps).size, row.steps.length, 'no step twice')));
 });
 
 test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
