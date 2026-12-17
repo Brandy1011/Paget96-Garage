@@ -643,7 +643,7 @@ mgu.run({
         const eng = { cyl: { misfire: {}, rough: {}, ignition: {} } };
         const demoCar = () => E.demoCar(settings.get('demoCar'));
         const engineNow = () => (useDemo() ? demoCar() : E.profile(detector ? detector.facts : engineStore.get() || {}));
-        let readingEngine = false, engineValTimer = null, railMisses = 0, railSeen = false;
+        let readingEngine = false, engineValTimer = null, railMisses = 0, railSeen = false, railDidAt = null;
         /*
          * Which unit answers (lib/live.js, T51): a value is taken as "this car has none" only from a unit that answers
          * (a refusal is an answer), never from one that is asleep or went quiet (before, an engine unit asleep when
@@ -712,7 +712,9 @@ mgu.run({
                 for (const k of keys) {
                     const d = M.ENGINE_DIDS[k], cap = d.cap || k;
                     let v = M.decodeNum(d, d.did, replyOf(got, 0x12, d.did)), no = reader.none(0x12, d.did);
-                    if (v == null && k === 'rail' && el) {
+                    if (v != null && k === 'rail') railDidAt = Date.now();
+                    else if (v == null && k === 'rail' && el && M.pinned(railDidAt, Date.now())) no = false;    // a miss, not the OBD form (F223)
+                    else if (v == null && k === 'rail' && el) {
                         // the standard OBD form (01 23: rail pressure, kPa x 10), as diesels report it
                         // (three times without an answer: not asked again until the next start, unless it answered before:
                         // a unit quiet for a moment on the road is asked again)

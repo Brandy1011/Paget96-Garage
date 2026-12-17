@@ -77,4 +77,16 @@ test('T702: the Diagnose page takes its numbers at most every 0.9 s, again after
     assert.ok(/const diagView = M\.every\(M\.DIAG_VIEW_MS, /.test(SRC));
 });
 
+test('F223: the rail whose own identifier answered in the last 35 s is not taken from OBD 01 23 on a miss', () => {
+    const M = require('../apps/p96_health/model');
+    assert.strictEqual(M.PIN_MS, 35000);
+    assert.strictEqual(M.pinned(null, 1000), false);
+    assert.strictEqual(M.pinned(1000, 1000), true);
+    assert.strictEqual(M.pinned(1000, 35999), true);
+    assert.strictEqual(M.pinned(1000, 36000), false);
+    assert.strictEqual(M.pinned(5000, 1000), false);        // a clock set back: not pinned
+    assert.ok(/if \(v != null && k === 'rail'\) railDidAt = Date\.now\(\);/.test(SRC));
+    assert.ok(/k === 'rail' && el && M\.pinned\(railDidAt, Date\.now\(\)\)\) no = false;/.test(SRC));
+});
+
 console.log('p96_health_guard: ' + n + ' passed');
