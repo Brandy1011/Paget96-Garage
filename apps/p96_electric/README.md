@@ -35,7 +35,8 @@ Electric only reads, with one exception below. Nothing is asked while the car is
 so the car can sleep; a charge done meanwhile shows at the next start. Other apps (Standby) get the charge, the
 range and charging from Electric through a small file, so they never ask the car for them. A value the car's unit says
 it does not know is not asked again for 30 minutes, and a value the car sends as its no value code (255, 65535) shows
-empty, never as a number. While Electric is not on the screen the blower is not asked for again; everything a drive
+empty, never as a number. A value with more than one identifier keeps the one that answered: for 35 seconds after
+it gave a value, a miss shows no value instead of a figure from another identifier with another step, clip or layout. While Electric is not on the screen the blower is not asked for again; everything a drive
 sums, the range learning, the charge log and the tank use is. A fault in one of Electric's own steps is written to the
 log and the app keeps running. What Electric keeps (the range learning, the charge log, the battery health) is written to
 the disk before it replaces the old file, so a car switched off right after a save keeps it whole.

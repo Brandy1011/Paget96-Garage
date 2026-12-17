@@ -231,6 +231,7 @@ mgu.run({
         const raws = {};
         const back = new M.Backoff();
         const due = {};
+        const pinAt = {};               // name -> when a candidate last gave its value (T761)
         const every = (k, ms) => { const t = mono(); if (due[k] && t - due[k] < ms) return false; due[k] = t; return true; };
         async function getLink() {
             if (link || linkFailed) return link;
@@ -251,11 +252,12 @@ mgu.run({
         /** A value's candidates, the one that answered last first: { value (fields or a number or an array), outcome }. */
         async function read(name, list, shape) {
             list = list || [];
-            const start = st.pick[name] || 0;
+            // the one that answered in the last 35 s is the only one asked: a miss stays a miss (M.readOrder, T761)
+            const order = M.readOrder(list.length, st.pick[name] || 0, pinAt[name], mono());
             let outcome = 'none';
-            for (let k = 0; k < list.length; k++) {
+            for (let k = 0; k < order.length; k++) {
                 if (live.left) break;           // locked and left during a round: the rest of it is not asked
-                const i = (start + k) % list.length, c = list[i];
+                const i = order[k], c = list[i];
                 if (!back.due(name + i, mono())) continue;
                 const r = await ask(name, c), o = M.outcomeOf(r);
                 if (o !== 'none') outcome = outcome === 'value' ? outcome : o;
@@ -266,7 +268,7 @@ mgu.run({
                     else { const x = M.decodeFields(r, { did: c.did, fields: { v: c } }); v = x ? x.v : null; }
                 }
                 back.note(name + i, v !== null, mono(), r);
-                if (v !== null) { raws[name].value = v; if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
+                if (v !== null) { raws[name].value = v; pinAt[name] = mono(); if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
                 if (shape === 'first' && o === 'value') return { value: null, outcome: o };
             }
             return { value: null, outcome: outcome };

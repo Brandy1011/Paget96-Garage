@@ -504,6 +504,19 @@ class Backoff {
         this.f[k] = { n: (this.f[k] ? this.f[k].n : 0) + 1, t: isNum(now) ? now : Date.now(), pause: notSupported(reply) ? 1800000 : 0 };
     }
 }
+// a value whose own identifier answered is not taken from another candidate for this long after (T761, F223): the
+// candidates differ in step, clip or shape (E554 every cell, E553 only the lowest and highest), so one miss never swaps
+// the source under a drive; it shows no value instead
+const PIN_MS = 35000;
+/** The candidates of a value to ask, by index: the one that answered last first, only that one while it is pinned. */
+function readOrder(n, start, pinnedAt, now) {
+    if (!n) return [];
+    const s = isNum(start) && start >= 0 ? start % n : 0;
+    if (isNum(pinnedAt) && isNum(now) && now - pinnedAt >= 0 && now - pinnedAt < PIN_MS) return [s];
+    const out = [];
+    for (let k = 0; k < n; k++) out.push((s + k) % n);
+    return out;
+}
 
 /* ---------- decoding a reply ---------- */
 
@@ -895,7 +908,7 @@ module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
     SEAT_KW, WHEEL_KW, comfortKw, comfortRead, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, FastKw, FK_LAG_MS, FK_FRESH_MS, FK_MIN_FIT, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
-    readsAllowed, Backoff, notSupported, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
+    readsAllowed, Backoff, notSupported, PIN_MS, readOrder, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,
     HV_GROUPS, HV_FRESH_MS, hvShared, hvReadings,
     RangeModel: R.RangeModel, SPEED_BANDS: R.SPEED_BANDS, speedBandOf: R.speedBandOf,

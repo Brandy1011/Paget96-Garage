@@ -62,6 +62,16 @@ test('guard: every event handler of main.js goes through a kit entry point that 
 });
 
 /* ---------- the drive system ---------- */
+test('readOrder: a value whose identifier answered in the last 35 s is asked only there, a miss never taken from another (T761, F223)', () => {
+    assert.deepStrictEqual(M.readOrder(3, 1, null, 1000), [1, 2, 0]);
+    assert.deepStrictEqual(M.readOrder(3, 1, 1000, 1000 + M.PIN_MS - 1), [1]);
+    assert.deepStrictEqual(M.readOrder(3, 1, 1000, 1000 + M.PIN_MS), [1, 2, 0]);
+    assert.deepStrictEqual(M.readOrder(2, 5, null, 0), [1, 0]);
+    assert.deepStrictEqual(M.readOrder(0, 0, 1000, 1000), []);
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/M\.readOrder\(list\.length, st\.pick\[name\] \|\| 0, pinAt\[name\], mono\(\)\)/.test(src));
+    assert.ok(/raws\[name\]\.value = v; pinAt\[name\] = mono\(\);/.test(src));
+});
 test('kind: nothing answered and no hint is unknown, never a guess', () => {
     assert.strictEqual(M.kindOf('auto', {}, null), 'unknown');
     assert.strictEqual(M.kindOf('auto', {}, { fuel: 'petrol', hybrid: false }), 'unknown');
