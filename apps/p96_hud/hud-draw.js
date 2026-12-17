@@ -133,6 +133,8 @@ function coldWord(cv, x, y, f, align) {
     if (f.cold && f.cold.word) T(cv, f.cold.word, x, y, 18, P.mid, { font: 'bold', align: align || 'left' });
     // in the same place (a pull is only judged warm): less torque than earlier this drive (power.js, T588)
     else if (f.power && isNum(f.power.pct)) T(cv, 'LESS POWER -' + f.power.pct + ' %', x, y, 18, P.mid, { font: 'bold', align: align || 'left' });
+    // the warm-up limit just lifted: READY for a few seconds (cold.js ReadyFlash, T387)
+    else if (f.ready) T(cv, 'READY', x, y, 18, P.good, { font: 'bold', align: align || 'left' });
 }
 /** The revs as a number: big digits with "rpm" under them. */
 function rpmText(cv, x, y, f, align) {

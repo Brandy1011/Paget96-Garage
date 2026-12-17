@@ -42,6 +42,8 @@ numbers while you drive; the car's own values come back at once.
 Speed (settings): the true speed, or as the dashboard shows it, which is a little higher. A car that does not send the
 dashboard's figure keeps the true speed. Not tried on a car yet.
 
+When the warm-up limit lifts in a drive, READY shows for 4 s where its word was.
+
 The gearbox oil holds the revs down too where the car sends its temperature (COLD GEARBOX). A coolant or gearbox oil
 that stopped rising within 15 °C of its mark counts as warm, as the car's heat management keeps it there. After hard
 use (over 3800 rpm or 90 kW for 8 s or more) the Drive layout shows Cool down with the time of gentle running still

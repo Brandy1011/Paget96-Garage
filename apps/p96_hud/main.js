@@ -215,7 +215,7 @@ mgu.run({
             return f;
         }
         // the temperatures when they matter (T196, T367), the gear held through a shift with its letter (T397)
-        const temps = new Temps(), gearHold = new GearHold();
+        const temps = new Temps(), gearHold = new GearHold(), readyFlash = new Cold.ReadyFlash();
         /** A tyre off its pressure (T197) in the driver's unit, or null. */
         function tyreOf() {
             if (val('hudTyre') === false) return null;
@@ -234,7 +234,7 @@ mgu.run({
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
             // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
-            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); readyFlash.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
@@ -250,7 +250,7 @@ mgu.run({
                 letter: letter, tyre: tyreOf(), launch: launchOf(t), warn: val('engineWarn') !== false ? engineWarn.view(t) : null,
                 power: val('powerMark') !== false ? pullWatch.view(t) : null,
                 gearGuessed: !!d.gearGuessed,
-                rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
+                rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, ready: readyFlash.step(!!g.cold, t), peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
                     .concat([Cold.coolReadout(warm.coolLeft(), n(d.speed))].filter(Boolean))

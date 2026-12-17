@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD",
   "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
-  "version": "0.1.198",
+  "version": "0.1.199",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,
@@ -88,7 +88,8 @@
     "de.bmw.infotainment.navigation.positioning.Positioning": {
       "_optional": "where the car is, for the speed limit sign only, and only while Speed limit is on: matched to a map pack in the car, kept in memory, never logged and never in a report",
       "_instances": "Main_Instance",
-      "currentLocation": "rs"
+      "_mode": "events only, no getter read (I340: a getter that throws there ended another kit's app; the navigation sends the position about once a second)",
+      "currentLocation": "s"
     },
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
       "_optional": "the speed as the dashboard shows it (setting Speed) and the gear the cluster shows on a manual G8x; the car's own limit and cruise speed in it are only logged",

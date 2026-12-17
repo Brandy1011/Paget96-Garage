@@ -60,10 +60,23 @@ class Warm {
     reset() { this.tr.reset(); this.cd.reset(); this.last = null; }
 }
 
+// READY on the HUD this long once the warm-up limit lifts in a drive (T387, I338): the engine is free now
+const READY_MS = 4000;
+/** step(cold, t) -> true while READY shows: the cold limit was on this drive and has just lifted; reset() for a new drive. */
+class ReadyFlash {
+    constructor() { this.reset(); }
+    reset() { this.was = false; this.until = 0; }
+    step(cold, t) {
+        if (cold) { this.was = true; this.until = 0; return false; }
+        if (this.was) { this.was = false; this.until = t + READY_MS; }
+        return t < this.until;
+    }
+}
+
 function coolReadout(s, kmh) {
     if (!isNum(s) || s <= 0 || (isNum(kmh) && kmh >= COOL_KMH)) return null;
     const m = Math.floor(s / 60), r = Math.round(s % 60);
     return { label: 'Cool down', value: m + ':' + (r < 10 ? '0' : '') + r, unit: '', tone: 'warm' };
 }
 
-module.exports = { guard, Warm, coolReadout, SHIFT_GAP, COOL_KMH };
+module.exports = { guard, Warm, ReadyFlash, coolReadout, SHIFT_GAP, COOL_KMH, READY_MS };
