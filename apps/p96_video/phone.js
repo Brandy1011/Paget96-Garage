@@ -9,8 +9,10 @@
  * - The address carries a one-time code (8 letters from crypto.randomBytes), new at every start. A wrong code
  *   10 times closes the page until the next start; 30 links at most per start.
  * - Bound to the car's own local address only, a request body of 4 KiB at most, every answer escaped.
+ * - wrap(name, fn): the app's guard (lib/guard.js) around the server's and the request's handlers, so a throw in one is
+ *   logged and never ends the app (F205); a request that throws is answered 500. None: as they are.
  *
- *   const p = new PhonePage({ onAdd: (o) => result, log, port });   // result: { ok, why, name }
+ *   const p = new PhonePage({ onAdd: (o) => result, log, port, wrap });   // result: { ok, why, name }
  *   p.start(); p.address(); p.stop();
  *
  * Node 8: no optional chaining, no object spread, no class fields.
@@ -73,6 +75,7 @@ class PhonePage {
         this.port = o.port || PORT;
         this.host = o.host || null;          // tests: 127.0.0.1
         this.folders = o.folders || [];
+        this.wrap = o.wrap || ((name, fn) => fn);
         this.server = null; this.k = null; this.ip = null; this.bad = 0; this.adds = 0; this.closed = false; this.last = null;
     }
     running() { return !!this.server; }
@@ -83,8 +86,10 @@ class PhonePage {
         this.ip = this.host || localAddress();
         if (!this.ip) return;
         this.k = code(); this.bad = 0; this.adds = 0;
-        const s = http.createServer((req, res) => this.handle(req, res));
-        s.on('error', (e) => { this.log.warn('phone page: ' + (e && e.message || e)); if (this.server === s) this.server = null; });
+        const s = http.createServer(this.wrap('phone request', (req, res) => {
+            try { this.handle(req, res); } catch (e) { this.failed(res); throw e; }
+        }));
+        s.on('error', this.wrap('phone server', (e) => { this.log.warn('phone page: ' + (e && e.message || e)); if (this.server === s) this.server = null; }));
         s.listen(this.port, this.ip);
         this.server = s;
         this.log.info('phone page on');
@@ -98,6 +103,10 @@ class PhonePage {
             'Content-Security-Policy': 'default-src \'none\'; style-src \'unsafe-inline\'; form-action \'self\'', 'Referrer-Policy': 'no-referrer' });
         res.end(body);
     }
+    /** An answer for a request whose handler threw, unless one has gone already: the phone never waits for nothing. */
+    failed(res) {
+        try { if (!res.headersSent) this.send(res, 500, 'The car could not answer. Try again.'); else res.end(); } catch (e) { /* the phone went */ }
+    }
     refuse(res) {
         if (++this.bad >= MAX_BAD) { this.log.warn('phone page: too many wrong codes, closed until the page is opened again'); this.send(res, 403, 'Closed.'); this.closeSoon(); return; }
         this.send(res, 403, 'Scan the code on the car\'s screen again.');
@@ -110,8 +119,10 @@ class PhonePage {
         if (req.method !== 'POST') return this.send(res, 405, 'No.');
         let body = '', over = false;
         req.setEncoding('utf8');
-        req.on('data', (d) => { if (over) return; body += d; if (body.length > MAX_BODY) { over = true; this.send(res, 413, 'Too long.'); req.destroy(); } });
-        req.on('end', () => {
+        const w = (name, fn) => this.wrap(name, (x) => { try { fn(x); } catch (e) { this.failed(res); throw e; } });
+        req.on('data', w('phone body', (d) => { if (over) return; body += d; if (body.length > MAX_BODY) { over = true; this.send(res, 413, 'Too long.'); req.destroy(); } }));
+        req.on('error', this.wrap('phone body', () => { over = true; }));
+        req.on('end', w('phone add', () => {
             if (over) return;
             const f = qs.parse(body);
             if (!same(f.k, this.k)) return this.refuse(res);
@@ -121,7 +132,7 @@ class PhonePage {
             if (r.ok) this.adds++;
             this.last = r;
             this.send(res, r.ok ? 200 : 400, page(this.k, this.folders, r.ok ? 'Saved in the car: ' + (r.name || 'your link') + '. Add another one?' : r.why || 'Not saved.'));
-        });
+        }));
     }
 }
 

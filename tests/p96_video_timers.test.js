@@ -103,6 +103,79 @@ test('program(): a throw in what its output calls stays in the guard', () => {
     assert.strictEqual(s.g.count('player end'), 1);
 });
 
+// a phone page on 127.0.0.1 with the app's guard, and a request to it: then(status)
+function phoneOn(s) {
+    const { PhonePage } = require('../apps/p96_video/phone');
+    const p = new PhonePage({ host: '127.0.0.1', port: 18000 + Math.floor(Math.random() * 2000), log: { info() {}, warn() {} }, wrap: s.safe });
+    p.start();
+    p.ask = (method, body, then, fail) => {
+        const r = require('http').request({ host: '127.0.0.1', port: p.port, path: '/add?k=' + p.k, method: method },
+            (res) => { res.resume(); res.on('end', () => then(res.statusCode)); });
+        r.on('error', fail);
+        r.end(body || undefined);
+    };
+    return p;
+}
+
+test('the phone page\'s request handler is guarded: one that throws is logged and answered 500 (F205)', () => new Promise((done, fail) => {
+    assert.ok(/new PhonePage\(\{[^}]*wrap: safe/.test(SRC), 'PhonePage without wrap');
+    const s = safeOf(), p = phoneOn(s), send = p.send.bind(p);
+    let first = true;
+    p.send = (res, st, body) => { if (first && st === 200) { first = false; throw new Error('drawn wrong'); } return send(res, st, body); };
+    p.ask('GET', null, (st) => p.ask('GET', null, (st2) => {
+        p.stop();
+        try {
+            assert.strictEqual(st, 500);
+            assert.strictEqual(s.g.count('phone request'), 1);
+            assert.ok(/^video: phone request failed: drawn wrong/.test(s.said[0]), s.said.join('|'));
+            assert.strictEqual(st2, 200);   // the next one is answered as before
+            done();
+        } catch (e) { fail(e); }
+    }, fail), fail);
+}));
+
+test('the phone page\'s add handler that throws is logged and answered 500, the server keeps going', () => new Promise((done, fail) => {
+    const s = safeOf(), p = phoneOn(s), send = p.send.bind(p);
+    let first = true;
+    p.send = (res, st, body) => { if (first && st === 400) { first = false; throw new Error('after add'); } return send(res, st, body); };
+    const body = 'k=' + p.k + '&url=x';
+    p.ask('POST', body, (st) => p.ask('POST', body, (st2) => {
+        p.stop();
+        try {
+            assert.strictEqual(st, 500);
+            assert.strictEqual(s.g.count('phone add'), 1);
+            assert.strictEqual(st2, 400);
+            done();
+        } catch (e) { fail(e); }
+    }, fail), fail);
+}));
+
+test('yt-dlp\'s stream, exit and time handlers go through the guard', () => {
+    assert.ok(/YT\.run\([^;]*args, ms, spawn, safe\)/.test(SRC), 'YT.run without the guard');
+    const YT = require('../apps/p96_video/youtube');
+    const s = safeOf(), names = [];
+    const wrap = (name, fn) => { names.push(name); return s.safe(name, fn); };
+    const cp = new EventEmitter();
+    cp.stdout = new EventEmitter(); cp.stdout.setEncoding = () => {};
+    cp.stderr = new EventEmitter(); cp.stderr.setEncoding = () => {};
+    cp.kill = () => {};
+    const run = YT.run('yt', [], 1000, () => cp, wrap);
+    cp.stdout.emit('data', '{}');
+    cp.emit('close', 0);
+    return run.then((r) => {
+        assert.deepStrictEqual(names.sort(), ['yt-dlp end', 'yt-dlp end', 'yt-dlp out', 'yt-dlp said', 'yt-dlp time']);
+        assert.strictEqual(r.code, 0);
+        assert.strictEqual(r.out, '{}');
+    });
+});
+
+test('the speed is re-read every second shown or not; the cluster clock pauses its re-reads while hidden (T705)', () => {
+    assert.ok(/short === 'Vehicle2' \? \{ pollMs: 1000 \} : \{ pollMs: 15000, hiddenPoll: false \}/.test(SRC), 'watch options moved');
+    assert.ok(/ctx\.signals\.watch\(w\[0\], '1', w\[1\], log, opts\)/.test(SRC), 'the options are not passed');
+    const sig = fs.readFileSync(path.join(__dirname, '..', 'kit', 'runtime', 'signals.js'), 'utf8');
+    assert.ok(/opts\.hiddenPoll === false/.test(sig), 'the kit no longer reads hiddenPoll');
+});
+
 test('the saves go through the durable whole file write, not a bare write and rename', () => {
     assert.ok(/require\('\.\/kit\/durable'\)/.test(SRC), 'kit/durable not required');
     assert.ok(/durable\.writeWhole\(file, JSON\.stringify\(o\)\)/.test(SRC), 'write() does not use writeWhole');

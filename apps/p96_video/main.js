@@ -98,18 +98,21 @@ mgu.run({
                 park.feed(M.speedKmh(v), now());
                 heard = true;
             } }],
+            // the cluster's clock is only drawn: not re-read while the app is hidden, read once when shown (T705)
             ['de.bmw.infotainment.KombiIF', { statusShowTimeDate: (v) => UI.T.cluster(v) }],
         ];
         watches.forEach((w) => {
             const short = w[0].split('.').pop();
-            ctx.signals.watch(w[0], '1', w[1], log, { pollMs: short === 'Vehicle2' ? 1000 : 15000 })
+            // the speed keeps its 1 s re-reads while hidden: the picture is allowed only while parked, screen or not
+            const opts = short === 'Vehicle2' ? { pollMs: 1000 } : { pollMs: 15000, hiddenPoll: false };
+            ctx.signals.watch(w[0], '1', w[1], log, opts)
                 .then((s) => log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')))
                 .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
         });
 
         /* ---------- the phone page, only while Add a link is on the screen ---------- */
         let added = null;
-        const phone = new PhonePage({ log: log, folders: M.FOLDERS, onAdd: (o) => {
+        const phone = new PhonePage({ log: log, folders: M.FOLDERS, wrap: safe, onAdd: (o) => {
             const r = links.add(o, now());
             added = { ok: r.ok, why: r.why, name: r.ok ? r.link.name : '', at: now() };
             if (r.ok) { dirty = true; save(); log.info('link added by phone: ' + r.link.kind); }
@@ -147,7 +150,7 @@ mgu.run({
         };
         const yt = new YT.YouTube({ log: log, now: now, run: (args, ms) => {
             const d = dns();
-            return YT.run([PYTHON, YTDLP].concat(d.length ? ['--p96-dns', d.join(',')] : []), args, ms, spawn);
+            return YT.run([PYTHON, YTDLP].concat(d.length ? ['--p96-dns', d.join(',')] : []), args, ms, spawn, safe);
         } });
         let finding = null;   // { id, busy, why }: a link whose address is being asked of yt-dlp, or why it was not given
         const player = () => {

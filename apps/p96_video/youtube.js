@@ -221,8 +221,12 @@ class Found {
 }
 const DEMO_WORDS = 'g20 track day';
 
-/** A program started with fixed arguments (never a shell): its output and error text, stopped after ms. */
-function run(cmd, args, ms, spawn) {
+/**
+ * A program started with fixed arguments (never a shell): its output and error text, stopped after ms. wrap(name, fn):
+ * the app's guard around its stream, exit and time handlers (a throw in one would end the app, F205); none: as they are.
+ */
+function run(cmd, args, ms, spawn, wrap) {
+    const w = wrap || ((name, fn) => fn);
     const file = Array.isArray(cmd) ? cmd[0] : cmd, pre = Array.isArray(cmd) ? cmd.slice(1) : [];
     return new Promise((resolve) => {
         let out = '', err = '', done = false, cp = null, timer = null;
@@ -234,13 +238,13 @@ function run(cmd, args, ms, spawn) {
         };
         try { cp = spawn('' + file, pre.concat(args), { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { err = String(e); end(-1, 'start'); return; }
         const stop = (why) => { try { cp.kill(); } catch (e) { /* gone */ } end(-1, why); };
-        timer = setTimeout(() => stop('time'), ms);
+        timer = setTimeout(w('yt-dlp time', () => stop('time')), ms);
         cp.stdout.setEncoding('utf8');
         cp.stderr.setEncoding('utf8');
-        cp.stdout.on('data', (s) => { out += s; if (out.length > MAX_OUT) stop('big'); });
-        cp.stderr.on('data', (s) => { if (err.length < 16000) err += s; });
-        cp.on('error', (e) => { err += String(e && e.message || e); end(-1, 'start'); });
-        cp.on('close', (code) => end(typeof code === 'number' ? code : -1, null));
+        cp.stdout.on('data', w('yt-dlp out', (s) => { out += s; if (out.length > MAX_OUT) stop('big'); }));
+        cp.stderr.on('data', w('yt-dlp said', (s) => { if (err.length < 16000) err += s; }));
+        cp.on('error', w('yt-dlp end', (e) => { err += String(e && e.message || e); end(-1, 'start'); }));
+        cp.on('close', w('yt-dlp end', (code) => end(typeof code === 'number' ? code : -1, null)));
     });
 }
 
