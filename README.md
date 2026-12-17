@@ -51,7 +51,8 @@
 > **Which iDrive.** Every app is offered on every head unit the MGU Store runs on: iDrive 7 and iDrive 8 (the
 > Store knows only these two and tells them apart by the HMI that runs, so a version in between, such as 8.5, shows up
 > as one of them wherever the Store installs). iDrive 6 (NBT EVO) and iDrive 9 are not head units the Store installs on,
-> so nothing from here can be installed there. On a head unit no one has tried
+> so nothing from here can be installed there. Video is the one exception: iDrive 7 only for now, and not a download
+> yet. On a head unit no one has tried
 > yet, send a report from the app's Settings: that is how support for it gets fixed.
 
 > **Status, December 2026:** Health, Datalog, Exhaust and Standby are built and run on the developer's own car
@@ -843,7 +844,9 @@ Your video links, kept in the car: a video file, a live stream (m3u8), a whole l
 your phone by a QR code or type it on the screen, give it a name and a folder, and it stays in the app with a star for
 your favourites and the place where you stopped. The picture shows only while the car stands; while driving the sound
 goes on. Netflix, HBO, Disney+, Prime and other protected services do not play. Video is still being built and is not
-in the Store yet; its player (video files, live streams and YouTube) is tried on a PC and waits for its first car.
+in the Store yet (the Store lists it as in development, with no download); its player (video files, live streams and
+YouTube) is tried on a PC and waits for its first car. It is made for iDrive 7 only for now, so on an iDrive 8 the Store
+shows it as not available.
 
 ![Video working](docs/media/p96_video/video.gif)
 

@@ -1,6 +1,8 @@
 # Video
 
-**Paget96 Garage by Danijel Markov (Paget96).** Still being built: not in the Store as a download yet.
+**Paget96 Garage by Danijel Markov (Paget96).** Still being built: not in the Store as a download yet. The Store lists
+it as "In development. Free when it is ready." with no download, on iDrive 7 only: its player is built and tried for
+iDrive 7 so far, so on an iDrive 8 it shows as not available.
 
 Your video links, kept in the car. Add a link from your phone, give it a name, and it stays in the app with its
 folder, a star for your favourites and the place where you stopped.
