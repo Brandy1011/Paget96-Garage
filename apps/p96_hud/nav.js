@@ -572,6 +572,12 @@ function Tracker() {
         eta: () => (routing() && !noTurns() ? eta : null),
         /** The distance left to the phone's destination ({ dist, unit }), or null: only while a phone guides. */
         left: () => { const g = guide(); return routing() && (g === 'CAR_PLAY' || g === 'ANDROID_AUTO') ? dest : null; },
+        /**
+         * The arrival time beside the distance left (T439), or null: finalDestinationInfo's, with arrivalOf's zone check,
+         * only while the phone sends no turns. One read while it sent turns never shows here: the turns flag changing
+         * resets the route (eta with it).
+         */
+        leftEta: () => (routing() && noTurns() ? eta : null),
         /** The query failed (timeout, refused): the old turn just goes stale. */
         failed(err) { lastErr = String(err); },
         routing: routing,
@@ -808,7 +814,7 @@ class Nav {
         // no turn from the phone (Waze): the distance left to its destination with the flag, where the phone sends it
         if (!m) {
             const left = v.giveWay ? null : this.T.left();
-            return left ? { kind: 'destination', dir: 'DESTINATION', dist: left.dist, unit: left.unit, road: null, plates: null, name: null, eta: null,
+            return left ? { kind: 'destination', dir: 'DESTINATION', dist: left.dist, unit: left.unit, road: null, plates: null, name: null, eta: this.T.leftEta(),
                 exit: null, lanes: null, then: null, left: true } : null;
         }
         const road = m.road ? safeLog(m.road) : null, pl = platesOf(road);

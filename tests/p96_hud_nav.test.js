@@ -552,6 +552,26 @@ const drive = (T, from, to, mode) => { let v = null; for (let t = from; t <= to;
     eq(T.view('route', 300).show, null, 'and no turn');
     T.field('carplay', 'projectedGuidanceActive', false, 400);
     eq(T.left(), null, 'the route ended: gone');
+
+    // the arrival time beside it, from finalDestinationInfo with the zone check, only one read while no turns come
+    const T10 = 10 * 3600, at = { travelTime: 1500, time: { invalid: false, hour: 10, minute: 25, seconds: 0 } };
+    const n = new Nav.Nav({ signals: {} }, { info() {}, warn() {} }, { clock: () => T10 });
+    n.T.field('carplay', 'projectedGuidanceActive', true, 1000);
+    n.T.arrival(at, T10);
+    eq(n.T.leftEta(), null, 'turns still come: not beside the distance left');
+    n.T.field('carplay', 'projectedGuidanceMetadataAvailable', false, 1100);
+    n.T.field('phone', 'waypoints', wp, 1200);
+    eq(n.T.leftEta(), null, 'the read from before the turns stopped is gone');
+    let v = n.view();
+    ok(v && v.left && v.dist === '12' && v.eta === null, 'the distance left, no arrival yet (' + JSON.stringify(v) + ')');
+    n.T.arrival(at, T10);
+    v = n.view();
+    ok(v && v.left && v.eta === '10:25', 'an arrival read while no turns come: beside it (' + JSON.stringify(v && v.eta) + ')');
+    n.T.arrival(Object.assign({}, at, { time: { invalid: false, hour: 10, minute: 33, seconds: 0 } }), T10);
+    eq(n.view().eta, null, 'the phone\'s time and the time left disagree: nothing');
+    n.T.arrival(at, T10);
+    n.T.field('carplay', 'projectedGuidanceActive', false, 1300);
+    eq(n.T.leftEta(), null, 'the route ended: gone');
 }
 
 // ---- the probe feeds Nav (the app's API) -------------------------------------------------------------------------
