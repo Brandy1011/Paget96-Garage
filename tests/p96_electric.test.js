@@ -322,6 +322,47 @@ test('backoff: three failures, then every 5 minutes', () => {
     b.note('x', false, 0); assert.ok(!b.due('x', 1000)); assert.ok(b.due('x', 301000));
     b.note('x', true); assert.ok(b.due('x', 1));
 });
+test('backoff: a not supported refusal pauses that read 30 min at once, a busy one does not (F277)', () => {
+    const b = new M.Backoff();
+    [0x11, 0x12, 0x31].forEach((nrc) => {
+        b.note('n' + nrc, false, 0, [0x7F, 0x22, nrc]);
+        assert.ok(!b.due('n' + nrc, 1000), 'NRC ' + nrc + ' pauses at once');
+        assert.ok(!b.due('n' + nrc, 1799000), 'still paused at 29 min 59 s');
+        assert.ok(b.due('n' + nrc, 1801000), 'asked again after 30 min');
+    });
+    b.note('busy', false, 0, [0x7F, 0x22, 0x22]); assert.ok(b.due('busy', 1), 'conditions not correct: asked again');
+    b.note('silent', false, 0, null); assert.ok(b.due('silent', 1), 'no reply: asked again');
+    assert.strictEqual(M.notSupported([0x62, 0xDD, 0xBC]), false);
+});
+test('the car\'s signal fields: each against a known value, a no value code never a number (F230, F280)', () => {
+    const SC = require(path.join(APP, 'app.json')).config.scaling, C = M.Car;
+    assert.strictEqual(C.scaled(SC.ambient, 100), 10, 'outside: raw 100 is 10 C');
+    assert.strictEqual(C.scaled(SC.ambient, 255), null, 'outside: 255 is no value');
+    assert.strictEqual(C.scaled(SC.rpm, 3200), 800, 'engine: raw 3200 is 800 rpm');
+    assert.strictEqual(C.scaled(SC.rpm, 65535), null, 'engine: 65535 is no value');
+    assert.strictEqual(C.scaled(SC.batteryTemp, 76), 26, 'battery: raw 76 is 26 C');
+    assert.strictEqual(C.scaled(SC.batteryTemp, 255), null, 'battery: 255 is no value');
+    [undefined, null, '76', NaN].forEach((x) => assert.strictEqual(C.scaled(SC.batteryTemp, x), null, 'never sent or a text: no value, not 0'));
+    assert.strictEqual(C.speedKmh(6400), 100, 'speed: raw 6400 is 100 km/h');
+    assert.strictEqual(C.speedKmh(0), 0, 'a standing car is 0 km/h');
+    assert.strictEqual(C.speedKmh(65535), null, 'speed: FFFF is no value');
+    assert.strictEqual(C.speedKmh(undefined), null);
+    assert.strictEqual(C.blower(4), 4); assert.strictEqual(C.blower(255), null); assert.strictEqual(C.blower('4'), null);
+    assert.strictEqual(C.seat(2), 2); assert.strictEqual(C.seat(5), 3); assert.strictEqual(C.seat(15), null); assert.strictEqual(C.seat(-1), null);
+    assert.strictEqual(C.fuelL(40), 40); assert.strictEqual(C.fuelL(0), null); assert.strictEqual(C.fuelL(255), null);
+});
+test('decode: an unsigned all ones is no value, a signed -1 is a value (F280)', () => {
+    const one = (reply, f) => { const x = M.decodeFields(reply, { did: 'DA90', fields: { v: f } }); return x ? x.v : null; };
+    assert.strictEqual(one([0x62, 0xDA, 0x90, 0xFF], { bytes: 1 }), null, 'a mode of FF');
+    assert.strictEqual(one([0x62, 0xDA, 0x90, 0x09], { bytes: 1 }), 9);
+    assert.strictEqual(one([0x62, 0xDA, 0x90, 0xFF, 0xFF], { bytes: 2, factor: 0.1, min: 1 }), null, 'FFFF');
+    near(one([0x62, 0xDA, 0x90, 0xFF, 0xFF], { bytes: 2, factor: 0.1, signed: true }), -0.1, 1e-9);
+    const b48 = require(path.join(APP, 'app.json')).config.b48[0], reply = [0x62, 0xAA, 0x56].concat(new Array(27).fill(0xFF));
+    reply[3] = 0x12; reply[4] = 0xC0;   // 48.00 V, everything else FF
+    const r = M.decodeFields(reply, b48);
+    near(r.v, 48, 1e-9);
+    ['soc', 'soh', 'capNom', 'rNew', 'rNow', 'capNow'].forEach((k) => assert.strictEqual(r[k], null, k + ' of FF is no value'));
+});
 
 /* ---------- decoding ---------- */
 test('decode: fields of one reply, signed, scaled, out of range dropped', () => {

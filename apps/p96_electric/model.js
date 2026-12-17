@@ -420,10 +420,20 @@ function readsAllowed(o) {
     return moved < PARK_MOVE_MS || used < PARK_USER_MS;
 }
 /** A value that failed 3 times in a row is asked again only every 5 minutes (a missing unit would hold the link). */
+// a unit that says it does not know the request (NRC 11, 12, 31) is not asked it again for 30 min (F277)
+const NOT_SUPPORTED = { 0x11: true, 0x12: true, 0x31: true };
+const notSupported = (reply) => !!(reply && reply[0] === 0x7F && NOT_SUPPORTED[reply[2]]);
 class Backoff {
     constructor() { this.f = {}; }
-    due(k, now) { const x = this.f[k]; return !x || x.n < 3 || (isNum(now) ? now : Date.now()) - x.t > 300000; }
-    note(k, ok, now) { if (ok) delete this.f[k]; else this.f[k] = { n: (this.f[k] ? this.f[k].n : 0) + 1, t: isNum(now) ? now : Date.now() }; }
+    due(k, now) {
+        const x = this.f[k], t = isNum(now) ? now : Date.now();
+        return !x || (x.pause ? t - x.t > x.pause : x.n < 3 || t - x.t > 300000);
+    }
+    /** ok: it answered with a value; refused: the reply, a not supported one pauses at once for 30 min. */
+    note(k, ok, now, reply) {
+        if (ok) { delete this.f[k]; return; }
+        this.f[k] = { n: (this.f[k] ? this.f[k].n : 0) + 1, t: isNum(now) ? now : Date.now(), pause: notSupported(reply) ? 1800000 : 0 };
+    }
 }
 
 /* ---------- decoding a reply ---------- */
@@ -454,8 +464,9 @@ function decodeFields(reply, c) {
     let any = false;
     Object.keys(c.fields || {}).forEach((k) => {
         const f = c.fields[k], at = f.long && data.length >= f.long.from ? f.long.at : f.at || 0;
-        const raw = rawAt(data, at, f.bytes || 1, f.signed);
-        const v = raw === null ? null : raw * (f.factor == null ? 1 : f.factor) + (f.offset || 0);
+        const n = f.bytes || 1, raw = rawAt(data, at, n, f.signed);
+        // an unsigned FF, FFFF or FFFFFFFF is the unit's no value code, never a number (F280)
+        const v = raw === null || (!f.signed && raw === Math.pow(2, 8 * n) - 1) ? null : raw * (f.factor == null ? 1 : f.factor) + (f.offset || 0);
         out[k] = v === null || (f.min != null && v < f.min) || (f.max != null && v > f.max) ? null : v;
         if (out[k] !== null) any = true;
     });
@@ -477,6 +488,22 @@ function decodeArray(reply, c) {
 }
 /** Outcome of a reply for Detect: 'value' | 'refused' | 'none'. */
 function outcomeOf(reply) { return !reply ? 'none' : reply[0] === 0x7F ? 'refused' : 'value'; }
+
+/* ---------- the car's signal fields: each mapped here and tested against a known value (F230) ---------- */
+
+const num = (x) => typeof x === 'number' && isFinite(x);
+const Car = {
+    /** A raw value with app.json's scaling { factor, offset, invalid }: null for a text, a missing value or the no value code. */
+    scaled: (c, raw) => (!c || !num(raw) || raw === c.invalid ? null : raw * c.factor + (c.offset || 0)),
+    /** Vehicle2.speedVehicleCentreOfGravity in 1/64 km/h; FFFF (1024 km/h) and anything over 400 is no value. */
+    speedKmh: (raw) => (!num(raw) || raw * 0.015625 > 400 ? null : raw * 0.015625),
+    /** Climate2 blower step; 255 is no value. */
+    blower: (raw) => (num(raw) && raw >= 0 && raw < 255 ? raw : null),
+    /** Climate seat heater level 0 to 3 (higher steps shown as 3); 15 and up is no value. */
+    seat: (raw) => (num(raw) && raw >= 0 && raw < 15 ? Math.min(3, raw) : null),
+    /** KombiIF.fluidLevelFuelTank in litres; 0 and 255 are no value. */
+    fuelL: (raw) => (num(raw) && raw > 0 && raw < 255 ? raw : null),
+};
 
 /* ---------- the 48 V side ---------- */
 
@@ -759,7 +786,7 @@ module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
     SEAT_KW, WHEEL_KW, comfortKw, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
-    readsAllowed, Backoff, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
+    readsAllowed, Backoff, notSupported, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,
     RangeModel: R.RangeModel, SPEED_BANDS: R.SPEED_BANDS, speedBandOf: R.speedBandOf,
 };

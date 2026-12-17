@@ -49,7 +49,7 @@ mgu.run({
         const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);
         const cfg = ctx.spec.config || {}, SC = cfg.scaling || {};
-        const sc = (k, raw) => { const c = SC[k]; if (!c || typeof raw !== 'number' || raw === c.invalid) return null; return raw * c.factor + (c.offset || 0); };
+        const sc = (k, raw) => M.Car.scaled(SC[k], raw);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
         // the read pacing and the parked rule run on a steady clock: the head unit's own clock can be set back by years (F401)
@@ -111,7 +111,7 @@ mgu.run({
             ['de.bmw.infrastructure.EnvironmentalInformation', { ExteriorTemperature: (v) => { const a = sc('ambient', v && v.temperatureExterior); if (a !== null) live.outside = a; } }],
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
                 const k = v && v.speedVehicleCentreOfGravity, t = now();
-                live.speed = typeof k !== 'number' || k * 0.015625 > 400 ? null : k * 0.015625;
+                live.speed = M.Car.speedKmh(k);
                 if (!M.isNum(live.speed)) return;
                 lastCar = t; live.speedT = t;
                 const engineOn = M.isNum(live.rpm) && live.rpm > 400 && t - live.rpmT < 5000;
@@ -147,10 +147,10 @@ mgu.run({
                 statusClimateSystemOn: (v) => { const on = anyOn(v, 'airConditioningOn'); if (on !== null) { live.climate = on; climateSet(); } },
                 statusAirCondAC: (v) => { const on = anyOn(v, 'acButton'); if (on !== null) { live.ac = on; climateSet(); } },
             }],
-            ['de.bmw.infotainment.climate.Climate2', { statusAirConditionDRStatus: (v) => { const b = one(v, 'statusBlowerSettingDR'); if (typeof b === 'number' && b < 255) live.blower = b; } }],
+            ['de.bmw.infotainment.climate.Climate2', { statusAirConditionDRStatus: (v) => { const b = M.Car.blower(one(v, 'statusBlowerSettingDR')); if (b !== null) live.blower = b; } }],
             ['de.bmw.infotainment.climate.Climate', {
-                statusSeatHeatingDR: (v) => { const l = one(v, 'statusSeatHeaterDR'); if (typeof l === 'number' && l >= 0 && l < 15) live.seats.DR = Math.min(3, l); },
-                statusSeatHeatingPS: (v) => { const l = one(v, 'statusSeatHeaterPS'); if (typeof l === 'number' && l >= 0 && l < 15) live.seats.PS = Math.min(3, l); },
+                statusSeatHeatingDR: (v) => { const l = M.Car.seat(one(v, 'statusSeatHeaterDR')); if (l !== null) live.seats.DR = l; },
+                statusSeatHeatingPS: (v) => { const l = M.Car.seat(one(v, 'statusSeatHeaterPS')); if (l !== null) live.seats.PS = l; },
             }],
             ['de.bmw.body.steeringwheelcomfort.SteeringWheelClimate', { heatingState: (v) => { const h = one(v, 'heating'); if (typeof h === 'boolean') live.wheel = h; } }],
             ['de.bmw.infotainment.drivingexcitement.Efficiencytainment2', { statusBatteryTemperature: (v) => {
@@ -166,8 +166,9 @@ mgu.run({
             // an M car's own engine setting: the usual mode above can stay at Comfort there (F121)
             ['de.bmw.infotainment.misc.MDrive', { controlDisplayMSystems: (v) => { if (driveMode.fromM(v)) live.mode = M.driveModeOf(driveMode.now()); } }],
             ['de.bmw.infotainment.KombiIF', { statusRangeTankStatus: (v) => {
-                if (!v || typeof v.fluidLevelFuelTank !== 'number' || !(v.fluidLevelFuelTank > 0 && v.fluidLevelFuelTank < 255) || kind() === 'bev') return;
-                live.fuelL = v.fluidLevelFuelTank;
+                const l = M.Car.fuelL(v && v.fluidLevelFuelTank);
+                if (l === null || kind() === 'bev') return;
+                live.fuelL = l;
                 if (tank.reading(live.fuelL, now(), UI.T.carTime)) dirty = true;
             }, statusBordcomputerAverage: (v) => {
                 if (!v || !{ 1: true, VERBRAUCH_IN_L_S_100KM: true }[v.statusUnitOfMeasurementConsumptionBC]) return;
@@ -233,7 +234,7 @@ mgu.run({
                     else if (c.fields) v = M.decodeFields(r, c);
                     else { const x = M.decodeFields(r, { did: c.did, fields: { v: c } }); v = x ? x.v : null; }
                 }
-                back.note(name + i, v !== null, mono());
+                back.note(name + i, v !== null, mono(), r);
                 if (v !== null) { raws[name].value = v; if (st.pick[name] !== i) { st.pick[name] = i; dirty = true; } return { value: v, outcome: 'value' }; }
                 if (shape === 'first' && o === 'value') return { value: null, outcome: o };
             }

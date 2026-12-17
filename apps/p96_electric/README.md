@@ -33,7 +33,9 @@ The pictures show demo data.
 
 Electric only reads, with one exception below. Nothing is asked while the car is locked and left, or parked for 3 minutes with the app unused for 10,
 so the car can sleep; a charge done meanwhile shows at the next start. Other apps (Standby) get the charge, the
-range and charging from Electric through a small file, so they never ask the car for them.
+range and charging from Electric through a small file, so they never ask the car for them. A value the car's unit says
+it does not know is not asked again for 30 minutes, and a value the car sends as its no value code (255, 65535) shows
+empty, never as a number.
 
 **The driving mode, switched for you (Settings, plug-in hybrid only).** Both are off until you turn them on, and while they
 are off nothing is ever sent.
