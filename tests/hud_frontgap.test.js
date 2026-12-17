@@ -39,11 +39,28 @@ test('one source at a time: the other is ignored while the followed one is fresh
     const st = setup();
     st.g.feed('gap', 50); st.t += 500;
     assert.strictEqual(st.g.feed('front', 30).metres, 50);
-    st.t += 1500;                                         // 'gap' quiet for 2 s
+    st.t += 1500;                                         // 'gap' quiet for 2 s, but gave a gap within 35 s (T760)
+    assert.deepStrictEqual(st.g.feed('front', 30), { source: null, metres: null, closingKmh: null }, 'a silence stays a silence');
+    st.t = 1000000 + FG.PIN_MS;                           // 35 s after its last gap
     const s = st.g.feed('front', 30);
     assert.strictEqual(s.source, 'front');
     assert.strictEqual(s.metres, 30);
     assert.strictEqual(s.closingKmh, null, 'a change of source starts the rate again');
+});
+
+test('a source that only said nothing measured is left after 2 s as before (T760)', () => {
+    const st = setup();
+    st.g.feed('gap', null); st.t += 2000;
+    assert.strictEqual(st.g.feed('front', 30).source, 'front');
+});
+
+test('the pin counts from the followed source own last gap, not from the other one', () => {
+    const st = setup();
+    st.g.feed('gap', null); st.t += 2000;
+    st.g.feed('front', 30); st.t += 3000;                 // 'front' quiet for 3 s after a gap
+    assert.strictEqual(st.g.feed('gap', 50).source, null, 'its gap 3 s ago pins it');
+    st.t += FG.PIN_MS;
+    assert.strictEqual(st.g.feed('gap', 50).source, 'gap');
 });
 
 test('another object ahead starts the rate again', () => {

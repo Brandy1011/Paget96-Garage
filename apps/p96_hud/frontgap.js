@@ -14,12 +14,14 @@
  * The two messages count in different steps (DataFrontVehicle in half the step of GapVehicleDrivingAhead, as read
  * upstream; the exact metres per step is not yet seen in our car), so the caller passes each step. Raw 253 and 254
  * mean nothing measured, 255 no data: both give null. The rule, from replayed drive logs upstream:
- *   - follow one source at a time; take the other only when the one followed has said nothing for STALE_MS;
+ *   - follow one source at a time; take the other only when the one followed has said nothing for STALE_MS and has
+ *     given no gap for PIN_MS (F223, T760): the two count in other steps, so one silence never swaps the scale under
+ *     the driver; a source that only ever said 253 to 255 is left after STALE_MS as before;
  *   - start the closing speed again on a change of source, another object ahead, a rate over MAX_KMH, or a rate that
  *     moves more than JUMP_KMH within a second. A false closing speed is worse than none, so these give null.
  */
 
-const STALE_MS = 2000, MAX_KMH = 100, JUMP_KMH = 50, MIN_DT_MS = 200;
+const STALE_MS = 2000, PIN_MS = 35000, MAX_KMH = 100, JUMP_KMH = 50, MIN_DT_MS = 200;
 
 /** A raw gap code -> metres, or null for 253 and 254 (nothing measured), 255 (no data) and anything not a count. */
 function metres(raw, stepM) {
@@ -29,22 +31,25 @@ function metres(raw, stepM) {
     return n * stepM;
 }
 
-/** o: { now (ms clock, Date.now), staleMs, maxKmh, jumpKmh }. Returns { feed(source, metres, object), state(), reset() }. */
+/** o: { now (ms clock, Date.now), staleMs, pinMs, maxKmh, jumpKmh }. Returns { feed(source, metres, object), state(), reset() }. */
 function create(o) {
     o = o || {};
-    const now = o.now || Date.now, stale = o.staleMs || STALE_MS, maxKmh = o.maxKmh || MAX_KMH, jump = o.jumpKmh || JUMP_KMH;
-    let source = null, lastT = 0, object, gap = null, base = null, rate = null, rateT = 0;
+    const now = o.now || Date.now, stale = o.staleMs || STALE_MS, pin = o.pinMs || PIN_MS, maxKmh = o.maxKmh || MAX_KMH, jump = o.jumpKmh || JUMP_KMH;
+    let source = null, lastT = 0, gaveT = null, object, gap = null, base = null, rate = null, rateT = 0;
 
     function restart(t, m) { base = m === null ? null : { t: t, m: m }; rate = null; rateT = 0; }
-    function reset() { source = null; lastT = 0; object = undefined; gap = null; restart(0, null); }
+    function reset() { source = null; lastT = 0; gaveT = null; object = undefined; gap = null; restart(0, null); }
 
     /**
      * One reading: source 'gap' or 'front' (any name works), metres or null, the object ahead's id when the message has
-     * one. A reading from the source not followed is ignored while the followed one is fresh. Returns state().
+     * one. A reading from the source not followed is ignored while the followed one is fresh, or gave a gap within
+     * PIN_MS. Returns state().
      */
     function feed(src, m, obj) {
-        const t = now();
-        if (source !== null && src !== source && t - lastT < stale) return state();
+        const t = now(), real = m !== null && m !== undefined;
+        if (source !== null && src !== source && (t - lastT < stale || (gaveT !== null && t - gaveT < pin))) return state();
+        if (src !== source) gaveT = null;
+        if (real) gaveT = t;
         if (src !== source || t - lastT >= stale) { source = src; object = obj; gap = m; lastT = t; restart(t, m); return state(); }
         lastT = t;
         if (m === null || m === undefined) { gap = null; restart(t, null); return state(); }
@@ -69,4 +74,4 @@ function create(o) {
     return { feed: feed, state: state, reset: reset };
 }
 
-module.exports = { create, metres, STALE_MS, MAX_KMH, JUMP_KMH };
+module.exports = { create, metres, STALE_MS, PIN_MS, MAX_KMH, JUMP_KMH };
