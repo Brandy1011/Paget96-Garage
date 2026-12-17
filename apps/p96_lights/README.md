@@ -74,6 +74,8 @@ A car whose body module takes a colour but never lists its lights (one colour fo
 "Not confirmed by the car" and Try BMW colours, which opens BMW colours: there the car's own menu moves, a write the car
 answers for. Settings, Send a report then carries how Lights looked for the lights on that car (each read, the write test, the
 body module's address), the drive mode as the car sends it and BMW colours' place.
+A value a unit says it does not have on that car (the lamps now readout, the body module's drive mode) is not asked for again
+for 30 minutes, and the report lists which. A value the car never sent shows empty, never as 0.
 
 **With the Comfort tool** (behind IterioDev's Ambient Light and Seats apps) colouring the cabin, Lights writes nothing to the
 ambient light and says so, instead of both writing over each other. It only looks at that tool's files.

@@ -39,6 +39,7 @@ const GD = (function () { try { return require('./garage_guard'); } catch (e) { 
 const { Silent } = require('./silent');
 const SL = require('./slots');
 const LK = require('./looks');
+const CM = require('./carmap');
 
 
 mgu.run({
@@ -51,6 +52,8 @@ mgu.run({
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now();
+        // an identifier a unit says it does not have is not asked again for 30 min (F277)
+        const noSuch = new CM.NoSuch(now);
         const t0 = now();
         const usingDemo = () => val('demo') === 'on';
         // no arming (owner 2026-12-02 01:52): everything goes to the car at once, only the demo stays on the drawing
@@ -83,8 +86,7 @@ mgu.run({
             // 2026-12-01 15:42). Shown: the hue as the car sends it, 4095 and up meaning none; never raw JSON
             // most cars send only a place in the car's own colour menu
             statusAmbientLightInteriorColour: (v) => {
-                const h = AMB.statusOf(v).hue, m = /(\d+)$/.exec(String((v && v.statusMenuAmbientePanoramicRoofInteriorLighting) || ''));
-                carAmbient = h != null ? 'hue ' + h : m && Number(m[1]) >= 1 && Number(m[1]) <= 12 ? 'colour ' + m[1] + ' of the car menu' : null;
+                carAmbient = CM.ambientText(AMB.statusOf(v).hue, v);
                 slots.heard(v);
             },
         }, log).then((r) => { iuk = r; }, () => {});
@@ -249,8 +251,10 @@ mgu.run({
                 let d = null;
                 try { d = await reader(); } catch (e) { return; }
                 const addr = lights && lights.bdc ? lights.bdc : 0x40, ask = [0xE4, 0x68];
+                if (noSuch.skip(addr, 0xE468)) return;
                 let r = null;
                 try { r = await d.physical(addr, 0x22, ask, 1500, replyTo(0x22, ask)); } catch (e) { r = null; }
+                noSuch.heard(addr, 0xE468, r);
                 const v = r && r[0] === 0x62 && r.length > 3 ? r[3] : null;
                 const s = v === null ? (r && r[0] === 0x7f ? 'refused' : 'no answer') + ' at ' + addr.toString(16).toUpperCase()
                     : v + ' (' + (DM.modeClass(v) || 'other') + ')';
@@ -267,6 +271,7 @@ mgu.run({
             // (an XM on iDrive 8 stayed in Comfort put in Sport, F417: what each of the two signals sends comes first, short
             // and a line each, so none is cut: its three reports of 2026-12-16 came without them)
             const L = ['FES: ' + dmShort(dmRaw.FES), 'M Drive: ' + dmShort(dmRaw['M Drive']), 'Last change: ' + (dmRaw.last || 'none'), 'Body module E468: ' + (dmRaw.bdc || 'not read')];
+            if (noSuch.list().length) L.push('Not asked for 30 min (not supported): ' + noSuch.list().join(', '));
             const hx = (n) => (typeof n === 'number' ? n.toString(16).toUpperCase() : '-');
             L.push('Lights: ' + (lights ? lights.state + ', ' + lights.lights.length + (lights.blind ? ' (blind: writes taken, nothing read back)' : '') + ', body module at ' + hx(lights.bdc) + (lights.kind ? ' ' + lights.kind : '') : 'not linked yet' + (linkWhy ? ' (' + linkWhy + ')' : '')));
             if (lights && lights.error) L.push('Last error: ' + lights.error);
@@ -383,8 +388,8 @@ mgu.run({
         };
         ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', { statusFESVehicleDynamicSwitchHMI: (v) => {
             dmRawSeen('FES', v);
-            const raw = (v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v);
-            if (raw === undefined || raw === null || raw === '' || raw === 'SIGNAL_UNBEFUELLT') return;
+            const raw = CM.fesRaw(v);
+            if (raw === null) return;
             if (String(raw) !== String(driveMode.raw)) log.info('lights: drive mode from the car: ' + raw + ' = ' + DM.modeClass(raw));
             driveMode.fromCar(raw, DM.modeClass(raw) !== null); modeColour();
         } }, log, { pollMs: 1000 }).catch(() => {});
@@ -501,7 +506,7 @@ mgu.run({
         };
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
-                const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
+                const now2 = CM.openDoors(v, Object.keys(DR.DOORS));
                 if (now2.join() === openDoors.join()) return;
                 const was = openDoors, opened = now2.filter((k) => was.indexOf(k) < 0)[0];
                 openDoors = now2;
@@ -554,12 +559,17 @@ mgu.run({
                 let d = null;
                 try { d = await reader(); } catch (e) { V.live.rows = []; V.live.note = 'The car\'s diagnostics did not open: ' + String((e && e.message) || e).slice(0, 80); return; }
                 const rows = [];
-                let asked = 0, answered = 0;
+                let asked = 0, answered = 0, none = 0;
                 const rd = async (addr, did) => {
+                    if (noSuch.skip(addr, did)) { none++; return null; }
                     asked++;
                     // only this read's answer: every app hears every answer of the unit (our own colour writes too)
                     const ask = [did >> 8, did & 255];
-                    try { const r = await d.physical(addr, 0x22, ask, 1500, replyTo(0x22, ask)); if (r && r[0] === 0x62) { answered++; return r; } return null; } catch (e) { return null; }
+                    let r = null;
+                    try { r = await d.physical(addr, 0x22, ask, 1500, replyTo(0x22, ask)); } catch (e) { r = null; }
+                    noSuch.heard(addr, did, r);
+                    if (r && r[0] === 0x62) { answered++; return r; }
+                    return null;
                 };
                 for (const side of [[0x43, 'Left'], [0x44, 'Right']]) {
                     const r = await rd(side[0], 0xD6DB);           // FLM02 (a G20's LED headlights): 15 channels of 5 bytes, PWM % first
@@ -571,7 +581,9 @@ mgu.run({
                 const b = await rd(0x40, 0xE3B9);                   // the body controller's lamp outputs (BDC_G05)
                 if (b) { let n = 0; for (let i = 4; i < b.length; i++) if (b[i]) n++; rows.push(['Body controller outputs on', String(n), false]); }
                 V.live.rows = rows;
-                V.live.note = rows.length ? null : answered ? 'The car answered with no lamp data' : 'No answer from the headlights or the body controller (' + asked + ' asked)';
+                V.live.note = rows.length ? null : answered ? 'The car answered with no lamp data'
+                    : !asked && none ? 'This car\'s headlights and body controller have no lamp data: asked again in 30 min'
+                    : 'No answer from the headlights or the body controller (' + asked + ' asked)';
             } finally { readBusy = false; }
         }
         setInterval(safe('lamps now', () => { readLive().catch(() => {}); }), 1500);
@@ -833,7 +845,7 @@ mgu.run({
         const { Stalk } = require('./stalk');
         let stalk = null, stalkWatch = false;
         const stalkPulls = () => { const n = Number(settings.get('stalkFlash')); return n >= 2 && n <= 5 ? n : 0; };
-        const flasherOn = (v) => { const x = v && v.statusMainBeam_headlightFlasher, y = x && typeof x === 'object' ? (x.name !== undefined ? x.name : x.value) : x; return y === 1 || y === 'EIN' || y === true; };
+        const flasherOn = CM.flasherOn;
         function stalkSay(r) {
             if (r === 'stop') { if (V.run && V.run.stalk) { stopShow('the stalk was held'); stalk.running(false, now()); } return; }
             if (r !== 'start' || V.run || V.playAt != null || !armed()) return;
