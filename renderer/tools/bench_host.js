@@ -31,7 +31,7 @@ const now = () => { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; 
 /** The stand-in renderer: READY on HELLO, one TICK at the next 60 Hz step after each FRAME; counts what comes in. */
 function standIn(t0) {
     const got = { frames: 0, bytes: 0, same: 0, lat: [], other: 0 };
-    let tickAt = 0, number = 0, prev = null;
+    let tickAt = 0, number = 0, prev = null, step = 0;
     const server = net.createServer((s) => {
         let buf = Buffer.alloc(0);
         s.on('error', () => {});
@@ -51,15 +51,19 @@ function standIn(t0) {
                     const h = crypto.createHash('sha1').update(p).digest('hex');
                     if (h === prev) got.same++;
                     prev = h;
-                    // the compositor takes it at its next 60 Hz step after this one
-                    const wait = STEP - ((at - t0) % STEP);
-                    setTimeout(() => {
+                    // the compositor takes it at its next 60 Hz step after this one, and one step takes one frame: a
+                    // timer may fire up to 1 ms early, so it waits on until the step is really there
+                    step = Math.max(step, Math.floor((at - t0) / STEP)) + 1;
+                    const due = t0 + step * STEP;
+                    const tick = () => {
                         if (s.destroyed) return;
+                        if (now() < due) { setTimeout(tick, Math.ceil(due - now())); return; }
                         const b = Buffer.alloc(16);
                         b.writeUInt32LE(TICK, 0); b.writeUInt32LE(8, 4); b.writeUInt32LE(++number, 8); b.writeUInt32LE(Math.round(now() - t0), 12);
                         tickAt = now();
                         s.write(b);
-                    }, wait);
+                    };
+                    setTimeout(tick, Math.ceil(due - at));
                 } else got.other += 8 + len;
             }
         });
