@@ -77,7 +77,9 @@ P, R, N and D, so S and M get no letter yet. Not tried on a car yet.
 
 Launch time (settings, on by default): after a start from standing, the time to 100 km/h (60 mph with miles) over the
 picture for 5 s, with the difference to the best of this drive (kept in memory only); timed from the car's own speed, the
-end between the two samples around the target. A rolling start or a run that slows on the way does not count. The shift
+end between the two samples around the target. The car sends its speed only when it changes, so the start is taken one
+sample spacing before the first moving one; a single 0 or a single jump no car makes is left out, and a jump that stays
+ends the run without a time. A rolling start or a run that slows on the way does not count. The shift
 flash stays on through a wobble and ends at the shift (the revs 12 % under their peak, 18 % on an 8-speed) or after the
 revs fell 0.3 s; it comes again only after the revs went under the shift point.
 
