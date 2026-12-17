@@ -20,6 +20,7 @@
  *
  * Node 8: no optional chaining, no object spread, no class fields.
  */
+const durable = (function () { try { return require('./kit/durable'); } catch (e) { return require('../../kit/runtime/durable'); } })();
 const { modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
 
 const SETTLE_MS = 6000, GAP_MS = 20000;
@@ -74,11 +75,7 @@ class ModePlace {
         const o = {};
         PLACE_KEYS.forEach((k) => { if (isNum(Number(v[k]))) o[k] = Number(v[k]); });
         this.m[group] = o;
-        try {
-            const tmp = this.file + '.tmp';
-            this.fs.writeFileSync(tmp, JSON.stringify(this.m));
-            this.fs.renameSync(tmp, this.file);
-        } catch (e) { /* kept in memory for this run */ }
+        try { durable.writeWhole(this.file, JSON.stringify(this.m), { fs: this.fs }); } catch (e) { /* kept in memory for this run */ }
     }
 }
 
