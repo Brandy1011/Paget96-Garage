@@ -135,6 +135,13 @@ test('the How to use topic names the map, the caution and the attribution', () =
     assert.ok(t && /OpenStreetMap contributors/.test(t.text) && /signs on the road always come first/.test(t.text) && /No speed cameras/.test(t.note));
 });
 
+test('the red caution on the HUD page while the map limits are used (T364, I286)', () => {
+    const src = (n) => fs.readFileSync(path.join(__dirname, '..', 'apps', 'p96_hud', n), 'utf8');
+    assert.ok(/m\.attribution, 'info', 'map'\]/.test(src('main.js')), 'the map line says a map is in use');
+    assert.ok(/st\.mapLine\[2\] === 'map'[^\n]*CAUTION[^\n]*C\.red/.test(src('pages.js')), 'drawn in red');
+    assert.ok(/CAUTION = 'Map limits can be wrong or out of date: the signs on the road come first'/.test(src('pages.js')));
+});
+
 const MG = require('../apps/p96_hud/mapget.js');
 const zlib = require('zlib');
 const crypto = require('crypto');

@@ -207,6 +207,9 @@ function testSample(cv, x, y, w, h, st) {
     lines.forEach((ln, i) => UI.fitText(cv, ln, x, y + ph + 22 + i * step, 13, i === 4 && /confirmed/.test(ln) ? C.green : C.text, lit, w));
 }
 
+/** The map limits' caution (T364, I286), in red on the HUD page while a map's limits are in use. */
+const CAUTION = 'Map limits can be wrong or out of date: the signs on the road come first';
+
 function pageHud(cv, f, st, act) {
     const s = st.settings, lw = UI.pw(760), hh = UI.hh();
     UI.card(cv, L, T, lw, hh, 'On the glass', { info: INFO.glass });
@@ -280,6 +283,8 @@ function pageHud(cv, f, st, act) {
     if (s.speedLimit === true && st.mapLine) {
         const ml = UI.wrap(cv, st.mapLine[0], 13, w - 40).slice(0, 3);
         ml.forEach((ln, i) => cv.text(ln, x + 20, T + hh - 20 - (ml.length - 1 - i) * 18, 13, st.mapLine[1] === 'warn' ? C.amber : C.dim, lit));
+        // the red caution while the map's limits are used (T364, I286): above the map's line, where the turn note leaves room
+        if (st.mapLine[2] === 'map' && !st.navMute) UI.fitText(cv, CAUTION, x + 20, T + hh - 20 - ml.length * 18 - 4, 14, C.red, lit, w - 40);
     }
 }
 

@@ -99,7 +99,7 @@ mgu.run({
         const mapLine = () => {
             const m = limit.map(), g = mapget.view();
             if (g.step === 'download') return [g.text + (g.pct !== null ? ', ' + g.pct + ' %' : ''), 'info'];
-            if (m) return ['Speed limits: map of ' + (m.region || m.country) + ', ' + m.built + '. ' + m.attribution, 'info'];
+            if (m) return ['Speed limits: map of ' + (m.region || m.country) + ', ' + m.built + '. ' + m.attribution, 'info', 'map'];
             if (g.step === 'offline' || g.step === 'error') return [g.text, 'warn'];
             if (g.text) return [g.text, 'info'];
             return ['Speed limits: the map of your region is fetched once when you drive there with the internet on.', 'info'];
