@@ -60,6 +60,20 @@ assert.strictEqual(rows.length, Object.keys(D.DIDS).length, 'every identifier, i
     assert.strictEqual(e.via, 'OBD 0B');
     assert.strictEqual(e.value, 1.5);
 
+    // F223: once its own identifier answered, a miss is no value for PIN_MS, never its OBD form; after that, the OBD form again
+    let didUp = true, obdAsked = 0;
+    const pinned = new D.DmeReader({ read: async () => (didUp ? [0x62, 0x4A, 0x2D, 0x0B, 0xB8] : [0x7F, 0x22, 0x31]),
+        physical: async () => { obdAsked++; return [0x41, 0x0B, 0x96]; } }, {});
+    const fromDid = await pinned.single('manifold');
+    assert.ok(typeof fromDid === 'number' && fromDid !== 1.5, 'the identifier\'s own value');
+    didUp = false;
+    assert.strictEqual(await pinned.single('manifold'), null, 'a miss right after stays a miss');
+    assert.strictEqual(obdAsked, 0, 'the OBD form is not even asked');
+    pinned.didAt.manifold -= D.PIN_MS;
+    assert.strictEqual(await pinned.single('manifold'), 1.5, 'long after: the OBD form stands in');
+    assert.strictEqual(obdAsked, 1);
+    console.log('ok   F223: a value whose identifier answered is not swapped to its OBD form on one miss');
+
     // the page: in the tabs once the unit gave a value or in the demo; every text fits
     const vals = { demo: 'off', units: 'metric' };
     const m = new Model({ settings: { get: (k) => vals[k], set: (k, x) => { vals[k] = x; } }, demo: () => false });

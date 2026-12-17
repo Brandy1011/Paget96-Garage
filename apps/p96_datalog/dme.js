@@ -134,6 +134,9 @@ const RANGE = { intake: [-40, 90], charge: [-40, 140], manifold: [0.1, 4.5], kPa
     knock: [-30, 30], lambda: [0.5, 2.5], rail: [1, 3000], coolantTarget: [40, 130], thermostat: [0, 100], fan: [0, 100], fanRpm: [0, 5000] };
 /** A value never seen is asked on its own this many times, then only the multi read keeps looking for it (a car without it). */
 const SINGLE_TRIES = 3;
+// a value whose own identifier answered is not taken from its OBD form for this long after (F223): the two can differ
+// in step and clip (OBD 0B stops at 2.55 bar), so one miss never swaps the source under a run
+const PIN_MS = 35000;
 /** Shared requests refused in a row before a unit is read one identifier a request. */
 const MULTI_FAILS = 3;
 const ok = (name, v) => typeof v === 'number' && isFinite(v) && v >= RANGE[name][0] && v <= RANGE[name][1];
@@ -160,6 +163,7 @@ class DmeReader {
         this.missing = {};           // name -> true while the multi read leaves it out
         this.tries = {};             // name -> single reads that found nothing, while it was never seen
         this.seen = {};              // name -> true once it gave a reading
+        this.didAt = {};             // name -> when its own identifier last gave a value (PIN_MS)
         this.nextSingle = 0;
         this.gen = 0;
         this.multi = null; this.multiFails = 0; this.lastRaw = {};
@@ -263,7 +267,7 @@ class DmeReader {
             const v = {};
             asked.forEach((k) => {
                 const name = DIDS[k].name;
-                if (ok(name, got[k])) { v[name] = got[k]; delete this.missing[name]; this.seen[name] = true; } else this.missing[name] = true;
+                if (ok(name, got[k])) { v[name] = got[k]; delete this.missing[name]; this.seen[name] = true; this.didAt[name] = Date.now(); } else this.missing[name] = true;
             });
             // a value the reply left out: on its own (its DID, then its OBD PID) every 3 s
             // (one this car never gave, SINGLE_TRIES times in a row: not asked on its own any more, so it costs no time)
@@ -461,9 +465,11 @@ class DmeReader {
             const uds = await this.ask(() => this.link.read(ECU, parseInt(k, 16), 1500));
             const raws = {}, got = M.parseMulti(uds, { [k]: DIDS[k] }, raws), one = got[k];
             this.note([k], uds, got, raws);
-            if (ok(name, one)) return one;
+            if (ok(name, one)) { this.didAt[name] = Date.now(); return one; }
             const o = OBD[name];
             if (!o || !this.link.physical) return null;
+            // its identifier answered a moment ago: this miss stays a miss, not a value of the other source (F223)
+            if (this.didAt[name] != null && Date.now() - this.didAt[name] < PIN_MS) return null;
             const r = await this.ask(() => this.link.physical(ECU, 0x01, [parseInt(o.obd, 16)], 1500, (u) => (u[0] === 0x41 && u[1] === parseInt(o.obd, 16)) || (u[0] === 0x7F && u[1] === 0x01)));
             const x = obdValue(o, r);
             // the OBD value stands in for the identifier on the Engine page, with its own bytes (T321)
@@ -536,4 +542,4 @@ function ended(r, gen, e) {
     else if (r.o.log) r.o.log.warn('engine unit loop: ' + (e && e.message ? e.message : e));
 }
 
-module.exports = { DmeReader, Bank2Reader, BANK2, DIDS, OBD, EXTRA, parseExtra, obdValue, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, newStats, countReply };
+module.exports = { DmeReader, Bank2Reader, BANK2, DIDS, OBD, EXTRA, parseExtra, obdValue, COOL, QUALITY, ECU, ECU2, GROUPS, RANGE, SINGLE_TRIES, PIN_MS, newStats, countReply };
