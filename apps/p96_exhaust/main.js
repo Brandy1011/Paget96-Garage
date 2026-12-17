@@ -37,6 +37,7 @@ const DEMO = require('./demo');
 const { ExLink } = require('./exlink');
 const ClusterGear = (function () { try { return require('./kit/cluster-gear'); } catch (e) { return require('../../kit/runtime/cluster-gear'); } })();
 const Sleep = (function () { try { return require('./kit/sleep'); } catch (e) { return require('../../kit/runtime/sleep'); } })();
+const Durable = (function () { try { return require('./kit/durable'); } catch (e) { return require('../../kit/runtime/durable'); } })();   // saves survive a power cut (T580, F402)
 const Reads = (function () { try { return require('./garage_reads'); } catch (e) { return require('../../lib/reads'); } })();   // several values in one request (F110)
 const { DriveMode } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
 const G = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // own timers guarded (F286)
@@ -92,7 +93,7 @@ mgu.run({
             if (saveTimer) return;
             saveTimer = setTimeout(safe('save', () => {
                 saveTimer = null;
-                try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(P)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { log.warn('save: ' + e); }
+                try { Durable.writeWhole(FILE, JSON.stringify(P), { fs }); } catch (e) { log.warn('save: ' + e); }   // flushed before the rename (T580)
             }), 2000);
         };
         let version = 0, loop = null;

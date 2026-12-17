@@ -116,6 +116,9 @@ are read every 30 s, and every round while the page shows; none of them was trie
 - Units (Metric, Metric with psi, Mph with °C, Imperial) are one setting shared with the other Garage apps (`lib/units.js`): the
   temperatures, the distances, the charts and the flap rules (their list and editor) follow it. Rule values stay
   in km/h and °C inside; in Imperial the editor steps in whole mph and °F. The info texts still use km/h and °C.
+- Pressure (bar, psi, kPa, or Match units) is shared with the other Garage apps too, and listed in Settings once the car
+  gives a pressure: the diesel's rail pressure and boost, the pressure across the particulate filter (mbar with bar, kPa
+  or psi otherwise). Saved data stays in bar.
 - Every rule works with the app closed. Rules on load and exhaust temperature then ask the engine unit about once a
   second (only while a flap is in AUTO and such a rule is on), so they react a little slower than with the app open.
   The cold start warm-up curve is recorded with the app closed too, once the app knows the engine.

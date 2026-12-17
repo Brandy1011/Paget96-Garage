@@ -894,6 +894,30 @@ test('the rpm digits hold 200 ms between changes, a missing value shows at once 
     assert.ok(/value: heldDigits\('home\|rpm', v\.rpm, Date\.now\(\)\), decimals: 0, unit: 'rpm', smooth: false/.test(src), 'the Home rpm tile');
 });
 
+test('the save goes through the kit\'s writeWhole, flushed to the disk before the rename (T580, F402)', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/require\('\.\/kit\/durable'\)/.test(src), 'main.js does not take kit/runtime/durable.js');
+    assert.ok(/Durable\.writeWhole\(FILE, JSON\.stringify\(P\), \{ fs \}\)/.test(src), 'exhaust.json is not saved through writeWhole');
+    assert.ok(!/fs\.renameSync\(/.test(src) && !/FILE \+ '\.tmp'/.test(src), 'a save of its own without the flush is left');
+});
+
+test('the Pressure choice is listed where a pressure shows and converts it; saved values stay metric (T721, T245)', () => {
+    const VIEW = require(path.join(APP, 'view'));
+    const UNITS = require(path.join(APP, '..', '..', 'lib', 'units'));
+    const keys = (caps) => VIEW.appRowsFor({ caps: caps, engine: null }).map((r) => r.key);
+    assert.ok(VIEW.APP_ROWS.some((r) => r === UNITS.PRESS_ROW), 'PRESS_ROW is not in the app rows');
+    assert.ok(!keys({}).includes(UNITS.PRESS_KEY), 'no pressure shown, no Pressure row');
+    ['rail', 'boost', 'dp1'].forEach((k) => assert.ok(keys({ [k]: true }).includes(UNITS.PRESS_KEY), 'Pressure row missing with ' + k));
+    assert.ok(!VIEW.APP_ROWS.some((r) => r.key === UNITS.TORQUE_KEY || r.key === UNITS.MIX_KEY), 'Exhaust shows no torque or mixture');
+    const src = require('fs').readFileSync(path.join(APP, 'view.js'), 'utf8');
+    assert.ok(/UNITS\.fromSettings\(\{ get: \(k\) => vals\[k\] \}\)/.test(src), 'the view does not take the Pressure choice');
+    assert.ok(/U\.press\(mbar \/ 1000\)/.test(src), 'the pressure across the filter is not converted');
+    assert.ok(!/Math\.round\(v\.dp1\) \+ ' mbar'/.test(src), 'the pressure across the filter is still mbar only');
+    const u = UNITS.fromSettings({ get: (k) => ({ units: 'metric', pressUnit: 'psi' })[k] });
+    assert.strictEqual(u.pressU, 'psi');
+    assert.ok(Math.abs(u.press(0.1) - 1.45038) < 1e-4);
+});
+
 (async function () {
     let failed = 0;
     for (let i = 0; i < tests.length; i++) {
