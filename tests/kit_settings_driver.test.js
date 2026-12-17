@@ -83,6 +83,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
         const signals = { watch: (iface, inst, h, l, o) => { assert.strictEqual(iface, Driver.IFACE); feed = h[Driver.FIELD]; opts = o; return Promise.resolve({}); } };
         await Driver.follow(signals, s, log, { listed: true });
         assert.ok(feed && opts.pollMs === Driver.POLL_MS);
+        assert.strictEqual(opts.hiddenPoll, false, 'no re-reads while the app is hidden (T714)');
         feed(7);
         assert.strictEqual(s.driver, null, 'one reading switches nothing');
         feed(7);
@@ -93,6 +94,12 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
         assert.strictEqual(s.driver, '7', 'readings that do not agree: no change');
         feed(8);
         assert.strictEqual(s.driver, '8');
+    });
+    await test('follow keeps its re-reads while hidden only when asked (opts.hiddenPoll true)', async () => {
+        let opts = null;
+        const signals = { watch: (iface, inst, h, l, o) => { opts = o; return Promise.resolve({}); } };
+        await Driver.follow(signals, new Settings(SCHEMA), log, { listed: true, hiddenPoll: true });
+        assert.strictEqual(opts.hiddenPoll, true);
     });
     await test('follow does nothing with no per driver setting or the interface not in the app', async () => {
         let asked = 0;

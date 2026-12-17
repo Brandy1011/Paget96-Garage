@@ -8,7 +8,8 @@
  * seen on ours): asked every 5 s and taken as it comes. A new profile counts only once two readings in a row agree,
  * so one stray value switches nothing; a reading with no profile changes nothing. Started by mgu.js only when the
  * app has a per driver setting and lists the interface in its app.json "signals"; without it every setting is
- * shared, as before. Each new profile is logged once by a short mark, never its name.
+ * shared, as before. Each new profile is logged once by a short mark, never its name. The 5 s re-reads pause while the
+ * app is hidden (signals.js hiddenPoll false, T714).
  *
  *   follow(signals, settings, log) -> the watch (its shutdown() stops it), or null when nothing to follow
  *   refOf(value) -> a profile mark (string) or null
@@ -54,7 +55,10 @@ function follow(signals, settings, log, opts) {
     };
     const h = {};
     h[FIELD] = take;
-    return Promise.resolve().then(() => signals.watch(IFACE, '1', h, log, { pollMs: (opts && opts.pollMs) || POLL_MS }))
+    // its re-reads pause while the app is hidden (T714, I364): the profile changes as the driver gets in, the car's own
+    // notifications still come, and one read when the app is shown again picks up a change (opts.hiddenPoll true keeps them)
+    const w = { pollMs: (opts && opts.pollMs) || POLL_MS, hiddenPoll: !!(opts && opts.hiddenPoll) };
+    return Promise.resolve().then(() => signals.watch(IFACE, '1', h, log, w))
         .then((w) => { if (w && w.error && log) log.info('driver profile: ' + w.error + ' (every setting shared)'); return w; })
         .catch((e) => { if (log) log.info('driver profile: ' + e + ' (every setting shared)'); return null; });
 }
