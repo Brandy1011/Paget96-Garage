@@ -63,6 +63,42 @@ function splitsFor(length, own, opts) {
     if (opts && opts.mph) out.unshift({ key: '0-60mph', label: '0 - 60 mph', from: 0, to: MPH_60 });
     return out;
 }
+/**
+ * A saved run read again (T247, I182): its trace keeps the speed every 0.2 s, so times the timer did not take can be
+ * read from it afterwards. traceCross: the first time (s from the launch) the speed reached `v` km/h, between the two
+ * rows round it; null when it never did. traceWindow: from reaching `from` to reaching `to`, rounded to 0.01 s.
+ * speedSplits: the time to every `step` km/h the run reached ([{ v, t }]; a 10 mph step is 16.09344).
+ */
+function traceCross(trace, v) {
+    if (!Array.isArray(trace) || !(v >= 0)) return null;
+    let prev = null;
+    for (let i = 0; i < trace.length; i++) {
+        const row = trace[i];
+        if (!row || typeof row[0] !== 'number' || typeof row[1] !== 'number' || !isFinite(row[1])) continue;
+        if (row[1] >= v) {
+            if (!prev || v <= 0) return row[0];
+            const dv = row[1] - prev[1];
+            return dv > 0 ? prev[0] + ((v - prev[1]) / dv) * (row[0] - prev[0]) : row[0];
+        }
+        prev = row;
+    }
+    return null;
+}
+function traceWindow(trace, from, to) {
+    if (!(to > from)) return null;
+    const a = traceCross(trace, from), b = traceCross(trace, to);
+    return a === null || b === null || !(b >= a) ? null : Math.round((b - a) * 100) / 100;
+}
+function speedSplits(trace, step) {
+    const out = [];
+    if (!(step > 0)) return out;
+    for (let v = step; v < 500; v += step) {
+        const t = traceCross(trace, v - 1e-9);
+        if (t === null) break;
+        out.push({ v: v, t: Math.round(t * 100) / 100 });
+    }
+    return out;
+}
 /** The key of the run's own distance ('d402'). */
 const finalKey = (length) => 'd' + (LENGTHS[length] ? length : 402);
 /** True for a distance split (corrected as a distance, it has a trap speed). */
@@ -620,7 +656,7 @@ BoostGate.SHUT_NM = 40; BoostGate.DROP = 0.35; BoostGate.WINDOW = 300; BoostGate
 
 module.exports = {
     BoostGate,
-    clockWatch, MILE_8, MILE_4, MILE_2, LENGTHS, LENGTH_NAME, splitsFor, ownWindow, finalKey, isDist, Reaction,
+    clockWatch, MILE_8, MILE_4, MILE_2, LENGTHS, LENGTH_NAME, splitsFor, ownWindow, traceCross, traceWindow, speedSplits, finalKey, isDist, Reaction,
     sae, densityAltitude, correctTime, correctTrap, airWords, boost, timeToTarget, parseMulti,
     WG_CLOSED, WG_OPEN, wastegateStory, wastegateWords, wastegateState,
     W, ZONES, zone, zoneWords, WHEELS, WHEEL_NAME, tyreNote, bestRun, sessions, heatSoaked,

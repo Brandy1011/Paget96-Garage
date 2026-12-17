@@ -120,6 +120,15 @@ const INFO = {
             'early ends it too.',
         note: 'Only on closed roads or a strip. Never in traffic.',
     },
+    runSplits: {
+        label: 'Splits', title: 'Splits from the trace', draw: A.splitsArt,
+        text: 'A saved run keeps the car\'s speed every 0.2 s. From it the Log reads the time from the launch to every ' +
+            '10 mph or 10 km/h the run reached, and the longer windows the timer does not take: 60 to 130 mph, or 100 to ' +
+            '200 and 200 to 300 km/h, each only when the run got there.\n\n' +
+            'Each time is worked out between the two speeds round it, so it is a little less exact than the times the run ' +
+            'took as it went.',
+        note: 'Only on closed roads or a strip. Never in traffic.',
+    },
     lastRun: {
         label: 'Last run', title: 'Times and splits', draw: A.splitsArt,
         text: 'The time over the run length, the moments on the way, the trap speed (the mean speed over the last 20 m, 66 ft, ' +

@@ -1846,6 +1846,31 @@ function pageLog(cv, m) {
         void bw;
     }
 }
+/**
+ * A saved run read again from its trace (T247, I182): the time to every 10 mph or 10 km/h it reached and the longer
+ * windows the timer does not take (60 to 130 mph; 100 to 200 and 200 to 300 km/h), as many as fit (the windows first).
+ */
+function runSplits(cv, U, x, y, w, h, run) {
+    UI.card(cv, x, y, w, h, 'Splits from the trace', { info: INFO.runSplits });
+    const tr = run.trace || [], step = U.mph ? 16.09344 : 10;
+    const wins = U.mph ? [[60, 130]] : [[100, 200], [200, 300]];
+    // the windows first, so a long run's many steps never push them out
+    const rows = [];
+    wins.forEach((p) => {
+        const k = U.mph ? 1.609344 : 1, t = M.traceWindow(tr, p[0] * k, p[1] * k);
+        if (t !== null) rows.push([p[0] + ' - ' + p[1] + ' ' + U.speedU, t]);
+    });
+    M.speedSplits(tr, step).forEach((q) => rows.push(['0 - ' + Math.round(U.speed(q.v)) + ' ' + U.speedU, q.t]));
+    if (!rows.length) { ltext(cv, 'This run kept no speeds to read.', x + 20, y + 90, 17, C.dim, 'label', w - 40); return; }
+    const top = y + 64, rh = 26, foot = 30, per = Math.max(1, Math.floor((h - (top - y) - foot) / rh));
+    const cols = Math.min(3, Math.ceil(rows.length / per)), colW = (w - 40) / cols;
+    rows.slice(0, per * cols).forEach((r, i) => {
+        const c = Math.floor(i / per), cx = x + 20 + c * colW, ry = top + (i % per) * rh;
+        ltext(cv, r[0], cx, ry, 16, C.soft, 'label', colW - 70);
+        rtext(cv, secs(r[1]) + ' s', cx + colW - 12, ry, 16, C.text, 'bold');
+    });
+    ltext(cv, 'Worked out from the speed kept every 0.2 s.', x + 20, y + h - 14, 14, C.dim, 'label', w - 40);
+}
 function runDetail(cv, m, x, y, w, h, run, s) {
     const U = units(m), ui = m.ui, idx = s ? s.runs.indexOf(run) + 1 : 0;
     const half = Math.round(w * 0.5);
@@ -1853,18 +1878,22 @@ function runDetail(cv, m, x, y, w, h, run, s) {
     const cx = x + half + 14, cw = w - half - 14;
     const rl = runLabels(run.trace && run.trace.length ? run.trace[run.trace.length - 1][0] : 12);
     const withBoost = m.has('boost'), ch = withBoost ? (h - 74) / 2 : h - 60;
-    UI.chart(cv, cx, y, cw, ch, [{ name: 'speed', color: C.text, values: traceOver(run, 'v', rl.end).map(U.speed) }],
+    if (ui.logSplits) runSplits(cv, U, cx, y, cw, h - 60, run);
+    else UI.chart(cv, cx, y, cw, ch, [{ name: 'speed', color: C.text, values: traceOver(run, 'v', rl.end).map(U.speed) }],
         { label: 'Speed', yTicks: withBoost ? 2 : 4, yUnit: U.speedU, xLabels: withBoost ? [rl.labels[0], rl.labels[rl.labels.length - 1]] : rl.labels, info: INFO.lastRun, fill: false,
             xMarks: (run.shifts || []).filter((q) => q[0] > 0 && q[0] < rl.end).map((q) => ({ at: q[0] / rl.end, text: String(q[1]) })) });
-    if (withBoost) {
+    if (withBoost && !ui.logSplits) {
         UI.chart(cv, cx, y + ch + 14, cw, ch, [{ name: 'boost', color: 'accent', values: traceOver(run, 'boost', rl.end).map(U.press) }],
             { label: 'Boost', yTicks: 2, yUnit: U.pressU, xLabels: [rl.labels[0], rl.labels[rl.labels.length - 1]], info: INFO.boost, fill: false });
     }
     const by = y + h - 46;
     let bx = cx;
-    bx += UI.button(cv, bx, by, 'Back', () => { ui.logRun = null; }, { key: 'dlback' }) + 12;
-    bx += UI.button(cv, bx, by, ui.cmpA === run.at ? 'Run A' : 'Set as A', () => { ui.cmpA = run.at; if (ui.cmpB === run.at) ui.cmpB = null; }, { key: 'dlA', filled: ui.cmpA === run.at }) + 12;
-    UI.button(cv, bx, by, ui.cmpB === run.at ? 'Run B' : 'Set as B', () => { ui.cmpB = run.at; if (ui.cmpA === run.at) ui.cmpA = null; }, { key: 'dlB', filled: ui.cmpB === run.at });
+    // four buttons in the half: a smaller letter and gap where the half is narrow, so the last one stays inside
+    const narrow = cw < 440, bs = narrow ? 15 : undefined, gp = narrow ? 10 : 12;
+    bx += UI.button(cv, bx, by, 'Back', () => { ui.logRun = null; ui.logSplits = false; }, { key: 'dlback', size: bs }) + gp;
+    bx += UI.button(cv, bx, by, ui.logSplits ? 'Charts' : 'Splits', () => { ui.logSplits = !ui.logSplits; }, { key: 'dlsplits', filled: !!ui.logSplits, size: bs }) + gp;
+    bx += UI.button(cv, bx, by, ui.cmpA === run.at ? 'Run A' : 'Set as A', () => { ui.cmpA = run.at; if (ui.cmpB === run.at) ui.cmpB = null; }, { key: 'dlA', filled: ui.cmpA === run.at, size: bs }) + gp;
+    UI.button(cv, bx, by, ui.cmpB === run.at ? 'Run B' : 'Set as B', () => { ui.cmpB = run.at; if (ui.cmpA === run.at) ui.cmpA = null; }, { key: 'dlB', filled: ui.cmpB === run.at, size: bs });
 }
 
 /* ---------- Compare ---------- */
