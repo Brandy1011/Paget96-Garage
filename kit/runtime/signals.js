@@ -169,6 +169,7 @@ async function watch(iface, instance, handlers, log, opts) {
         // never left unread for good; its answer, if it still comes, is dropped.
         let round = 0;
         const asking = {};      // field -> { round, at } of its unanswered read
+        // An event of a field ends its read in flight (subscribe below): the answer, asked before the event, is dropped.
         // fetchOne(f): a promise of true when f's value came and went to its handler, false otherwise (no getter, a
         // read of f still unanswered, the provider gone, no answer)
         const fetchOne = (f) => {
@@ -203,7 +204,9 @@ async function watch(iface, instance, handlers, log, opts) {
         });
         for (const f of fields) {
             try {
-                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { support.seen(short(iface) + '.' + f, v); try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
+                // an event of f while a getter read of f is in flight: that read's answer is older than this value, so it
+                // is dropped when it comes (F252, T681: a late answer overwrote the newer event, a needle stutter)
+                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { delete asking[f]; support.seen(short(iface) + '.' + f, v); try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
             } catch (e) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
