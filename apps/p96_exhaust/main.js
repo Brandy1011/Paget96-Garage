@@ -68,7 +68,8 @@ mgu.run({
         // a finger turns it from about 18 degrees one way to 23 the other (owner 2026-12-11, his screenshots: "to da bude maksimum")
         const TURN = !C3 ? { view: () => ({ yaw: 2.5, pitch: 70 }), down() {}, move() {}, up() {} } : C3.Turner({ yaw: 2.5, pitch: 70 }, { minPitch: 70, maxPitch: 70, yawSpan: 21, rest: 6000 });
         let carDrag = false;
-        if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
+        // every handler the kit calls is guarded too (T690, F205): a throw in one is logged, never the app's end
+        if (ctx.onTouch) ctx.onTouch(safe('touch', (phase, x, y) => {
             const t = Date.now(), b = VIEW.carBox.box;
             if (phase === 1) {
                 if (!b || V.page !== M.HOME || V.mode !== 'main' || V.dialog || x < b.x || x >= b.x + b.w || y < b.y || y >= b.y + b.h) return false;
@@ -76,7 +77,7 @@ mgu.run({
             }
             if (carDrag) { if (phase === 2) TURN.move(x, y, t); else { TURN.up(t); carDrag = false; } changed(); return true; }
             return false;
-        });
+        }));
 
         /* ---------- what Exhaust keeps (data/exhaust.json) ---------- */
         const FILE = path.join(ctx.dataDir, 'exhaust.json');
@@ -749,15 +750,15 @@ mgu.run({
         }
         const pagesNow = () => M.pagesFor(S ? S.caps : caps(), S ? S.engine : null);
         const step = (dir) => { const p = pagesNow(), i = p.indexOf(V.page); V.page = p[UI.nextTab(Math.max(0, i), p.length, dir)]; V.mode = 'main'; changed(); };
-        if (ctx.onTab) ctx.onTab((i) => {
+        if (ctx.onTab) ctx.onTab(safe('tab', (i) => {
             const pick = UI.menuPick(null, i);     // the group's page, or help, settings
             if (pick === 'more') changed();
             else if (pick === 'help' || pick === 'settings') { V.mode = pick; changed(); }
             else if (typeof pick === 'number' && pick >= 0) { V.mode = 'main'; A.tab(pick); }
-        });
-        ui.onClick('BTN_PAGE', () => step(1));
-        ui.onClick('BTN_PREV', () => step(-1));
-        ui.onClick('BTN_SETTINGS', () => A.settings());
+        }));
+        ui.onClick('BTN_PAGE', safe('next page', () => step(1)));
+        ui.onClick('BTN_PREV', safe('previous page', () => step(-1)));
+        ui.onClick('BTN_SETTINGS', safe('settings button', () => A.settings()));
         if (ctx.hideButton) { ctx.hideButton('BTN_PAGE'); ctx.hideButton('BTN_PREV'); }
         loop = ctx.loop('MAIN', 60, render);   // the most; render() paces itself (UI.frameFps)
 
@@ -784,9 +785,9 @@ mgu.run({
             log.info('opened: the flap set to ' + m + ' (' + act + ')');
             A.flapMode(m);
         }
-        ui.onVisible((name, on) => { if (name === 'MAIN') setShown(on); });
+        ui.onVisible(safe('shown', (name, on) => { if (name === 'MAIN') setShown(on); }));
         if (ui.isVisible && ui.isVisible('MAIN')) setShown(true);
-        settings.onChange((k) => { if (k === 'arm' || k === 'hold') control.settingsChanged(); if (k === 'arm' && armed()) probe(); changed(); });
+        settings.onChange(safe('setting', (k) => { if (k === 'arm' || k === 'hold') control.settingsChanged(); if (k === 'arm' && armed()) probe(); changed(); }));
         if (armed()) probe();
         log.info('Exhaust started' + (armed() ? ', flap control armed' : ', flap control simulated'));
     },

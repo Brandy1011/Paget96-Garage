@@ -854,6 +854,46 @@ test('Care: what keeps the filter healthy, judged only from what the app saw (ow
     assert(g.drives.state === 'ok' && g.steady.state === 'ok' && g.regen.state === 'ok', JSON.stringify(good));
 });
 
+/* ---------- guarded handlers, digit hold, background reads (T690, T698, T704) ---------- */
+test('every timer and every handler main.js gives the kit is wrapped in the app guard (T690, F205)', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    const lines = src.split('\n');
+    const loose = [];
+    const re = /(ctx\.onTouch|ctx\.onTab|ui\.onClick|ui\.onVisible|settings\.onChange|link\.onAvailable|setInterval|setTimeout)\(/g;
+    lines.forEach((ln, i) => {
+        let m;
+        re.lastIndex = 0;
+        while ((m = re.exec(ln))) {
+            const rest = ln.slice(m.index + m[0].length);
+            // the one bare setTimeout resolves a promise (sleep), nothing in it can throw
+            if (m[1] === 'setTimeout' && /^r, ms\)/.test(rest)) continue;
+            const arg = m[1] === 'ui.onClick' ? rest.replace(/^'[A-Z_]+', /, '') : rest;
+            if (!/^safe\(/.test(arg)) loose.push((i + 1) + ': ' + ln.trim().slice(0, 90));
+        }
+    });
+    assert.deepStrictEqual(loose, [], 'not guarded:\n' + loose.join('\n'));
+    assert.ok(/ctx\.onTouch\(safe\(/.test(src) && /ui\.onVisible\(safe\(/.test(src) && /settings\.onChange\(safe\(/.test(src), 'the handlers are guarded');
+});
+test('the rpm digits hold 200 ms between changes, a missing value shows at once (T698, I226)', () => {
+    const VIEW = require(path.join(APP, 'view'));
+    assert.strictEqual(VIEW.DIGIT_HOLD_MS, 200);
+    const k = 'test|rpm';
+    assert.strictEqual(VIEW.heldDigits(k, 3000, 1000), 3000);
+    assert.strictEqual(VIEW.heldDigits(k, 3120, 1050), 3000, 'held within 200 ms');
+    assert.strictEqual(VIEW.heldDigits(k, 3180, 1199), 3000, 'held within 200 ms');
+    assert.strictEqual(VIEW.heldDigits(k, 3240, 1200), 3240, 'the newest value after 200 ms');
+    assert.strictEqual(VIEW.heldDigits(k, null, 1210), null, 'no value shows at once');
+    assert.strictEqual(VIEW.heldDigits(k, 900, 1220), 900, 'after no value the first one shows at once');
+    assert.strictEqual(VIEW.heldDigits(k, 950, 1300, 50), 950, 'a shorter hold');
+    // a clock that went back never freezes the digits
+    assert.strictEqual(VIEW.heldDigits(k, 1000, 100), 1000);
+    // the readouts use it and do not glide, so the digits do not move every frame
+    const src = require('fs').readFileSync(path.join(APP, 'view.js'), 'utf8');
+    assert.ok(/value: heldDigits\('now\|rpm', v\.rpm, Date\.now\(\)\), decimals: 0, unit: 'rpm', smooth: false/.test(src), 'the Exhaust now rpm card');
+    assert.ok(/value: heldDigits\('home\|rpm', v\.rpm, Date\.now\(\)\), decimals: 0, unit: 'rpm', smooth: false/.test(src), 'the Home rpm tile');
+});
+
 (async function () {
     let failed = 0;
     for (let i = 0; i < tests.length; i++) {

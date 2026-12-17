@@ -84,8 +84,9 @@ function reply(target, sid, data) {
     return [0x7F, sid, 0x11];
 }
 const pollOf = {};            // interface -> the re-read the app asked for (kit signals.js opts.pollMs)
+const hiddenOf = {};          // interface -> opts.hiddenPoll as the app asked (kit signals.js, 3ba5fbd2)
 const signals = {
-    watch(iface, inst, handlers, log, opts) { if (opts && opts.pollMs) pollOf[iface] = opts.pollMs; watchers[iface] = Object.assign(watchers[iface] || {}, handlers); return Promise.resolve({ iface: iface, available: true }); },
+    watch(iface, inst, handlers, log, opts) { if (opts && opts.pollMs) { pollOf[iface] = opts.pollMs; hiddenOf[iface] = opts.hiddenPoll; } watchers[iface] = Object.assign(watchers[iface] || {}, handlers); return Promise.resolve({ iface: iface, available: true }); },
     proxy() { return Promise.resolve({ fake: true }); },
     on(p, name, fn) { tasuHandlers.push(fn); return Promise.resolve(); },
     onAvailable(p, fn) { setTimeout(() => fn(true), 10); return Promise.resolve(); },
@@ -147,6 +148,18 @@ const asks = (s, did) => new RegExp('^12 22(?: [0-9A-F]{2} [0-9A-F]{2})* (?:' + 
     // the car sends its speed only when it changes: without a re-read a steady speed adds no km (F315)
     await sleep(50);
     assert.ok(pollOf['de.bmw.infotainment.vehicle.Vehicle2'] <= 1000, 'speed not re-read every second: ' + pollOf['de.bmw.infotainment.vehicle.Vehicle2']);
+    // the speed is the one watch with a re-read, and it is needed while hidden: the km count (F315) and the flap rules
+    // run in the background, so it keeps its re-reads there (T704, I364: hiddenPoll false only for fields not needed hidden)
+    // (the kit's driver watch and the lib's ambient one keep their own options; only Exhaust's own watches are checked)
+    assert.ok(pollOf['de.bmw.infotainment.vehicle.CDS'] === undefined, 'the engine broadcasts are re-read');
+    assert.notStrictEqual(hiddenOf['de.bmw.infotainment.vehicle.Vehicle2'], false, 'the speed re-read pauses while hidden: the km would stop');
+    // a handler the kit calls that throws is the guard's, never the app's end (T690, F205)
+    {
+        const get0 = settings.get;
+        settings.get = () => { throw new Error('pretend fault'); };
+        assert.doesNotThrow(() => changes.forEach((f) => f('arm')), 'a setting change that threw ended the app');
+        settings.get = get0;
+    }
     // a manual G8x's gear comes from the cluster's display data (kit/cluster-gear.js readDisplay): watched, and any value takes
     {
         const DDS = 'de.bmw.infotainment.displaydataserver.DisplayDataServer';

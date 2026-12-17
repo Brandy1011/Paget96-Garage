@@ -71,7 +71,10 @@ From the car's broadcasts: engine speed, speed (Exhaust counts the km it sees),
 gear, drive mode (on M cars also M Drive's engine setting, whichever changed last), coolant and outside
 temperature. Every one of these is optional: a car that has none of them still installs and runs. A value the car
 marks as having none (65535, or 255 for the outside temperature) or never sends shows empty, never 0; a standing
-car's 0 km/h is a real value. From the engine unit while Exhaust's screen is shown (with it closed and the engine running, only the
+car's 0 km/h is a real value. The speed is read again every second, with the screen closed too: the km count and the
+flap rules need it there. The engine speed's number moves at most every 200 ms so it does not flicker; its chart and
+the gas on the drawing follow every value. A fault in one of Exhaust's timers or handlers is logged and never ends
+the app. From the engine unit while Exhaust's screen is shown (with it closed and the engine running, only the
 filter's soot, load and temperature and the exhaust temperature, every 5 s):
 soot, ash and the load of the particulate filter, its temperature, the exhaust temperature after the catalyst (the
 engine unit's model), the exhaust camshaft and the engine load; and the flap's state. A diesel's engine unit has

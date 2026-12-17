@@ -123,6 +123,19 @@ function noExhaust(cv, S, t) {
     cv.text('No exhaust on an electric car', cx, TOP + 300, 30, C.text, { font: 'bold', align: 'center', literal: true });
     cv.text('Exhaust shows the flap, the particulate filter and the sound of a car with an engine. This car has none, so there is nothing to show.', cx, TOP + 340, 17, C.dim, { align: 'center', literal: true });
 }
+/**
+ * The digits of a live readout held between changes (T698, I226), as the kit gauges' g.hold does (dd60a88a): the rpm
+ * comes many times a second, so its number flickered at 60 fps. The number moves at most every ms (200); its chart and
+ * the gas on the exhaust drawing still follow every value; a missing value shows at once. key: one per readout.
+ */
+const DIGIT_HOLD_MS = 200, digitHolds = new Map();
+function heldDigits(key, value, now, ms) {
+    const h = digitHolds.get(key);
+    if (typeof value !== 'number' || !isFinite(value)) { digitHolds.delete(key); return value; }
+    if (h && now - h.t < (ms || DIGIT_HOLD_MS) && now >= h.t) return h.v;
+    digitHolds.set(key, { v: value, t: now });
+    return value;
+}
 function now(cv, S, V, A, t) {
     const v = S.v || {};
     if (S.engine && S.engine.engine === false) return noExhaust(cv, S, t);
@@ -160,7 +173,7 @@ function now(cv, S, V, A, t) {
         sub: v.noxOut == null ? 'sensor warming up' : (has(S, 'noxIn') && v.noxIn != null ? 'before it ' + Math.round(Math.max(0, v.noxIn)) : '') + (has(S, 'scrClean') && v.scrClean != null ? (has(S, 'noxIn') && v.noxIn != null ? ', ' : '') + 'cleans ' + Math.round(v.scrClean) + ' % on average' : ''),
         color: 'ok', info: info('nox') }));
     // the flap has its own card on Home
-    if (has(S, 'rpm')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Engine', value: v.rpm, decimals: 0, unit: 'rpm', smooth: true,
+    if (has(S, 'rpm')) cards.push((x, w) => UI.stat(cv, x, y, w, ch, { label: 'Engine', value: heldDigits('now|rpm', v.rpm, Date.now()), decimals: 0, unit: 'rpm', smooth: false,
         sub: has(S, 'engLoad') && v.engLoad != null ? 'load ' + Math.round(v.engLoad) + ' %' : (v.gear ? 'gear ' + v.gear : ''), color: '#ecf0f5', history: h.rpm, minSpan: 200, seq: h.seq, every: 1000, info: info('engine') }));
     row(cv, y, cards);
 }
@@ -366,7 +379,7 @@ function home(cv, S, V, A, t) {
     if (has(S, 'egt')) tiles.push({ label: 'Exhaust temperature', icon: 'temp', value: U.temp(v.egt), decimals: 0, unit: U.tempU, sub: v.egt == null ? '' : v.egt > 500 ? 'hot, driving' : v.egt >= 250 ? 'warm' : 'warming up', info: info('egt'), go: () => A.tab(0) });
     if (has(S, 'load')) tiles.push({ label: fname() + ' load', icon: 'filter', value: v.load, decimals: 0, unit: '%', sub: v.load == null ? '' : v.load >= 80 ? 'regeneration soon' : 'no regeneration needed', color: v.load != null && v.load >= 80 ? 'warm' : 'dim', info: info('opfLoad'), go: () => A.tab(3) });
     else if (has(S, 'soot')) tiles.push({ label: fname() + ' soot', icon: 'filter', value: v.soot, decimals: 1, unit: 'g', info: info('opfLoad'), go: () => A.tab(3) });
-    if (has(S, 'rpm')) tiles.push({ label: 'Engine', icon: 'gauge', value: v.rpm, decimals: 0, unit: 'rpm', smooth: true, sub: has(S, 'engLoad') && v.engLoad != null ? 'load ' + Math.round(v.engLoad) + ' %' : '', info: info('engine'), go: () => A.tab(0) });
+    if (has(S, 'rpm')) tiles.push({ label: 'Engine', icon: 'gauge', value: heldDigits('home|rpm', v.rpm, Date.now()), decimals: 0, unit: 'rpm', smooth: false, sub: has(S, 'engLoad') && v.engLoad != null ? 'load ' + Math.round(v.engLoad) + ' %' : '', info: info('engine'), go: () => A.tab(0) });
     // the values, then the rules under them (owner 2026-12-01 22:53: the rules on Home, not a page of the menu)
     const vy = fy + (big ? 56 : 36), hasRules = has(S, 'flap'), vh = hasRules ? Math.min(TOP + H - vy, 118) : TOP + H - vy;
     if (vh > 40) UI.values(cv, X0, vy, X1 - X0, vh, tiles);
@@ -955,4 +968,4 @@ function draw(cv, S, V, A, t) {
 }
 
 const carBox = { box: null };
-module.exports = { carBox, draw, APP_ROWS, appRowsFor, ruleDialog, info, helpTopics, PAGES };
+module.exports = { carBox, draw, APP_ROWS, appRowsFor, ruleDialog, info, helpTopics, PAGES, heldDigits, DIGIT_HOLD_MS };
