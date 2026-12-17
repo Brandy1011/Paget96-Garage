@@ -78,10 +78,12 @@ function reply(target, sid, data) {
     return f ? [0x62, data[0], data[1]].concat(f()) : [0x7F, 0x22, 0x31];
 }
 const pollOf = {};        // interface -> the re-read the app asked for (kit signals.js opts.pollMs)
+const hiddenOf = {};      // interface -> opts.hiddenPoll, when the app gave one (T706)
 const signals = {
     // every watch keeps its own handlers, as on the head unit (the app and lib/ui.js both watch VehicleCondition)
     watch(iface, inst, handlers, log, opts) {
         if (opts && opts.pollMs) pollOf[iface] = opts.pollMs;
+        if (opts && 'hiddenPoll' in opts) hiddenOf[iface] = opts.hiddenPoll;
         const w = watchers[iface] = watchers[iface] || {};
         Object.keys(handlers).forEach((f) => { (w[f] = w[f] || []).push(handlers[f]); });
         return Promise.resolve({ iface: iface, available: true, proxy: { of: iface } });
@@ -130,6 +132,11 @@ async function tap(key) {
     visible('MAIN', true);
     // the car sends its speed only when it changes: without a re-read a steady speed adds no km (F315)
     assert.ok(pollOf['de.bmw.infotainment.vehicle.Vehicle2'] <= 1000, 'speed not re-read every second: ' + pollOf['de.bmw.infotainment.vehicle.Vehicle2']);
+    // hidden, only the blower stops its re-reads; what a drive sums or the learning uses keeps them (T706)
+    assert.strictEqual(hiddenOf['de.bmw.infotainment.climate.Climate2'], false, 'the blower is re-read while hidden');
+    ['vehicle.Vehicle2', 'climate.Climate', 'climate.climatemaster.ClimateMaster', 'drivingexcitement.Efficiencytainment2', 'KombiIF']
+        .forEach((s) => assert.ok(hiddenOf['de.bmw.infotainment.' + s] !== false, s + ' stops its re-reads while hidden'));
+    assert.ok(hiddenOf['de.bmw.body.steeringwheelcomfort.SteeringWheelClimate'] !== false, 'the wheel heating stops its re-reads while hidden');
     for (let i = 0; i < 20; i++) { car(50, 0); await sleep(100); }
     assert.ok(sent.some((s) => /^07 22 DD BC/.test(s)), 'the charge was not asked');
     let data = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'electric.json'), 'utf8') || '{}');

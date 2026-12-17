@@ -181,10 +181,15 @@ mgu.run({
         ];
         // Vehicle2: the car sends its speed only when it changes, so at a steady speed the km went uncounted (F315)
         const POLL = { Vehicle2: 1000, Climate: 15000, SteeringWheelClimate: 15000, ClimateMaster: 10000, Climate2: 10000, KombiIF: 15000, Efficiencytainment2: 30000 };
+        // re-read only while Electric is shown (T706, kit signals.js hiddenPoll): the blower, which nothing learns from.
+        // Every field a drive's consumption, the range learning, the charge log, the tank, the mode switch or the car's
+        // clock uses keeps its re-read while hidden; a change the car sends still comes in either way.
+        const SHOWN_ONLY = { Climate2: true };
         const subs = [];
         watches.forEach((w) => {
             const short = w[0].split('.').pop();
-            ctx.signals.watch(w[0], '1', w[1], log, POLL[short] ? { pollMs: POLL[short] } : undefined)
+            const opts = POLL[short] ? (SHOWN_ONLY[short] ? { pollMs: POLL[short], hiddenPoll: false } : { pollMs: POLL[short] }) : undefined;
+            ctx.signals.watch(w[0], '1', w[1], log, opts)
                 .then((s) => { subs.push(s); log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')); })
                 .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
         });

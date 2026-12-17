@@ -35,7 +35,9 @@ Electric only reads, with one exception below. Nothing is asked while the car is
 so the car can sleep; a charge done meanwhile shows at the next start. Other apps (Standby) get the charge, the
 range and charging from Electric through a small file, so they never ask the car for them. A value the car's unit says
 it does not know is not asked again for 30 minutes, and a value the car sends as its no value code (255, 65535) shows
-empty, never as a number.
+empty, never as a number. While Electric is not on the screen the blower is not asked for again; everything a drive
+sums, the range learning, the charge log and the tank use is. A fault in one of Electric's own steps is written to the
+log and the app keeps running.
 
 **The driving mode, switched for you (Settings, plug-in hybrid only).** Both are off until you turn them on, and while they
 are off nothing is ever sent.

@@ -35,6 +35,31 @@ test('guard: every timer and the exit save of main.js go through the shared guar
     g.wrap('save', () => { throw new Error('disk'); })();
     assert.ok(lines.length === 1 && /electric: save failed: disk/.test(lines[0]), lines.join('|'));
 });
+test('guard: every event handler of main.js goes through a kit entry point that catches a throw (F205, T692)', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    // the only ways main.js hears of anything: each catches what its handler throws or rejects
+    const kinds = (src.match(/\b(ui\.onClick|ctx\.onTab|ui\.onVisible|ctx\.loop|ctx\.signals\.watch|process\.on|\.on|\.once|addListener|addEventListener)\(/g) || [])
+        .map((s) => s.slice(0, -1));
+    const known = { 'ui.onClick': 1, 'ctx.onTab': 1, 'ui.onVisible': 1, 'ctx.loop': 1, 'ctx.signals.watch': 1, 'process.on': 1 };
+    assert.ok(kinds.length > 0 && kinds.every((k) => known[k]), 'a handler outside the guarded entry points: ' + kinds.filter((k) => !known[k]).join(', '));
+    const procOn = src.match(/process\.on\(/g) || [], procSafe = src.match(/process\.on\('[a-zA-Z]+', safe\(/g) || [];
+    assert.strictEqual(procOn.length, procSafe.length, 'a process handler without the guard');
+    // and the kit side of each: a throw is caught and logged, the app goes on
+    const kit = (f) => require('fs').readFileSync(path.join(RT, f), 'utf8');
+    const mgu = kit('mgu.js'), sig = kit('signals.js'), disp = kit('display.js');
+    assert.ok(/c\.on\('action', \(ev\) => \{[^\n]*\.catch\(\(e\) => log\.error\('click '/.test(mgu), 'ui.onClick catches');
+    assert.ok(/_visHandlers\.forEach\(\(fn\) => \{ try \{ fn\(stateName, on\); \} catch/.test(mgu), 'ui.onVisible catches');
+    assert.ok(/try \{ await fn\(\); \} catch \(e\) \{ log\.error\('loop '/.test(mgu), 'ctx.loop catches');
+    assert.ok((sig.match(/try \{ handlers\[f\]\(v\); \} catch/g) || []).length >= 2, 'a signal handler, read or sent, is caught');
+    assert.ok(/this\.onTab\(i, closed\)\)\.catch/.test(disp) && /this\.onTab\(i\)\)\.catch/.test(disp), 'ctx.onTab catches');
+    // an async step that rejects (poll() inside the 250 ms timer) is logged, never left unhandled
+    const G = require(path.join(__dirname, '..', 'lib', 'guard'));
+    const lines = [], g = new G.Guard({ warn: (t) => lines.push(t) }, { tag: 'electric' });
+    g.wrap('drive energy', () => Promise.reject(new Error('link')))();      // as setInterval calls it: the result dropped
+    return new Promise((res) => setImmediate(res)).then(() => {
+        assert.ok(lines.length === 1 && /electric: drive energy failed: link/.test(lines[0]), lines.join('|'));
+    });
+});
 
 /* ---------- the drive system ---------- */
 test('kind: nothing answered and no hint is unknown, never a guess', () => {
@@ -500,7 +525,12 @@ test('T574: the fuel price is set per gallon in Imperial and stored per litre', 
 
 let fails = 0;
 tests.forEach((t) => {
-    try { t[1](); console.log('ok   ' + t[0]); } catch (e) { fails++; console.log('FAIL ' + t[0] + '\n     ' + (e && e.stack || e).split('\n').slice(0, 3).join('\n     ')); }
+    try {
+        const r = t[1]();
+        // an async test: its failure is reported when it settles and fails the run
+        if (r && typeof r.then === 'function') r.then(null, (e) => { console.log('FAIL ' + t[0] + '\n     ' + (e && e.stack || e)); process.exitCode = 1; });
+        console.log('ok   ' + t[0]);
+    } catch (e) { fails++; console.log('FAIL ' + t[0] + '\n     ' + (e && e.stack || e).split('\n').slice(0, 3).join('\n     ')); }
 });
 console.log(tests.length + ' tests, ' + (fails ? fails + ' failed' : 'all passed'));
 if (fails) process.exit(1);
