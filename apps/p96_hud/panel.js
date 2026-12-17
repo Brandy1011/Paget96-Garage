@@ -119,6 +119,7 @@ class Panel {
     _connect() {
         if (this.cr) return;
         this.cr = this._client();
+        this.cr.onFail = (where, e) => this.log.warn('cluster: cluster-render ' + where + ' failed: ' + (e && e.message || e));   // F205
         this.cr.on('ready', () => { this._drop(); this.ready.reset(this.now); this.log.info('cluster: connected to cluster-render (' + this.cr.targets + (this.cr.cuts ? '' : ', cannot cut out') + ')'); });
         this.cr.on('disconnected', () => this.log.warn('cluster: cluster-render went away, reconnecting'));
         this.cr.on('target', (name, state, holder, reason) => {

@@ -143,6 +143,7 @@ class Glass {
     _connect() {
         if (this.cr) return;
         this.cr = this._client();
+        this.cr.onFail = (where, e) => this.log.warn('hud: cluster-render ' + where + ' failed: ' + (e && e.message || e));   // F205
         if (this.openAt === null) this.openAt = this.now;
         // the client makes its old layer again by itself at a reconnect: it is dropped for a new one of the HUD's size now,
         // else the last picture before a restart stays on the glass under the new one

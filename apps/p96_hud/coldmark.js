@@ -87,6 +87,7 @@ class Mark {
         if (this.cr) return;
         const n = this.opt.name;
         this.cr = this._client();
+        this.cr.onFail = (where, e) => this.log.warn(n + ': cluster-render ' + where + ' failed: ' + (e && e.message || e));   // F205
         this.cr.on('ready', () => { this._drop(); this.ready.reset(this.now); this.log.info(n + ': connected to cluster-render'); });
         this.cr.on('status', (text) => this.ready.heard(text, this.now));
         this.cr.on('refused', (op, ref, reason) => { this.log.warn(n + ': refused ' + op + ': ' + reason); this._drop(); });

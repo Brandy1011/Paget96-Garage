@@ -96,7 +96,7 @@ function get(url, dnsServers, onData, max, hops) {
         const lookup = lookupVia(dnsServers);
         let done = false, t = null;
         const end = (e, v) => { if (done) return; done = true; clearTimeout(t); if (e) reject(e); else resolve(v); };
-        const idle = () => { clearTimeout(t); t = setTimeout(() => { req.abort(); end(new Error('no answer in time')); }, WAIT_MS); };
+        const idle = () => { clearTimeout(t); t = setTimeout(() => { try { req.abort(); } catch (e) { /* gone already */ } end(new Error('no answer in time')); }, WAIT_MS); };
         const req = https.get({ host: u.hostname, path: u.pathname + u.search, lookup: lookup, servername: u.hostname, rejectUnauthorized: false,
             headers: { 'User-Agent': 'Paget96-Garage-HUD' } }, (res) => {
             const s = res.socket, c = s && s.getPeerCertificate && s.getPeerCertificate();
@@ -232,7 +232,8 @@ class MapGet {
             opened += b.length;
             if (opened > most && !tooLarge) {
                 tooLarge = new Error('the map unpacks larger than it may (over ' + Math.round(most / 1048576) + ' MB)');
-                gz.unpipe(out); out.end(); stop(tooLarge);
+                try { gz.unpipe(out); out.end(); } catch (e) { /* the download stops on tooLarge either way */ }
+                stop(tooLarge);
             }
         });
         gz.pipe(out);

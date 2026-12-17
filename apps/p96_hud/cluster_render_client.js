@@ -133,6 +133,24 @@ class ClusterRender extends EventEmitter {
         this.inbuf = Buffer.alloc(0);
         this.backend = '';
         this.targets = '';
+        /* F205: a listener or socket handler that throws would end the app
+         * (uncaught, from the socket's own event); it is handed here instead,
+         * (where, error), and the client goes on. */
+        this.onFail = null;
+    }
+
+    _fail(where, e) {
+        try { if (this.onFail) this.onFail(where, e); } catch (e2) { /* nothing more to do */ }
+    }
+
+    /* Every event of ours reaches its listeners through here: one that throws
+     * is reported, never thrown into the socket's data or close handler. */
+    emit(name) {
+        try { return super.emit.apply(this, arguments); } catch (e) { this._fail(name, e); return true; }
+    }
+
+    _safe(where, fn) {
+        return function () { try { fn.apply(this, arguments); } catch (e) { this._fail(where, e); } }.bind(this);
     }
 
     connect() {
@@ -156,7 +174,7 @@ class ClusterRender extends EventEmitter {
         this.blocked = false;
         this.connected = false;
         this.inbuf = Buffer.alloc(0);
-        sock.on('connect', () => {
+        sock.on('connect', this._safe('connect', () => {
             /* Everything made before now goes in the replay below. */
             this.connected = true;
             this._send({ op: 'hello', app: this.app, proto: PROTO });
@@ -175,13 +193,13 @@ class ClusterRender extends EventEmitter {
             }));
             this.layers.forEach((l) => Object.keys(l.binds).forEach((k) => this._send(l.binds[k].msg)));
             this.layers.forEach((l) => l.anims.forEach((m) => this._send(m)));
-        });
+        }));
         /* A socket close() let go is not this.sock any more: its late events
          * are ignored. */
-        sock.on('data', (d) => { if (this.sock === sock) this._data(d); });
-        sock.on('drain', () => { if (this.sock === sock) { this.blocked = false; this._pump(); } });
+        sock.on('data', this._safe('data', (d) => { if (this.sock === sock) this._data(d); }));
+        sock.on('drain', this._safe('drain', () => { if (this.sock === sock) { this.blocked = false; this._pump(); } }));
         sock.on('error', () => {});
-        sock.on('close', () => {
+        sock.on('close', this._safe('close', () => {
             if (this.sock !== sock) return;
             const wasReady = this.ready;
             this.sock = null;
@@ -192,8 +210,8 @@ class ClusterRender extends EventEmitter {
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
             this.backoff++;
-            this.timer = setTimeout(() => { this.timer = null; this._open(); }, ms);
-        });
+            this.timer = setTimeout(this._safe('reconnect', () => { this.timer = null; this._open(); }), ms);
+        }));
     }
 
     _data(d) {

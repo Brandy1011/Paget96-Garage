@@ -470,7 +470,7 @@ mgu.run({
                 if ((it && !!it.value === st.asked[id]) || !it || t - askedAt[id] > ASK_SHOW_MS || t < askedAt[id]) { delete st.asked[id]; delete askedAt[id]; }
             });
         }
-        setInterval(() => { if (st.page === 'main' && P.TABS[st.tab] === 'Setup') readSwitchesNow(); }, 2000);
+        setInterval(guard.wrap('switches', () => { if (st.page === 'main' && P.TABS[st.tab] === 'Setup') readSwitchesNow(); }), 2000);
         ui.onClick('BTN_PAGE', () => go(st.tab + 1));
         ui.onClick('BTN_PREV', () => go(st.tab - 1));
         ui.onClick('BTN_SETTINGS', () => { st.page = st.page === 'settings' ? 'main' : 'settings'; });
