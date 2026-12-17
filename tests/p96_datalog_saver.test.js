@@ -103,5 +103,14 @@ const read = (n) => { try { return fs.readFileSync(f(n), 'utf8'); } catch (e) { 
         assert.ok(/SV\.saver\.write\(/.test(src), n + ' does not write through the saver');
     });
 }
+// the saver, the cockpit sets and the notes in main.js write through kit durable writeWhole, flushed before the swap (F402)
+{
+    const app = path.join(__dirname, '..', 'apps', 'p96_datalog');
+    ['saver.js', 'cockpit.js', 'main.js'].forEach((n) => {
+        const src = fs.readFileSync(path.join(app, n), 'utf8');
+        assert.ok(!/writeFileSync/.test(src), n + ' writes without durable');
+        assert.ok(/durable\.writeWhole\(/.test(src), n + ' does not write through durable');
+    });
+}
 fs.rmSync ? fs.rmSync(dir, { recursive: true, force: true }) : null;
 console.log('p96_datalog_saver: ok');

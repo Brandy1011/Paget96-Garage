@@ -30,6 +30,7 @@ const Live = require('./garage_live');     // values that keep coming, units tha
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();   // what the car sends on its own (F109)
 const fs = require('fs');
 const path = require('path');
+const durable = (function () { try { return require('./kit/durable'); } catch (e) { return require('../../kit/runtime/durable'); } })();   // notes flushed to the disk before the swap (F402)
 const GearOil = (function () { try { return require('./garage_gearoil'); } catch (e) { return require('../../lib/gearoil'); } })().GearOil;   // the gearbox oil's two sources (F137)
 const E = require('./garage_engine');
 const CT = require('./garage_time');   // the car's time (the head unit keeps UTC)
@@ -334,7 +335,7 @@ mgu.run({
             // what this app did to xDrive, kept across starts: { off, index }
             record: {
                 get: () => { try { return JSON.parse(fs.readFileSync(xdFile, 'utf8')); } catch (e) { return null; } },
-                set: (r) => { if (r) fs.writeFileSync(xdFile, JSON.stringify(r) + '\n'); else { try { fs.unlinkSync(xdFile); } catch (e) { /* none */ } } },
+                set: (r) => { if (r) durable.writeWhole(xdFile, JSON.stringify(r) + '\n', { fs }); else { try { fs.unlinkSync(xdFile); } catch (e) { /* none */ } } },
             },
             onFire: (r) => { m.ui.xmsg = r; UI.frameWake(); },
             onChange: () => { m.ui.xdOff = xd.view().off; UI.frameWake(); } });
@@ -356,7 +357,7 @@ mgu.run({
             link: xdOpen,
             record: {
                 get: () => { try { return JSON.parse(fs.readFileSync(xvFile, 'utf8')); } catch (e) { return null; } },
-                set: (r) => { fs.writeFileSync(xvFile, JSON.stringify(r) + '\n'); },
+                set: (r) => { durable.writeWhole(xvFile, JSON.stringify(r) + '\n', { fs }); },
             } });
         setInterval(safe('xDrive page', () => {
             if (m.isDemo()) return;
@@ -390,7 +391,7 @@ mgu.run({
             link: xdOpen,
             record: {
                 get: () => { try { return JSON.parse(fs.readFileSync(inFile, 'utf8')); } catch (e) { return null; } },
-                set: (r) => { fs.writeFileSync(inFile, JSON.stringify(r) + '\n'); },
+                set: (r) => { durable.writeWhole(inFile, JSON.stringify(r) + '\n', { fs }); },
             } });
         setInterval(safe('Incline', () => {
             // nothing asked while the menu cannot offer the page (pages.js TABS)
