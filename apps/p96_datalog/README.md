@@ -267,6 +267,11 @@ DSC button always works, and every new start begins with DSC on.
   That is the power at the wheels; the loss added back gives the engine figure. A tap on Peak power or Peak torque
   switches the sheet; the card says how far the two part. Only samples over 0.12 g, 15 km/h and 1 200 rpm whose revs
   stay within 4 % of the speed (no slip) count; no weight, no speed or no grade gives no second curve, never a guess.
+- Baseline: Pin as baseline on the dyno sheet keeps that pull apart from the last 20 (it survives newer pulls and a
+  restart). Every other pull is then drawn over it, the baseline thin and faint behind, worked out the same way as the
+  sheet shown (engine unit or motion), and the peak marks carry the gain against it in brackets: (+12) hp, (-4) Nm.
+  Both pulls are corrected to standard air, so the gain is not the weather; it is still the engine unit's estimate.
+  Unpin baseline on the pinned pull itself clears it.
 - Bottleneck judges from the engine unit's own values against plain thresholds: a pointer to what to check or
   upgrade first, not a workshop diagnosis. Knock, lambda and the rail are read with Health's scales, still to be
   checked on a car (unsure); misfires are not read by Datalog yet.

@@ -611,11 +611,19 @@ class Model {
         const mass = num(this.setting('carMass')) || (this.isDemo() ? 1650 : 0);
         const car = { mass: mass, cda: DY.BODY[this.setting('carBody')] || DY.BODY.saloon, loss: (num(this.setting('driveLoss')) || 15) / 100 };
         const key = [pull.at, pull.rpm.length, car.mass, car.cda, car.loss].join('|');
-        if (this._mot && this._mot.key === key) return this._mot.v;
+        // the shown pull and the pinned baseline each keep theirs (T125)
+        const c = this._mot || (this._mot = {});
+        if (key in c) return c[key];
         const v = DY.motion(pull, car);
-        this._mot = { key: key, v: v };
+        if (Object.keys(c).length >= 4) this._mot = {};
+        this._mot[key] = v;
         return v;
     }
+
+    /** The pinned baseline pull of the Dyno page (T125, I111), or null. */
+    dynoBase() { return this.dyno().base || null; }
+    /** Pins the pull as the baseline, or unpins it when it is the baseline already. */
+    togglePin(pull) { const d = this.dyno(); d.pin(d.base && pull && d.base.at === pull.at ? null : pull); }
 
     /** The runs of the session going on now (less than 2 h since the last run), newest last. */
     sessionRuns() {

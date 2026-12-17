@@ -1038,6 +1038,7 @@ function pageDyno(cv, m) {
     const eng = sheet(pull), mo = m.motionSheet ? m.motionSheet(pull) : null, hasMo = !!(mo && !mo.why && eng);
     const useMo = hasMo && m.ui.dynoSrc === 'motion', sh = useMo ? mo : eng;
     const lw = UI.pw(1100);
+    let baseNote = '';
     // torque in Nm (lb-ft with miles), power in hp
     const tq = (nm) => (imp ? nm * 0.737562 : nm), tqU = imp ? 'lb-ft' : 'Nm';
     if (!sh) {
@@ -1046,16 +1047,34 @@ function pageDyno(cv, m) {
             .forEach((ln, i) => ltext(cv, ln, L + 20, T + 110 + i * 30, 20, C.dim));
     } else {
         const xs = sh.rpm.map((r) => r / 1000);
-        const lo = Math.floor(xs[0]), hi = Math.ceil(xs[xs.length - 1]), ticks = [];
+        // a pinned baseline pull (T125, I111): drawn faint behind, worked out the same way (engine unit or motion)
+        const base = m.dynoBase ? m.dynoBase() : null, isBase = !!(base && base.at === pull.at);
+        const bs = base && !isBase ? (useMo ? m.motionSheet(base) : sheet(base)) : null, bsh = bs && !bs.why && bs.rpm.length > 1 ? bs : null;
+        const bxs = bsh ? bsh.rpm.map((r) => r / 1000) : [];
+        const lo = Math.floor(Math.min(xs[0], bxs.length ? bxs[0] : Infinity)), hi = Math.ceil(Math.max(xs[xs.length - 1], bxs.length ? bxs[bxs.length - 1] : -Infinity)), ticks = [];
         for (let k = lo; k <= hi; k++) ticks.push(k);
-        const label = (useMo ? 'From the motion: ' : 'Dyno sheet: ') + (pull.at > now - 2 * 3600 * 1000 ? 'pull' : 'last pull') + ' in ' + ORD(pull.gear) + ' gear, ' + dayName(pull.at, now).replace('Today', 'today') + ' ' + clock(pull.at);
+        let label = (useMo ? 'From the motion: ' : 'Dyno sheet: ') + (pull.at > now - 2 * 3600 * 1000 ? 'pull' : 'last pull') + ' in ' + ORD(pull.gear) + ' gear, ' + dayName(pull.at, now).replace('Today', 'today') + ' ' + clock(pull.at);
+        const bl = isBase ? 'Unpin baseline' : 'Pin as baseline', bw = Math.ceil(cv.textWidth(bl, 17, { font: 'label' })) + 48;
+        // the faint curves named in the label where it still clears the pin button
+        const when = base ? dayName(base.at, now).replace('Today', 'today') + ' ' + clock(base.at) : '';
+        const withBase = label + ', faint: ' + when;
+        if (bsh && 20 + cv.textWidth(withBase, 19, { font: 'label' }) + 16 < lw - 76 - bw) label = withBase;
         const ip = sh.power.indexOf(sh.peakPower.v), it = sh.torque.indexOf(sh.peakTorque.v);
+        // the gain at the peaks against the baseline, in the marks: "+12" or "-4", "same" within half a unit
+        const gain = (d) => (Math.round(d) === 0 ? ' (same)' : ' (' + (d > 0 ? '+' : '') + Math.round(d) + ')');
+        const gp = bsh ? gain(sh.peakPower.v - bsh.peakPower.v) : '', gt = bsh ? gain(tq(sh.peakTorque.v) - tq(bsh.peakTorque.v)) : '';
         UI.dualChart(cv, L, T, lw, UI.hh(), xs,
             { values: sh.power, color: 'accent', unit: 'hp', min: 0 },
             { values: sh.torque.map(tq), color: 'info', unit: tqU, min: 0 },
             { label: label, info: INFO.dyno, xTicks: ticks, xRange: [lo, hi], xUnit: 'x 1 000 rpm',
-                marks: [{ side: 'left', i: ip, text: Math.round(sh.peakPower.v) + ' hp @ ' + rpmText(sh.peakPower.rpm) },
-                    { side: 'right', i: it, text: Math.round(tq(sh.peakTorque.v)) + ' ' + tqU + ' @ ' + rpmText(sh.peakTorque.rpm) }] });
+                behind: bsh ? [{ side: 'left', values: bsh.power, xs: bxs }, { side: 'right', values: bsh.torque.map(tq), xs: bxs }] : [],
+                marks: [{ side: 'left', i: ip, text: Math.round(sh.peakPower.v) + ' hp @ ' + rpmText(sh.peakPower.rpm) + gp },
+                    { side: 'right', i: it, text: Math.round(tq(sh.peakTorque.v)) + ' ' + tqU + ' @ ' + rpmText(sh.peakTorque.rpm) + gt }] });
+        // pin this pull as the baseline, or unpin it; the faint curves are named under the button
+        if (m.togglePin) UI.button(cv, L + lw - 76 - bw, T + 14, bl, () => m.togglePin(pull), { key: 'dlpin' });
+        baseNote = isBase ? 'This pull is the baseline: the next ones are drawn over it, their gain at the peaks in brackets.'
+            : bsh ? 'Faint: the baseline, ' + ORD(base.gear) + ' gear ' + when + '. In brackets: the gain at the peaks.'
+                : base ? 'The baseline of ' + when + ' cannot be drawn on this sheet.' : '';
     }
     // the right column reads like a dyno screen (owner, 2026-11-26 23:53): what the engine does now (gear, rpm, torque,
     // power in hp and kW), then the peaks of the pull with the rpm they came at, in both units
@@ -1075,7 +1094,10 @@ function pageDyno(cv, m) {
     cell(x + 20 + 3 * cw, 'POWER', liveHp != null ? Math.round(liveHp) : null, 'hp', C.accent);
     if (liveHp != null) ltext(cv, Math.round(liveHp * 0.7457) + ' kW', x + 20 + 3 * cw, T + 118, 14, C.dim);
     // how to make a pull, where there is room for it (the full screen on the car has it)
-    if (ch >= 170) UI.wrap(cv, 'How: 2nd or 3rd gear, from about 2 000 rpm, full throttle to the shift point, only on a closed road.', 14, w - 40).forEach((ln, i, all) => ltext(cv, ln, x + 20, T + ch - 16 - (all.length - 1 - i) * 18, 14, C.dim));
+    // with a baseline pinned (T125), what the faint curves are takes its place
+    const howLines = ch >= 170 ? UI.wrap(cv, baseNote || 'How: 2nd or 3rd gear, from about 2 000 rpm, full throttle to the shift point, only on a closed road.', 14, w - 40) : [];
+    // only where it clears the kW line under the cells
+    if (ch - 16 - (howLines.length - 1) * 18 - 14 > 124) howLines.forEach((ln, i, all) => ltext(cv, ln, x + 20, T + ch - 16 - (all.length - 1 - i) * 18, 14, C.dim));
     const corr = sh && sh.corrected ? 'corrected, ' : '';
     // with a curve from the motion: a tap switches the sheet between the two; where they part, the engine's figure is off
     const flip = hasMo ? () => { m.ui.dynoSrc = useMo ? 'engine' : 'motion'; } : null;

@@ -17,6 +17,7 @@
  *   const dyno = new PullLog({ file, air: () => ({ intake, kPa }) });
  *   dyno.feed(tMs, { rpm, torque, gear, pedal })     every sample (pedal %: optional)
  *   dyno.last                                 { at, gear, cf, rpm: [..], torque: [..] (Nm, measured), from, to }
+ *   dyno.pin(pull | null)                     pins a pull as the baseline (T125, I111), kept in the file: dyno.base
  *   sheet(pull) -> { rpm, torque, power (corrected), peakPower: { v, rpm }, peakTorque: { v, rpm } }
  */
 const fs = require('fs');
@@ -129,12 +130,32 @@ class PullLog {
         this.pulls = [];
         this.file = this.o.file || null;
         if (this.file) {
-            try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(j.pulls)) this.pulls = j.pulls; } catch (e) { /* none yet */ }
+            try {
+                const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+                if (Array.isArray(j.pulls)) this.pulls = j.pulls;
+                if (j.base && Array.isArray(j.base.rpm) && Array.isArray(j.base.torque)) this.base = j.base;
+            } catch (e) { /* none yet */ }
         }
+        this.base = this.base || null;
         this.maxTorque = 0;
         this.cur = null;
     }
     get last() { return this.pulls.length ? this.pulls[this.pulls.length - 1] : null; }
+
+    /**
+     * The baseline pull (T125, I111): a pull the driver pinned is drawn faint behind the one shown, with the gain at the
+     * peaks. It is kept apart from the last 20 pulls, so it stays when newer ones push it out; null unpins.
+     */
+    pin(pull) {
+        this.base = pull && Array.isArray(pull.rpm) && pull.rpm.length > 1 ? pull : null;
+        this._save();
+    }
+    _save() {
+        if (!this.file) return;
+        const j = { v: 1, pulls: this.pulls };
+        if (this.base) j.base = this.base;
+        try { SV.saver.write(this.file, JSON.stringify(j)); } catch (e) { if (this.o.log) this.o.log.warn('dyno: ' + e.message); }
+    }
 
     /** Full throttle now: the pedal at 90 % or more; without a pedal reading, at least 150 Nm and 60 % of the most torque seen. */
     full(nm, pedal) {
@@ -194,7 +215,7 @@ class PullLog {
             t: p.t, v: p.v, grade: p.grade !== null ? p.grade : p.slope.grade(), gradeFrom: p.grade !== null ? 'before' : p.slope.grade() !== null ? 'pull' : null, outside: typeof p.outside === 'number' ? p.outside : null, kPa: typeof p.kPa === 'number' ? p.kPa : null };
         this.pulls.push(pull);
         if (this.pulls.length > KEEP) this.pulls.splice(0, this.pulls.length - KEEP);
-        if (this.file) { try { SV.saver.write(this.file, JSON.stringify({ v: 1, pulls: this.pulls })); } catch (e) { if (this.o.log) this.o.log.warn('dyno: ' + e.message); } }
+        this._save();
         if (this.o.onPull) this.o.onPull(pull);
     }
 }
