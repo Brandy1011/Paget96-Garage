@@ -99,5 +99,8 @@ Settings, Preferred connections. (apps #79, #94; Store #320, #331, #349)
   unit's address>` makes a ZIP of versions, service states and the newest log lines over SSH, reading only. VINs,
   addresses, e-mails, positions and keys are taken out first, and its SUMMARY.txt lists every piece as taken, cut or
   missing. `--show` prints the commands it would run, without running them. Attach the ZIP to your issue.
+- **When the Store cannot install an app** and its message is cut off ("AppManager::installPackage ... nothing is
+  installed"): the same ZIP holds the whole message in journal/store-install.txt, if the head unit has not restarted
+  since. Run it right after the failed install.
 - **With SSH:** an app's log is in `/var/opt/public/oap/oap_<uid>/data/<app>.log`; the renderer's lines come from
   `journalctl -b | grep mgu-renderd`. (apps #42)

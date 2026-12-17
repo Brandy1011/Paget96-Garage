@@ -76,6 +76,9 @@ assert.deepStrictEqual(r.bad, []);
 assert.strictEqual(r.worse.length, 4, 'rm, systemctl restart, mgu-deploy and > are all refused');
 assert.ok(!/mgu-deploy|\brm\b|restart/.test(r.script.replace(/^t\(\).*$/m, '')), 'nothing but reading in what was sent');
 console.log('ok   only reading commands are sent, mgu-deploy never');
+// the Store's install error, cut short on its screen, is taken whole from the journal (F425)
+assert.ok(/installPackage\|AppManager\|nothing is installed/.test(r.script), 'the Store install errors are asked for');
+console.log('ok   the Store\'s whole install error goes into the ZIP');
 
 const z = r['99'];
 const s = z['SUMMARY.txt'];
