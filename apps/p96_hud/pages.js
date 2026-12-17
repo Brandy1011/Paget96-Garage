@@ -7,7 +7,7 @@
  *   draw(cv, f, st, t, act)
  *     f:   the HUD frame now (hud-draw.js), the demo's or the car's
  *     st:  { page: 'main' | 'help' | 'settings', tab, topic, settings, status, statusColor, demo, report }
- *     act: { tab(i), help(), settings(), back(), topic(i), set(key, v), nudge(key, d), demoOff() }
+ *     act: { tab(i), help(), settings(), back(), topic(i), set(key, v), nudge(key, d), demoOff(), snapshot() }
  *
  * HUD: the glass as the driver sees it (left), the layouts as picture tiles and what goes on the glass (right).
  * Position: the same glass with the picture's frame, and its size and place.
@@ -210,7 +210,11 @@ function testSample(cv, x, y, w, h, st) {
 function pageHud(cv, f, st, act) {
     const s = st.settings, lw = UI.pw(760), hh = UI.hh();
     UI.card(cv, L, T, lw, hh, 'On the glass', { info: INFO.glass });
-    if (s.hudOn === 'test') testSample(cv, L + 20, T + 56, lw - 40, hh - 126, st);
+    if (s.hudOn === 'test') {
+        testSample(cv, L + 20, T + 56, lw - 40, hh - 150, st);
+        // the seven lines kept as a file (T387, I342); after a press, where they went
+        UI.textAction(cv, L + 20, T + hh - 52, 'go', st.snapSaid || 'Save these lines', act.snapshot, 'hudsnap');
+    }
     else PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106, Object.assign({}, f, { layout: s.hudLayout }), placeOf(s));
     const on = glassLine(st.glass, s);
     UI.fitText(cv, on[0], L + 20, T + hh - 20, 14, on[1], lit, lw - 40);
