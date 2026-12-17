@@ -671,7 +671,8 @@ const withA = (c, a) => UI.withAlpha(c, a);
 /** A run's time beside its time on a flat road (T57): '12.84 s   flat 12.61 s', the raw time alone on a flat or unknown road. */
 function withFlat(run, key, raw) {
     if (!isNum(raw)) return '--';
-    const g = run ? run.grade : null, f = isNum(g) && Math.abs(g) >= 0.003 ? M.flatTime(key, raw, g, run.window) : null;
+    // the grade as it changed along the run where the run has it (T283), else the run's mean grade
+    const g = run ? run.grade : null, f = isNum(g) && Math.abs(g) >= 0.003 ? (run.flat && isNum(run.flat[key]) ? run.flat[key] : M.flatTime(key, raw, g, run.window)) : null;
     return secs(raw) + ' s' + (isNum(f) ? '   flat ' + secs(f) + ' s' : '');
 }
 /** The splits of a run as rows [label, value text]. fit: the rows the card has room for (optional). */
@@ -1853,7 +1854,8 @@ function pageCompare(cv, m) {
     rows.push(['trap ' + U.speedU, U.speed(a.trap && a.trap[fa]), U.speed(b.trap && b.trap[fb]), -1]);
     rows.push(['reaction', a.reaction, b.reaction, 1]);
     // the time on a flat road (T57): only where the road was measured; a flat road keeps the raw time
-    const flat = (r, k) => (isNum(r.grade) ? (Math.abs(r.grade) < 0.003 ? r.result[k] : M.flatTime(k, r.result[k], r.grade)) : null);
+    // (with the grade as it changed along the run where the run has it, T283)
+    const flat = (r, k) => (isNum(r.grade) ? (Math.abs(r.grade) < 0.003 ? r.result[k] : r.flat && isNum(r.flat[k]) ? r.flat[k] : M.flatTime(k, r.result[k], r.grade)) : null);
     if (isNum(a.grade) || isNum(b.grade)) rows.splice(hasCorr ? 2 : 1, 0, ['flat road', flat(a, fa), flat(b, fb), 1]);
     UI.button(cv, L + 20, UI.bottom() - 58, 'Back to the log', () => { m.ui.logCompare = false; }, { key: 'dlcmpback' });
     const pitch = Math.min(40, (UI.hh() - 180) / rows.length);

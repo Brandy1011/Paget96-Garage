@@ -353,6 +353,9 @@ class BankWatch {
 const G = 9.80665;
 const SLOPE_MAX = 0.12;      // a grade above 12 % is not a place for a run: a reading like that is a fault, not a hill
 const SLOPE_COVER = 0.8;     // the acceleration sensor must have answered for 80 % of the run's time
+const SLOPE_WIN_MS = 800;    // the grade along a run: the sensor's window around each step (T283)
+const SLOPE_STEP_KMH = 0.5;  // and the step of speed it is corrected in
+const SLOPE_SAMPLES = 4000;  // samples kept for it: some 3 min at 20 Hz, more than any run
 
 /**
  * Collects what the slope needs while a run goes on. The car's longitudinal acceleration (the DSC sensor at the centre
@@ -363,7 +366,7 @@ const SLOPE_COVER = 0.8;     // the acceleration sensor must have answered for 8
  */
 class SlopeMeter {
     constructor() { this.t = null; }
-    start(t, kmh) { this.t = t; this.v0 = kmh; this.v = kmh; this.T = 0; this.cov = 0; this.g = 0; }
+    start(t, kmh) { this.t = t; this.v0 = kmh; this.v = kmh; this.T = 0; this.cov = 0; this.g = 0; this.s = [[t, kmh, null]]; }
     feed(t, kmh, gLong) {
         if (this.t === null || typeof t !== 'number') return;
         const dt = (t - this.t) / 1000;
@@ -371,7 +374,56 @@ class SlopeMeter {
         if (!(dt > 0) || dt > 1) return;                     // a gap of a second or more: not counted
         this.T += dt;
         if (typeof kmh === 'number' && isFinite(kmh)) this.v = kmh;
-        if (typeof gLong === 'number' && isFinite(gLong) && Math.abs(gLong) < 2) { this.g += gLong * dt; this.cov += dt; }
+        const gOk = typeof gLong === 'number' && isFinite(gLong) && Math.abs(gLong) < 2;
+        if (gOk) { this.g += gLong * dt; this.cov += dt; }
+        // every sample of the run, for the grade as it changes along it (flatAlong)
+        if (this.s.length < SLOPE_SAMPLES && typeof kmh === 'number' && isFinite(kmh)) this.s.push([t, kmh, gOk ? gLong : null]);
+    }
+    /**
+     * The road's grade around time tm (ms), from the samples within SLOPE_WIN_MS of it: the sensor's mean less the
+     * change of the speed over the same samples. null with fewer than two sensor readings or under 0.2 s of them.
+     */
+    gradeAt(tm) {
+        const w = (this.s || []).filter((x) => x[2] !== null && Math.abs(x[0] - tm) <= SLOPE_WIN_MS / 2);
+        if (w.length < 2) return null;
+        const a = w[0], b = w[w.length - 1], span = (b[0] - a[0]) / 1000;
+        if (span < 0.2) return null;
+        const sensed = w.reduce((n, x) => n + x[2], 0) / w.length * G, moved = (b[1] - a[1]) / 3.6 / span;
+        const s = (sensed - moved) / G;
+        return isFinite(s) && Math.abs(s) <= SLOPE_MAX ? s : null;
+    }
+    /**
+     * The time from `from` to `to` km/h on a flat road with the grade as it changed along the run (T283): each 0.5 km/h
+     * step's time with gravity's share at that moment (an 0.8 s window) put back into the car's acceleration, summed.
+     * null when a step's speed was never crossed, its grade is not known or the result is not plausible.
+     */
+    flatAlong(from, to) {
+        const s = this.s || [];
+        if (s.length < 3 || !(to > from)) return null;
+        const cross = (v) => {
+            if (s[0][1] >= v) return s[0][0];
+            for (let i = 1; i < s.length; i++) {
+                const a = s[i - 1], b = s[i];
+                if (a[1] < v && b[1] >= v) return a[0] + ((v - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+            }
+            return null;
+        };
+        let flat = 0, ta = cross(from);
+        if (ta === null) return null;
+        for (let v = from; v < to - 1e-9; v += SLOPE_STEP_KMH) {
+            const vb = Math.min(to, v + SLOPE_STEP_KMH), tb = cross(vb);
+            if (tb === null) return null;
+            const dt = (tb - ta) / 1000;
+            if (dt > 0) {
+                const g = this.gradeAt((ta + tb) / 2);
+                if (g === null) return null;
+                const dv = (vb - v) / 3.6, af = dv / dt + G * g;
+                if (!(af > 0.2)) return null;
+                flat += dv / af;
+            }
+            ta = tb;
+        }
+        return flat > 0 ? flat : null;
     }
     /** The grade as a fraction (0.02: 2 % uphill, negative downhill), or null when the slope is unknown. */
     grade() {

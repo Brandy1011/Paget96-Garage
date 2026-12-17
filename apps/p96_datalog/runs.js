@@ -196,6 +196,16 @@ class RunLog {
             window: this.win,
         };
         run.climb = run.grade === null ? null : Math.round(run.grade * this.timer.dist * 10) / 10;
+        // each speed window on a flat road with the grade as it changed along the run (T283); null: the mean grade stands
+        const flat = {};
+        if (this.slope && run.grade !== null) {
+            M.splitsFor(this.len, this.win, { mph: true }).forEach((sp) => {
+                if (sp.dist || typeof r.result[sp.key] !== 'number') return;
+                const f = this.slope.flatAlong(sp.from, sp.to);
+                if (f !== null) flat[sp.key] = Math.round(f * 100) / 100;
+            });
+        }
+        run.flat = Object.keys(flat).length ? flat : null;
         if (run.da !== null) run.da = Math.round(run.da);
         this.trace = null; this.atLaunch = null; this.slope = null; this.shifts = null; this.spin = new M.SpinMeter(); this.path = null; this.fedT = null;
         // a run that never reached the first distance is not kept (a launch that was given up)

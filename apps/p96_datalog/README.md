@@ -234,7 +234,9 @@ DSC button always works, and every new start begins with DSC on.
   The raw time is always shown next to the corrected one.
 - Road slope: the car's longitudinal acceleration sensor feels gravity's share along the road, the speed does not;
   their difference over the run is the grade. The run card shows the grade (Road) and each time on a flat road beside
-  the time as driven; Compare has a flat road row. No acceleration from the car for most of the run, or a grade over
+  the time as driven; Compare has a flat road row. A speed window (0 to 100, a rolling pull) follows the grade as it
+  changes along the run: each 0.5 km/h step is corrected with the grade of the 0.8 s around it, so a hill half way
+  counts only where it was. No acceleration from the car for most of the run, or a grade over
   12 %, gives "slope unknown" and the time as driven only. Distances use an even acceleration, close enough for a
   few percent of grade.
 - Boost = intake manifold pressure minus the outside pressure, so it is below zero (vacuum) at idle.

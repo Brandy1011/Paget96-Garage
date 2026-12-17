@@ -70,7 +70,9 @@ class RollLog {
             }
             if (kmh >= to) {
                 const f = kmh > p.v ? (to - p.v) / (kmh - p.v) : 1, t1 = p.t + Math.max(0, Math.min(1, f)) * (t - p.t);
-                const time = (t1 - tr.t0) / 1000, grade = tr.slope.grade(), fl = flat(from, to, time, grade);
+                // on a flat road with the grade as it changed along the pull where it is known (T283), else its mean grade
+                const time = (t1 - tr.t0) / 1000, grade = tr.slope.grade(), along = flat(from, to, time, grade) === null ? null : tr.slope.flatAlong(from, to);
+                const fl = along !== null ? along : flat(from, to, time, grade);
                 if (time > 0) this._done({ at: Math.round(t1), from: from, to: to, time: Math.round(time * 100) / 100, pedal: tr.read,
                     grade: grade, flatTime: fl === null ? null : Math.round(fl * 100) / 100 });
                 delete this.tries[key];
