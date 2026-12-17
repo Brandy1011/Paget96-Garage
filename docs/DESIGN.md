@@ -311,6 +311,18 @@ gallon) and still stores it metric (`lib/units.js` `rowIn()`); `shown: { step, d
 unit. The UK keeps litres. Rows that do this: Boost scale and Fuel rail scale (`lib/engine.js` `LIMIT_ROWS`),
 Datalog's Boost target, Tyre target and Fuel tank, Health's Tyre warning at and Electric's Fuel price.
 
+Power, Pressure, Torque and Mixture are choices of their own beside Units (`lib/units.js`, T221, T245), shared between
+the apps through their own notes the same way, and shown in the All apps section of Settings next to Units
+(`lib/ui.js` `settingsSections()`). Values stay stored metric (power in kW); `of(units, power, { press, torque, mix })`
+converts them for the screen only.
+
+| Key | Setting | Choices | Default |
+|---|---|---|---|
+| `powerUnit` | Power | Match speed (hp with mph, kW with km/h) / hp / kW | Match speed |
+| `pressUnit` | Pressure | Match units / bar / psi / kPa | Match units |
+| `torqueUnit` | Torque | Match units (lb-ft with miles) / Nm / lb-ft | Match units |
+| `mixUnit` | Mixture | Lambda / AFR (14.7 at lambda 1 for petrol) | Lambda |
+
 | Key | Setting | Choices | Default |
 |---|---|---|---|
 | `renderer` | Renderer | GPU (`auto`) / Software | GPU |
