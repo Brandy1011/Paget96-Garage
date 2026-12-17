@@ -93,9 +93,9 @@ mgu.run({
         const park = new M.Park();
         let heard = false;
         const watches = [
+            // 65535 is the car's no value: no speed, so no picture (model.js speedKmh, F230)
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
-                const k = v && v.speedVehicleCentreOfGravity;
-                park.feed(typeof k !== 'number' ? null : k * 0.015625, now());
+                park.feed(M.speedKmh(v), now());
                 heard = true;
             } }],
             ['de.bmw.infotainment.KombiIF', { statusShowTimeDate: (v) => UI.T.cluster(v) }],

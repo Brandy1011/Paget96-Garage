@@ -157,6 +157,19 @@ test('park: no speed no picture, standing 5 s picture, moving at once sound only
     assert.strictEqual(p.state(T0 + 91000), 'unknown', 'an impossible speed is no speed');
 });
 
+test('car fields: the speed against known values, a no value code never a number, nothing sent is empty (F230, F280)', () => {
+    const k = (raw) => M.speedKmh({ speedVehicleCentreOfGravity: raw });
+    assert.deepStrictEqual([k(0), k(64), k(6400), k(3200), k(1)], [0, 1, 100, 50, 0.015625]);
+    assert.deepStrictEqual([k(65535), k(65536), k(-1), k(NaN), k('6400'), k(null)], [null, null, null, null, null, null], 'a code or a wrong type is no value');
+    assert.deepStrictEqual([M.speedKmh(undefined), M.speedKmh(null), M.speedKmh({}), M.speedKmh(6400)], [null, null, null, null], 'never sent: empty, not 0');
+    assert.strictEqual(M.SPEED_NONE, 65535);
+    const p = new M.Park();
+    for (let s = 0; s <= 10000; s += 1000) p.feed(k(65535), T0 + s);
+    assert.strictEqual(p.state(T0 + 10000), 'unknown', 'the no value code is not a standing car: no picture');
+    for (let s = 11000; s <= 20000; s += 1000) p.feed(k(0), T0 + s);
+    assert.strictEqual(p.state(T0 + 20000), 'parked', 'a real 0 stands');
+});
+
 /* ---------- the phone page ---------- */
 function req(port, method, p, body) {
     return new Promise((ok, no) => {

@@ -40,6 +40,8 @@ function errorOf(r) {
 const joinedState = (s) => s === 2 || s === 'CS_CONNECTED';
 const joiningState = (s) => s === 1 || s === 'CS_CONNECTING' || s === undefined || s === null;
 const words = (e) => String((e && e.message) || e).slice(0, 120);
+/** An error that says this unit will never answer (no SOME/IP config, no native module, not supported), not "not now". */
+const never = (e) => /no SOME\/IP config|native module not available|not supported|unknown method|UnknownMethod/i.test(String((e && e.message) || e));
 
 class Route {
     constructor(o) {
@@ -65,7 +67,12 @@ class Route {
                 this.state = 'idle';
                 this._go();
                 return true;
-            } catch (e) { if (k === 0) this.log.info('sound: the audio manager is not there yet: ' + words(e)); await later(this.findMs); }
+            } catch (e) {
+                // an answer that cannot change while the app runs (no config, not supported here) is not asked again (F277)
+                if (never(e)) { this.log.info('sound: no audio manager here: ' + words(e)); break; }
+                if (k === 0) this.log.info('sound: the audio manager is not there yet: ' + words(e));
+                await later(this.findMs);
+            }
         }
         if (!this.am) this.state = 'off here';
         return false;
@@ -192,4 +199,4 @@ class Route {
     }
 }
 
-module.exports = { Route, AM, RO, NAME, SOURCE, SPEAKERS, errorOf };
+module.exports = { Route, AM, RO, NAME, SOURCE, SPEAKERS, errorOf, never };

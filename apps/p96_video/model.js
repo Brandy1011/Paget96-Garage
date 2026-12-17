@@ -386,6 +386,17 @@ const STILL_KMH = 1;
  * main.js reads the speed every second (a parked car notifies nothing that does not change, F275), so a standing
  * speed older than STILL_OLD_MS means the car's answers stopped: the picture goes until they come back.
  */
+/**
+ * The car's speed in km/h from Vehicle2.statusCarSpeed2 (speedVehicleCentreOfGravity, 1/64 km/h a step), or null: no
+ * answer, not a number, or 65535, the car's code for no value (F230, F280). Never a number made of a code.
+ */
+const SPEED_NONE = 65535;
+function speedKmh(v) {
+    const k = v && typeof v === 'object' ? v.speedVehicleCentreOfGravity : undefined;
+    if (!isNum(k) || k < 0 || k >= SPEED_NONE) return null;
+    return k * 0.015625;
+}
+
 class Park {
     constructor(holdMs) { this.hold = isNum(holdMs) ? holdMs : PARK_HOLD_MS; this.speed = null; this.at = 0; this.still = 0; }
     /** The car's speed in km/h (null: not known) at time t. */
@@ -427,5 +438,5 @@ const Demo = {
     },
 };
 
-module.exports = { isNum, clamp, normalize, kindOf, refusal, isHLS, parseM3U, typeKey, cleanName, nameFrom, fmtTime, Links, Park, Demo, FOLDERS, MAX_LINKS, MAX_NAME, PARK_HOLD_MS,
+module.exports = { isNum, clamp, normalize, kindOf, refusal, isHLS, parseM3U, typeKey, cleanName, nameFrom, fmtTime, Links, Park, speedKmh, SPEED_NONE, Demo, FOLDERS, MAX_LINKS, MAX_NAME, PARK_HOLD_MS,
     scanUsb, fileUrl, fileName, UsbFiles, Shelf, USB_ROOTS, USB_FILTER, USB_MAX };

@@ -12,7 +12,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Route, AM, RO, errorOf } = require('../apps/p96_video/route');
+const { Route, AM, RO, errorOf, never } = require('../apps/p96_video/route');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, what) => { for (let k = 0; k < 300; k++) { if (fn()) return; await sleep(10); } throw new Error('never: ' + what); };
@@ -21,7 +21,7 @@ function car(o) {
     o = o || {};
     const c = { calls: [], joins: [{ mainConnectionID: 5, sourceID: 10, sinkID: 1024, connectionState: 2 }], next: 40, said: [], answer: null };
     c.signals = {
-        proxy: (i, inst) => (o.none ? Promise.reject(new Error('no service')) : Promise.resolve({ i: i, inst: inst })),
+        proxy: (i, inst) => (c.proxies = (c.proxies || 0) + 1, o.none ? Promise.reject(new Error(o.none === true ? 'no service' : o.none)) : Promise.resolve({ i: i, inst: inst })),
         call: (p, m, a) => {
             c.calls.push([m, a]);
             if (m === 'getListMainConnections') return Promise.resolve({ listConnections: c.joins.map((j) => Object.assign({}, j)) });
@@ -130,10 +130,27 @@ test('no signals, no audio manager: quiet', async () => {
     assert.strictEqual(q.route.state, 'off here');
     q.end();
 });
+test('an answer that cannot change is not asked again: no pause, no 30 tries (F277)', async () => {
+    const c = car({ none: 'no SOME/IP config for ' + AM }), q = rig(c, { findMs: 50 });
+    const t = Date.now();
+    assert.strictEqual(await q.route.start(), false);
+    assert.ok(Date.now() - t < 40, 'no pause after it');
+    assert.strictEqual(c.proxies, 1, 'asked once');
+    assert.strictEqual(q.route.state, 'off here');
+    assert.deepStrictEqual(['service not supported', 'someip native module not available', 'UnknownMethod'].map(never), [true, true, true]);
+    assert.deepStrictEqual(['no service', 'timeout', 'busy'].map(never), [false, false, false], 'not now is asked again');
+    const d = car({ none: true }), r = rig(d, { findMs: 1 });
+    await r.route.start();
+    assert.ok(d.proxies > 1, 'a unit not there yet is asked again');
+    q.end(); r.end();
+});
 test('app.json has exactly the methods used; the answer codes', () => {
     const sig = require('../apps/p96_video/app.json').signals, src = fs.readFileSync(path.join(__dirname, '..', 'apps', 'p96_video', 'route.js'), 'utf8');
     sig[AM]._methods.concat(sig[RO]._methods).forEach((m) => assert.ok(src.indexOf("'" + m + "'") > 0, m));
     assert.ok(sig[AM]._optional && sig[RO]._optional);
+    // every read the app makes is optional: none in a mandatory list, so one unit without it never refuses the install (F277)
+    Object.keys(sig).forEach((i) => assert.ok(typeof sig[i]._optional === 'string' && sig[i]._optional, i + ' optional'));
+    assert.ok(!require('../apps/p96_video/app.json').mandatory, 'no mandatory list');
     assert.deepStrictEqual([errorOf(0), errorOf(null), errorOf({ amError: 0, mainConnectionID: 3 }), errorOf({ amError: 'E_OK' }), errorOf({ amError: 5 })], [0, 0, 0, 0, 5]);
 });
 (async () => {

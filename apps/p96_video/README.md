@@ -47,7 +47,7 @@ player, and a link does not change that.
 ## Only while parked
 
 The picture shows only while the car stands, by its own speed, for 5 seconds. As soon as the car moves the picture goes
-and the sound goes on. When the car sends no speed the app stays on the safe side: sound only. There is no switch for
+and the sound goes on. When the car sends no speed, or its code for no value, the app stays on the safe side: sound only. There is no switch for
 the picture while driving.
 
 ## What it reads from the car
