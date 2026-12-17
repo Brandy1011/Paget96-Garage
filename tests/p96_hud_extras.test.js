@@ -322,4 +322,21 @@ P.APP_ROWS.forEach((r) => {
 assert.strictEqual(P.DEFAULTS.turnArrows, true);
 assert.ok(app.signals['de.bmw.body.Light'], 'the turn signal is listed');
 
+// T720: Pressure and Torque beside Units; the frame stays in bar and Nm, only the shown values convert
+{
+    const keys = P.APP_ROWS.map((r) => r.key);
+    assert.ok(keys.indexOf('pressUnit') === keys.indexOf('units') + 1 && keys.indexOf('torqueUnit') === keys.indexOf('units') + 2, 'Pressure and Torque right after Units');
+    const get = (o) => (k) => o[k];
+    const f = { readouts: [{ label: 'Boost', value: 1.2, unit: 'bar' }, { label: 'Oil', value: 90, unit: '°C' }] };
+    assert.strictEqual(P.shown(f, P.unitsOf(get({ units: 'metric' }))), f, 'metric with bar: the frame as it is');
+    const psi = P.shown(f, P.unitsOf(get({ units: 'metric', pressUnit: 'psi' })));
+    assert.deepStrictEqual([psi.readouts[0].value, psi.readouts[0].unit, psi.readouts[1].value], ['17.4', 'psi', '90'], 'psi chosen while metric');
+    assert.deepStrictEqual(P.shown(f, P.unitsOf(get({ units: 'metric', pressUnit: 'kpa' }))).readouts[0], { label: 'Boost', value: '120', unit: 'kPa' });
+    assert.strictEqual(P.shown(f, P.unitsOf(get({ units: 'imperial', pressUnit: 'bar' }))).readouts[0].value, '1.20', 'bar kept under Imperial');
+    assert.strictEqual(f.readouts[0].value, 1.2, 'the frame itself stays in bar');
+    assert.strictEqual(P.unitsOf(get({ units: 'metric', torqueUnit: 'lbft' })).torqueU, 'lb-ft');
+    assert.strictEqual(P.unitsOf(get({ units: 'imperial', torqueUnit: 'nm' })).torqueU, 'Nm');
+    assert.strictEqual(P.unitsOf(get({ units: 'uk' })).torqueU, 'lb-ft', 'Match units: lb-ft with miles, as before');
+}
+
 console.log('p96_hud_extras: ok');

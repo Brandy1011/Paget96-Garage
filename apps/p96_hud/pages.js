@@ -35,6 +35,8 @@ function ARROW_STEPS(r, step) { const out = []; for (let v = r[0]; v <= r[1]; v 
 const APP_ROWS = [
     // the one Units choice of every Garage app (lib/units.js, T52)
     UNITS.ROW,
+    // Pressure and Torque beside Units, shared with the other Garage apps; the frame stays in bar and Nm (T245, T720)
+    ...(UNITS.PRESS_ROW ? [UNITS.PRESS_ROW, UNITS.TORQUE_ROW] : []),
     { key: 'speedAs', label: 'Speed', hint: 'The dashboard reads a little above the true speed', type: 'choice', default: 'true', options: [['true', 'True speed'], ['dash', 'As the dashboard']] },
     // the road's limit from an OpenStreetMap map pack in the car (limit.js, T303): off until turned on, no cameras
     { key: 'clusterLook', label: 'Instrument cluster', hint: 'Our own dials, or six values between BMW\'s. BMW\'s gear, lamps and messages stay', type: 'choice', default: 'off', options: [['off', 'BMW\'s own'], ['theme', 'Our dials'], ['tiles', 'Six values']] },
@@ -326,13 +328,13 @@ function head(cv, st, act) {
 function shown(f, u) {
     if (!f) return f;
     const U = u && u.temp ? u : UNITS.of(u);
-    if (U.value === 'metric') return f;
+    if (U.value === 'metric' && U.pressU === 'bar') return f;
     const num = (x) => (x === null || x === undefined || x === '' ? null : Number(x));
     const conv = (r) => {
         const v = num(r.value);
         if (v === null || !isFinite(v)) return r;
         if (r.unit === '°C') return Object.assign({}, r, { value: String(Math.round(U.temp(v))), unit: U.tempU });
-        if (r.unit === 'bar') return Object.assign({}, r, { value: U.press(v).toFixed(U.pressD === 1 ? 1 : 2), unit: U.pressU });
+        if (r.unit === 'bar') return Object.assign({}, r, { value: U.press(v).toFixed(U.pressD), unit: U.pressU });
         if (r.unit === 'km/h') return Object.assign({}, r, { value: String(Math.round(U.speed(v))), unit: U.speedU });
         return r;
     };
@@ -356,7 +358,8 @@ function switchRows(list) {
         const items = (a.items || []).filter((it) => it && typeof it.key === 'string');
         if (!items.length) return;
         rows.push({ head: String(a.label || a.app) });
-        items.forEach((it) => rows.push({ app: a.app, key: it.key, label: String(it.label || it.key), value: !!it.value }));
+        // a value the app did not publish is not known: shown as --, never as off (F268, T725)
+        items.forEach((it) => rows.push({ app: a.app, key: it.key, label: String(it.label || it.key), value: typeof it.value === 'boolean' ? it.value : null }));
     });
     return rows;
 }
@@ -377,14 +380,23 @@ function pageSetup(cv, f, st, act) {
         if (r.head) { UI.fitText(cv, r.head, cx, cy + 6, 15, C.dim, lit, cw); return; }
         const id = r.app + '/' + r.key, asked = st.asked && Object.prototype.hasOwnProperty.call(st.asked, id), on = asked ? st.asked[id] : r.value;
         UI.fitText(cv, r.label, cx + 12, cy + 6, 16, asked ? C.dim : C.text, lit, cw - 90);
+        if (on === null) { UI.fitText(cv, '--', cx + cw - 60, cy + 6, 16, C.dim, lit, 60); return; }
         UI.toggle(cv, cx + cw, cy, on, (v) => act.flip(r.app, r.key, v), 'hudsw|' + id);
     });
     if (more > 0) UI.fitText(cv, 'and ' + more + ' more in the apps\' own Settings', ix, T + hh - 18, 13, C.dim, lit, iw);
 }
 
+/**
+ * Units with the Pressure and Torque choices beside it (lib/units.js fromSettings, T720), from a getter of the
+ * settings; an older units.js: Units alone.
+ */
+function unitsOf(get) {
+    return UNITS.fromSettings ? UNITS.fromSettings({ get: get }) : UNITS.of(get('units'));
+}
+
 const PAGES = [pageHud, pagePosition, pageSetup];
 function draw(cv, f, st, t, act) {
-    const u = UNITS.of((st.settings || {}).units);
+    const sv = st.settings || {}, u = unitsOf((k) => sv[k]);
     f = shown(f, u);
     if (st.tileFrame) st = Object.assign({}, st, { tileFrame: shown(st.tileFrame, u) });
     if (st.page === 'help') {
@@ -401,4 +413,4 @@ function draw(cv, f, st, t, act) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, shown, glassLine, switchRows, TABS, TOPICS, APP_ROWS, INFO, DEFAULTS, LAYOUTS, TITLE, placeOf };
+module.exports = { draw, shown, unitsOf, glassLine, switchRows, TABS, TOPICS, APP_ROWS, INFO, DEFAULTS, LAYOUTS, TITLE, placeOf };

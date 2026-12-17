@@ -49,7 +49,6 @@ const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
 const { PullWatch } = require('./power');
 const CarMap = require('./carmap');
-const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
 const { GearOil } = (function () { try { return require('./garage_gearoil'); } catch (e) { return require('../../lib/gearoil'); } })();
@@ -147,7 +146,7 @@ mgu.run({
         const engineWarn = new EngineWarn();
         // a full pull with clearly less torque than earlier this drive (power.js, T588)
         const pullWatch = new PullWatch();
-        const launchTarget = () => (UNITS.of(val('units')).speedU === 'mph' ? 60 * 1.609344 : 100);
+        const launchTarget = () => (P.unitsOf(val).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
@@ -224,13 +223,13 @@ mgu.run({
             if (val('hudTyre') === false) return null;
             const lo = LowTyre.low(outer.tyres, Date.now());
             if (!lo) return null;
-            const U = UNITS.of(val('units')), v = U.press(lo.bar);
-            return { wheels: lo.wheels, value: typeof v === 'number' && isFinite(v) ? v.toFixed(U.pressU === 'psi' ? 0 : 1) : null, unit: U.pressU, tone: lo.tone };
+            const U = P.unitsOf(val), v = U.press(lo.bar);
+            return { wheels: lo.wheels, value: typeof v === 'number' && isFinite(v) ? v.toFixed(U.pressU === 'bar' ? 1 : 0) : null, unit: U.pressU, tone: lo.tone };
         }
         /** The launch time for its 5 s (T118), with its label in the driver's unit, or null. */
         function launchOf(t) {
             const v = val('launchTime') !== false ? launch.view(t) : null;
-            return v ? { label: UNITS.of(val('units')).speedU === 'mph' ? '0 to 60 mph' : '0 to 100 km/h', time: v.time, delta: v.delta } : null;
+            return v ? { label: P.unitsOf(val).speedU === 'mph' ? '0 to 60 mph' : '0 to 100 km/h', time: v.time, delta: v.delta } : null;
         }
         /** The car's values, or the demo drive. */
         function frameOf(t) {
@@ -307,7 +306,7 @@ mgu.run({
             if (mode === 'on' && call.away()) { glass.show('away'); return; }
             if (ex) {
                 // the demo's numbers with its turn card, in the place as set now; never the car's values
-                const pl = place(), f = Object.assign(P.shown(D.frameAt(3600, rev()), val('units')), { layout: 'turn', example: true });
+                const pl = place(), f = Object.assign(P.shown(D.frameAt(3600, rev()), P.unitsOf(val)), { layout: 'turn', example: true });
                 glass.show(mode, { size: pl.hudSize, x: pl.hudX, y: pl.hudY, keep: false }, f);
                 return;
             }
@@ -315,7 +314,7 @@ mgu.run({
             const nv = val('navTurn') !== false && live ? nav.view() : null;
             // the glass shows the shared Units choice (T52) like the screen
             const layout = nv ? 'turn' : H.layoutOf(ml || val('hudLayout'));
-            const f = Object.assign(P.shown(frame(t), val('units')), { layout: layout });
+            const f = Object.assign(P.shown(frame(t), P.unitsOf(val)), { layout: layout });
             const pl = place();
             glass.show(mode, { size: pl.hudSize, x: pl.hudX, y: pl.hudY, keep: val('navTurn') !== false }, f);
         }, true), 33);
@@ -377,7 +376,7 @@ mgu.run({
             ];
         }
         function panelFrame(t) {
-            const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = UNITS.of(val('units'));
+            const f = frame(t), d = car.data() || {}, n = (x) => (typeof x === 'number' && isFinite(x) ? x : null), U = P.unitsOf(val);
             const mode = driveMode.now(), cls = modeClass(mode), ty = freshTyres(outer.tyres, Date.now()), tyresIn = (q) => ({ FL: U.press(q.FL), FR: U.press(q.FR), RL: U.press(q.RL), RR: U.press(q.RR) });
             const tiles = tilesOf(d, U);
             return {
@@ -407,7 +406,7 @@ mgu.run({
         const coldMark = new CM.ColdMark(log), turnMark = new TM.TurnMark(log), centre = new CE.Centre(log), centreTrend = new CE.Trend();
         let hudShownSeen = false;
         setInterval(guard.wrap('coldmark', () => {
-            const d = car.data() || {}, U = UNITS.of(val('units'));
+            const d = car.data() || {}, U = P.unitsOf(val);
             if (!car.carPresent()) { coldMark.reset(); hudShownSeen = false; }
             const hudState = String(glass.says() || '');
             if (glass.mode === 'off') hudShownSeen = false;

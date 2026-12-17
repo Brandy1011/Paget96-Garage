@@ -53,6 +53,11 @@ rec = draw({ switches: list, asked: { 'p96_lights/welcome': true } });
 sw(rec, 'p96_lights/welcome').run();
 assert.deepStrictEqual(flips, [['p96_lights', 'welcome', false]], 'the asked value is the one shown');
 
+// a value the app did not publish is unknown (F268, T725): no toggle, never drawn as off
+assert.strictEqual(P.switchRows([{ app: 'p96_x', label: 'X', items: [{ key: 'k', label: 'K' }] }])[1].value, null);
+rec = draw({ switches: [{ app: 'p96_x', label: 'X', items: [{ key: 'k', label: 'K' }, { key: 'j', label: 'J', value: 'yes' }] }], asked: {} });
+assert.ok(!sw(rec, 'p96_x/k') && !sw(rec, 'p96_x/j'), 'no switch for an unknown value');
+
 // many switches: two columns, the rest counted, never drawn off the card
 const many = [{ app: 'p96_many', label: 'Many', items: Array.from({ length: 40 }, (_, i) => ({ key: 'k' + i, label: 'Switch ' + i, value: i % 2 === 0 })) }];
 rec = draw({ switches: many, asked: {} });

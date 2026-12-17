@@ -37,6 +37,8 @@ in it: when it does not bring the picture back after a call or a turn card, HUD 
 
 Units (Metric, Metric with psi, Mph with °C, Imperial) are one setting shared with the other Garage apps (`lib/units.js`): the speed,
 the temperatures and the boost on the screen and on the glass follow it. The next turn's distance is the car's own.
+Pressure (bar, psi, kPa or Match units) and Torque (Nm, lb-ft or Match units) sit beside it, shared the same way: the boost
+and the tyres follow Pressure, the cluster's torque tile follows Torque. What the HUD keeps stays in bar and Nm.
 
 Demo data ends by itself once the car drives (over 5 km/h for 2 seconds), so the glass never shows the demo drive's
 numbers while you drive; the car's own values come back at once.
