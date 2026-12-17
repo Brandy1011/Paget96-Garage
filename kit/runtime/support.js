@@ -7,7 +7,8 @@
  *   support.seen(key, raw)   signals.js (each field's value as it came) and diag.js (each unit's UDS frame) call it;
  *                            only the reference and the time are kept, nothing is turned to text until the sheet shows
  *   support.list()           [{ key, at, raw }], the newest first; at most MAX keys (the oldest dropped)
- *   support.rawText(raw)     a value as short text: bytes as hex, an object as JSON, cut to 160 characters
+ *   support.capture(fn)  every value from now on, past MAX too, until the stop() it returns (T682)
+ *   support.rawText(raw)    a value as short text: bytes as hex, an object as JSON, cut to 160 characters
  *   support.age(ms)          "3 s", "4 min", "2 h"
  *
  * Kept in memory only, never logged or written (no value logging, T261).
@@ -17,12 +18,30 @@ const seenMap = new Map();
 
 function now() { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; }      // steady clock, ms
 
+// Captures (T682): a capture sees every value as it comes, whatever MAX keeps, so a car with more fields than MAX
+// still gives a complete capture (Datalog's 30 s Capture). At most MAX_TAPS at once; a throw in one is its own end.
+const MAX_TAPS = 4;
+const taps = new Set();
+
 function seen(key, raw) {
+    let at = 0;
     try {
+        at = now();
         if (seenMap.has(key)) seenMap.delete(key);           // (to the end: the Map's order is the newest last)
-        seenMap.set(key, { at: now(), raw });
+        seenMap.set(key, { at, raw });
         if (seenMap.size > MAX) seenMap.delete(seenMap.keys().next().value);
     } catch (e) { /* never in the way of a value */ }
+    if (taps.size) taps.forEach((fn) => { try { fn(key, raw, at); } catch (e) { taps.delete(fn); } });
+}
+
+/**
+ * capture(fn) -> stop(): fn(key, raw, at) for every value seen from now until stop() (or until fn throws). Memory only,
+ * like the rest: whatever fn keeps is the caller's to keep in memory. Null when MAX_TAPS captures already run.
+ */
+function capture(fn) {
+    if (typeof fn !== 'function' || taps.size >= MAX_TAPS) return null;
+    taps.add(fn);
+    return () => { taps.delete(fn); };
 }
 
 function list() {
@@ -49,4 +68,4 @@ function age(ms) {
     return s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h';
 }
 
-module.exports = { seen, list, rawText, age, now, MAX, _clear: () => seenMap.clear() };
+module.exports = { seen, list, capture, rawText, age, now, MAX, MAX_TAPS, _clear: () => { seenMap.clear(); taps.clear(); } };
