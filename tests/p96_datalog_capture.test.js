@@ -49,6 +49,43 @@ const big = new CAP.Capture(() => many);
 big.start(0, 0);
 assert.strictEqual(big.view(0).rows.length, CAP.MAX_ROWS);
 
+// T684: through the kit's support.capture every value counts as it comes, past the 80 fields the kit's list keeps
+{
+    const SUP = require(path.join(ROOT, 'kit', 'runtime', 'support'));
+    const cp = new CAP.Capture(() => SUP.list(), (fn) => SUP.capture(fn));
+    SUP.seen('T684.before', 7);
+    assert.strictEqual(cp.start(0, 0), true);
+    for (let i = 0; i < 120; i++) SUP.seen('T684.f' + i, i);
+    SUP.seen('T684.f0', 5); SUP.seen('T684.f0', 9);               // twice between two ticks: both count
+    cp.tick(1000, 0);
+    const v = cp.view(1000).rows, f0 = v.find((r) => r.key === 'T684.f0');
+    assert.strictEqual(v.filter((r) => /^T684\.f/.test(r.key)).length, 120, 'all 120 fields, past the 80 of the list');
+    assert.ok(f0.count === 3 && f0.min === 0 && f0.max === 9, 'each value counted as it came');
+    assert.strictEqual(v.find((r) => r.key === 'T684.before').count, 0, 'a value from before is its first, not counted');
+    // done: the kit's capture is let go, later values are not taken, and a new capture fits again
+    cp.tick(CAP.CAPTURE_MS, 0);
+    assert.strictEqual(cp.state, 'done');
+    SUP.seen('T684.after', 1);
+    assert.ok(!cp.view(CAP.CAPTURE_MS).rows.some((r) => r.key === 'T684.after'), 'nothing after the end');
+    const offs = [];
+    for (let i = 0; i < 4; i++) offs.push(SUP.capture(() => {}));
+    assert.ok(offs.every((o) => typeof o === 'function'), 'the kit has room for four captures again');
+    // no room in the kit: the list every tick, as before
+    const full = new CAP.Capture(() => SUP.list(), (fn) => SUP.capture(fn));
+    full.start(0, 0);
+    SUP.seen('T684.full', 3);
+    full.tick(200, 0);
+    assert.strictEqual(full.view(200).rows.find((r) => r.key === 'T684.full').count, 1, 'read from the list');
+    // moved: let go too
+    offs.forEach((o) => o());
+    const mv = new CAP.Capture(() => SUP.list(), (fn) => SUP.capture(fn));
+    mv.start(0, 0);
+    mv.tick(200, 20);
+    SUP.seen('T684.moved', 1);
+    assert.ok(mv.state === 'moved' && !mv.view(200).rows.some((r) => r.key === 'T684.moved'), 'a moving car ends it');
+    console.log('ok   Datalog Capture through the kit capture: every value, past 80 fields, let go at the end (T684)');
+}
+
 // the page: long keys, enum names, many rows; every text stays on the screen and the buttons work
 const vals = { demo: 'off', units: 'metric' };
 const m = new Model({ settings: { get: (k) => vals[k], set: (k, x) => { vals[k] = x; } }, demo: () => false });

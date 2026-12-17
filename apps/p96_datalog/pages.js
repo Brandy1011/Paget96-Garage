@@ -42,6 +42,15 @@ const E = need('./garage_engine', '../../lib/engine');
 const UNITS = need('./garage_units', '../../lib/units');
 const Clip = need('./garage_clip', '../../lib/clip');
 const SB = need('./garage_shiftband', '../../lib/shiftband');
+const GA = need('./kit/gauges', '../../kit/runtime/gauges');
+/**
+ * Engine speed digits as the kit gauges write them with hold: true (T695, I226): the value of `key` taken at most every
+ * 200 ms and held in between, so the number does not flicker at 60 fps; a bar or needle beside it reads the live value.
+ */
+function heldRpm(key, v) {
+    // a missing value goes through too: the kit forgets the held one, so the next value shows at once
+    return typeof GA.hold === 'function' ? GA.hold('dlrpm|' + key, isNum(v) ? v : null, 200) : v;
+}
 
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
@@ -319,7 +328,8 @@ function tileSpec(m, key) {
         steer: () => ({ value: isNum(v.steer) ? Math.round(v.steer) : null, unit: '°', caption: 'steering wheel', artValue: v.steer }),
         boost: () => ({ value: U.press(v.boost), decimals: U.pressD, unit: ' ' + U.pressU, caption: 'boost', go: 'Boost' }),
         speed: () => ({ value: U.speed(v.speed), unit: ' ' + U.speedU, caption: 'speed' }),
-        rpm: () => ({ value: v.rpm, unit: ' rpm', caption: 'engine speed' }),
+        // the digits held 200 ms (T695, I226): at 60 fps a gliding engine speed flickered; the bar under it stays live
+        rpm: () => ({ value: heldRpm('ck', v.rpm), smooth: false, unit: ' rpm', caption: 'engine speed' }),
         // the car's own shift arrow (T398) in the caption while it sends one
         gear: () => { const sh = m.shift ? m.shift() : null; return { value: v.gear, caption: sh ? 'shift ' + sh : v.gearGuessed ? 'gear, estimated' : 'gear', color: sh === 'up' ? 'green' : sh === 'down' ? 'amber' : undefined }; },
         torque: () => ({ value: v.torque, unit: ' Nm', caption: 'torque' }),
@@ -2046,7 +2056,7 @@ function pageClips(cv, m, t) {
     if (pl && pl.run && s >= len) { s = len; ui.clipPlay = { run: false, from: len, t: wall }; }
     s = Math.max(0, Math.min(len, s));
     const val = (k) => { const v = Clip.at(c, k, s); return isNum(v) ? v : null; };
-    const cells = [['Speed', fix(U.speed(val('speed')), 0), U.speedU], ['Revs', fix(val('rpm'), 0), 'rpm'], ['g along', fix(val('gLong'), 2), 'g'], ['g across', fix(val('gLat'), 2), 'g']];
+    const cells = [['Speed', fix(U.speed(val('speed')), 0), U.speedU], ['Revs', fix(heldRpm('replay', val('rpm')), 0), 'rpm'], ['g along', fix(val('gLong'), 2), 'g'], ['g across', fix(val('gLat'), 2), 'g']];
     if (c.ch.boost && c.ch.boost.some(isNum)) cells.push(['Boost', fix(U.press(val('boost')), U.pressD), U.pressU]);
     const cw = (w - 44) / cells.length;
     cells.forEach((cl, i) => {
@@ -2254,4 +2264,4 @@ function draw(cv, m, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords, warnOn };
+module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords, warnOn, tileSpec, heldRpm };

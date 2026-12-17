@@ -8,8 +8,13 @@
  * the car. A value the binding hands over as an enum name is listed by that name. Kept in memory only, never saved
  * or sent (no value logging, T261).
  *
- *   const c = new Capture(() => support.list());
+ *   const c = new Capture(() => support.list(), (fn) => support.capture(fn));
  *   c.start(now, speed)   false when the car moves (over STAND_KMH)
+ *
+ * With the second argument (the kit's support.capture, T682, T684) every value that comes while it runs is counted as
+ * it comes, so a car with more fields than the kit's last-value list keeps (80) is captured whole, and a field sent
+ * twice between two ticks counts twice. Without it, or when the kit has no room for one more capture, it reads the
+ * list every tick as before.
  *   c.tick(now, speed)    every 200 ms or so while it runs; it ends itself after CAPTURE_MS, or when the car moves
  *   c.view(now)           { state: 'idle' | 'running' | 'done' | 'moved', left s, rows: [{ key, first, min, max, count, text }] }
  */
@@ -38,8 +43,10 @@ function leaves(raw, out, path, depth) {
 }
 
 class Capture {
-    constructor(list) {
+    constructor(list, tap) {
         this.list = list;
+        this.tap = typeof tap === 'function' ? tap : null;
+        this.untap = null;
         this.state = 'idle';
         this.rows = {};
         this.t0 = 0;
@@ -50,14 +57,26 @@ class Capture {
         this.state = 'running'; this.t0 = now; this.rows = {}; this.lastAt = {};
         // what was there before: its value at the start, counted only once it comes again
         this.read(true);
+        this.release();
+        if (this.tap) {
+            let off = null;
+            try { off = this.tap((key, raw) => { if (this.state === 'running') this.take(key, raw, true); }); } catch (e) { off = null; }
+            this.untap = typeof off === 'function' ? off : null;
+        }
         return true;
     }
-    stop() { if (this.state === 'running') this.state = 'done'; }
+    /** The kit's capture let go of (once the capture ends, however it ends). */
+    release() {
+        const off = this.untap;
+        this.untap = null;
+        if (off) { try { off(); } catch (e) { /* gone already */ } }
+    }
+    stop() { if (this.state === 'running') this.state = 'done'; this.release(); }
     tick(now, speed) {
-        if (this.state !== 'running') return;
-        if (typeof speed === 'number' && speed > STAND_KMH) { this.state = 'moved'; return; }
-        this.read(false);
-        if (now - this.t0 >= CAPTURE_MS) this.state = 'done';
+        if (this.state !== 'running') { this.release(); return; }
+        if (typeof speed === 'number' && speed > STAND_KMH) { this.state = 'moved'; this.release(); return; }
+        if (!this.untap) this.read(false);
+        if (now - this.t0 >= CAPTURE_MS) { this.state = 'done'; this.release(); }
     }
     read(first) {
         let list = [];
@@ -67,18 +86,23 @@ class Capture {
             const fresh = !first && e.at !== this.lastAt[e.key];
             if (!first && !fresh) return;
             this.lastAt[e.key] = e.at;
-            const lv = leaves(e.raw);
-            Object.keys(lv).forEach((p) => {
-                const key = e.key + (p === 'value' ? '' : '.' + p), v = lv[p];
-                let r = this.rows[key];
-                if (!r) {
-                    if (Object.keys(this.rows).length >= MAX_ROWS) return;
-                    r = this.rows[key] = { key: key, first: v, min: null, max: null, count: 0, texts: [] };
-                }
-                if (fresh) r.count++;
-                if (typeof v === 'number') { r.min = r.min == null ? v : Math.min(r.min, v); r.max = r.max == null ? v : Math.max(r.max, v); }
-                else if (r.texts.indexOf(v) < 0 && r.texts.length < 4) r.texts.push(v);
-            });
+            this.take(e.key, e.raw, fresh);
+        });
+    }
+    /** One value of field `field` into the rows; counted when fresh (it came while the capture ran). */
+    take(field, raw, fresh) {
+        if (typeof field !== 'string') return;
+        const lv = leaves(raw);
+        Object.keys(lv).forEach((p) => {
+            const key = field + (p === 'value' ? '' : '.' + p), v = lv[p];
+            let r = this.rows[key];
+            if (!r) {
+                if (Object.keys(this.rows).length >= MAX_ROWS) return;
+                r = this.rows[key] = { key: key, first: v, min: null, max: null, count: 0, texts: [] };
+            }
+            if (fresh) r.count++;
+            if (typeof v === 'number') { r.min = r.min == null ? v : Math.min(r.min, v); r.max = r.max == null ? v : Math.max(r.max, v); }
+            else if (r.texts.indexOf(v) < 0 && r.texts.length < 4) r.texts.push(v);
         });
     }
     view(now) {

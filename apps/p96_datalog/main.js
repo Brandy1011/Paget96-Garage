@@ -109,7 +109,8 @@ mgu.run({
         const busBoost = (x) => { const now = Date.now(); L.busBoost = boostGate.boost(now, x); L.busBoostT = now; };
         bus.onChange(safe('bus', (id, x) => { if (id === 'steer') { L.steer = x; L.steerT = Date.now(); } else if (id === 'boost') busBoost(x); }));
         const fresh = (t) => typeof t === 'number' && Date.now() - t < 1500;
-        car.onSample((d, t) => {
+        // the kit catches a sample listener too; through the guard its error is counted and named like ours (T686)
+        car.onSample(safe('sample', (d, t) => {
             if (d.demo) return;
             L.speedT = Date.now();
             m.lapSpeed(d.speed);
@@ -129,7 +130,7 @@ mgu.run({
             const pb = b('pedal'), pedalBus = num(pb) && (bus.age('pedal') || 0) < 1500 ? pb : undefined;
             m.carSample(t, { speed: d.speed, speedAt: car.at.speed, rpm: d.rpm, gear: d.gear, gearGuessed: !!d.gearGuessed, gLong: d.gLong, torque: L.torque, pedal: fresh(L.dmeT) ? L.pedal : undefined,
                 pedalBus: pedalBus, gearbox: L.gearbox, oil: d.oil, mode: L.mode });
-        });
+        }));
 
         // tyres: the car's TPMS in the car's own units (lib/bus.js, the same for Health)
         const tyreP = Bus.tyreBar, tyreT = Bus.tyreTemp;
@@ -141,10 +142,13 @@ mgu.run({
             statusTyrePressure: (v) => { if (!obj(v)) return; ty.p = { FL: tyreP(v.actualValuePressureTyreFLH), FR: tyreP(v.actualValuePressureTyreFRH), RL: tyreP(v.actualValuePressureTyreRLH), RR: tyreP(v.actualValuePressureTyreRRH) }; },
             statusTyreTemperature: (v) => { if (!obj(v)) return; ty.t = { FL: tyreT(v.actualValueTemperatureTyreFLH), FR: tyreT(v.actualValueTemperatureTyreFRH), RL: tyreT(v.actualValueTemperatureTyreRLH), RR: tyreT(v.actualValueTemperatureTyreRRH) }; },
             statusTargetTyrePressure: (v) => { if (!obj(v)) return; ty.target = { FL: tyreP(v.targetPressureTyreFLH), FR: tyreP(v.targetPressureTyreFRH), RL: tyreP(v.targetPressureTyreRLH), RR: tyreP(v.targetPressureTyreRRH) }; },
-        }, log, { pollMs: 10000 }).then((s) => { tpms = s.error ? null : s; tyresSub = !s.error; log.info('signal TPMS ' + (s.error ? 'error: ' + s.error : 'subscribed')); });
+        }, log, { pollMs: 10000, hiddenPoll: false }).then((s) => { tpms = s.error ? null : s; tyresSub = !s.error; log.info('signal TPMS ' + (s.error ? 'error: ' + s.error : 'subscribed')); });
 
+        // T700 (I364): the three re-read watches (tyres, shift arrow, xDrive mode) feed only what a page or the widget shows,
+        // never a log, a clip or a measurement, so their re-reads pause while Datalog is hidden (kit signals.js hiddenPoll),
+        // one read when it shows again; what the car sends by itself still comes
         // the car's own shift recommendation (T398, shiftarrow.js): read only, asked every 500 ms so a steady value stays fresh
-        ctx.signals.watch('de.bmw.infotainment.vehicle.CDS', '1', { statusGearIndicator: (v) => m.shiftArrow.put(Date.now(), v) }, log, { pollMs: 500 })
+        ctx.signals.watch('de.bmw.infotainment.vehicle.CDS', '1', { statusGearIndicator: (v) => m.shiftArrow.put(Date.now(), v) }, log, { pollMs: 500, hiddenPoll: false })
             .then((s) => log.info('signal shift indicator ' + (s.error ? 'error: ' + s.error : 'subscribed')));
 
         /* ---------- DSC and DTC from the Drift page (T138, stability.js): only its buttons send, nothing by itself ---------- */
@@ -169,7 +173,7 @@ mgu.run({
         setInterval(safe('stability', () => ds.tick(Date.now())), 500);
         // xDrive's mode and a derated xDrive as the car sends them (T121, xdview.js mSystem): only listened to
         const XVM = require('./xdview');
-        ctx.signals.watch('de.bmw.infotainment.misc.MDrive', '1', { statusMSystem: (v) => { const s = XVM.mSystem(v); if (s) { L.awd = s; L.awdT = Date.now(); } } }, log, { pollMs: XVM.MODE_POLL_MS })
+        ctx.signals.watch('de.bmw.infotainment.misc.MDrive', '1', { statusMSystem: (v) => { const s = XVM.mSystem(v); if (s) { L.awd = s; L.awdT = Date.now(); } } }, log, { pollMs: XVM.MODE_POLL_MS, hiddenPoll: false })
             .then((s) => log.info('signal xDrive mode ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         // extra drift signals (T417, driftsignals.js): only written to the log as they come, to see if a car sends them
         const driftRaw = require('./driftsignals').watch(ctx.signals, log);
@@ -279,7 +283,8 @@ mgu.run({
         // Capture on the Engine page (T353): 30 s of every value the car sent, from the kit's last raw value per field
         // (kit/runtime/support.js, what signals.js already keeps), only on a standing car; on screen only, never saved
         const support = (function () { try { return require('./kit/support'); } catch (e) { try { return require('../../kit/runtime/support'); } catch (x) { return null; } } })();
-        const cap = new Capture(() => (support ? support.list() : []));
+        // every value as it comes through the kit's capture (T684), past the 80 fields its list keeps; the list without one
+        const cap = new Capture(() => (support ? support.list() : []), support && typeof support.capture === 'function' ? (fn) => support.capture(fn) : null);
         let capTimer = null;
         m.capture = {
             start: () => {
@@ -465,7 +470,7 @@ mgu.run({
                 press.fired = true; P.sets(m).select(press.i); m.ui.carr = true;
             }
         };
-        if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
+        if (ctx.onTouch) ctx.onTouch(safe('touch', (phase, x, y) => {
             UI.frameWake();      // a finger on the screen: draw at once (D36)
             const CK = P.CK, now = Date.now(), inR = (r) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
             if (m.ui.view !== 'main' || m.ui.page !== 'Cockpit' || m.ui.carr || m.ui.cname) { press = null; CK.drag = null; return false; }
@@ -514,7 +519,7 @@ mgu.run({
                 S.insert(i, d.key, at);
             } else if (d.from === 'grid') S.take(i, d.key);        // dragged off the cockpit: taken away
             return true;
-        });
+        }));
         const render0 = render;
         render = async function () { holdCheck(); return render0(); };
         ctx.loop(SCREEN, 60, render);   // the most; render() paces itself (UI.frameFps)

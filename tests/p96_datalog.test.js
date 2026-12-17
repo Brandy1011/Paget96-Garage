@@ -391,6 +391,49 @@ test('main: every timer body and the car callbacks of Datalog are guarded (F286,
         .forEach((w) => assert(src.indexOf(w) >= 0, w));
     assert(!/warned\[/.test(src), 'the old once-per-message helper is gone');
 });
+test('every timer and event handler in every file of Datalog is guarded (T686, F205)', () => {
+    // a body is safe(...) (the app guard), or only ends a wait (a promise's resolve), or catches its own
+    const OK = /^(safe\(|(res|ok|resolve)\s*[,)]|\(\) => \{ try \{)/;
+    const bare = [];
+    fs.readdirSync(APP).filter((f) => /\.js$/.test(f)).forEach((f) => {
+        fs.readFileSync(path.join(APP, f), 'utf8').split(/\r?\n/).forEach((l, i) => {
+            if (/^\s*(\*|\/\/)/.test(l)) return;
+            const re = /\b(setTimeout|setInterval|setImmediate)\(|\b(ctx|ui|bus|car|ctx\.widget)\.(on[A-Z]\w*|on|once)\(('[\w-]*',\s*)?/g;
+            let m;
+            while ((m = re.exec(l))) {
+                const rest = l.slice(m.index + m[0].length);
+                if (!OK.test(rest)) bare.push(f + ':' + (i + 1) + ' ' + l.trim().slice(0, 80));
+            }
+        });
+    });
+    assert.deepStrictEqual(bare, []);
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    ["car.onSample(safe('sample'", "ctx.onTouch(safe('touch'"].forEach((w) => assert(src.indexOf(w) >= 0, w));
+});
+test('no re-read of a watch goes while Datalog is hidden (T700, I364)', () => {
+    // each of these feeds only a page or the widget: tyres, the shift arrow, xDrive's mode
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    const polls = src.split(/\r?\n/).filter((l) => /pollMs:/.test(l) && !/^\s*\/\//.test(l));
+    assert.strictEqual(polls.length, 3, 'the three re-read watches');
+    polls.forEach((l) => assert(/pollMs: [\w.]+, hiddenPoll: false \}/.test(l), l.trim().slice(0, 90)));
+    // and the kit pauses them: a hidden app's watch with hiddenPoll false reads nothing until shown
+    const S = require(path.join(ROOT, 'kit', 'runtime', 'signals'));
+    assert.strictEqual(typeof S.shown, 'function', 'the kit knows shown and hidden');
+});
+test('a handler that throws is logged and the app goes on (T686)', () => {
+    const G = require(path.join(ROOT, 'lib', 'guard'));
+    const said = [];
+    const log = { warn: (s) => said.push(String(s)), error: (s, e) => said.push(String(s) + ' ' + (e && e.message)), info: () => {}, debug: () => {} };
+    const g = new G.Guard(log, { tag: 'datalog' });
+    let after = 0;
+    const touch = g.wrap('touch', (phase) => { if (phase === 1) throw new Error('bad tile'); after++; return true; });
+    assert.doesNotThrow(() => touch(1, 0, 0));
+    assert.strictEqual(touch(1, 0, 0), undefined, 'a throw gives no answer: the touch is not taken');
+    assert.strictEqual(touch(3, 0, 0), true, 'the next call runs as before');
+    assert.strictEqual(after, 1);
+    assert(said.some((s) => /touch/.test(s) && /bad tile/.test(s)), 'logged with its name: ' + said.join(' | '));
+    assert(!g.tripped(), 'a handler error never stops the app');
+});
 
 test('engine unit: a car without the wastegate is not asked for it again and again', async () => {
     const link = fakeLink(true), got = [];
