@@ -34,6 +34,7 @@ const WR = require('./warnings');
 const BR = require('./brakes');
 const RL = require('./rolling');
 const DME = require('./dme');
+const CAP = require('./capture');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -2142,6 +2143,7 @@ function engineWhy(r) {
     return r.why || '--';
 }
 function pageEngine(cv, m) {
+    if (m.ui.engCap) { pageCapture(cv, m); return; }
     const U = units(m), ui = m.ui, ev = (m.engineView && m.engineView()) || { state: 'WAITING', rows: [] };
     const state = LINK_TINT[ev.state] ? ev.state : 'WAITING';
     const rows = ev.rows && ev.rows.length ? ev.rows : Object.keys(DME.DIDS).map((k) => ({ id: k, name: DME.DIDS[k].name, raw: null, value: null, why: state === 'DEMO' ? 'demo' : 'reading' }));
@@ -2163,7 +2165,35 @@ function pageEngine(cv, m) {
     const by = UI.bottom() - 58;
     if (off > 0) UI.button(cv, L + 20, by, 'Up', () => { ui.engOff = Math.max(0, off - per); }, { key: 'dlengup' });
     if (off + per < rows.length) UI.button(cv, R - 130, by, 'More', () => { ui.engOff = off + per; }, { key: 'dlengmore' });
-    ltext(cv, 'Read only, on screen only.', L + 160, by + 30, 15, C.dim, null, R - 160 - L - 160);
+    // Capture (T353): every value the car sends, 30 s on a standing car
+    UI.button(cv, L + 150, by, 'Capture 30 s', m.capture && !m.isDemo() ? () => { ui.engCap = true; ui.capOff = 0; m.capture.start(); } : null, { key: 'dlengcap' });
+}
+/** The value of a capture row as text: numbers trimmed to what they need, enum names as they came. */
+const capNum = (v) => (isNum(v) ? (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : String(+v.toPrecision(6))) : v == null ? '--' : String(v).length > 12 ? String(v).slice(0, 11) + '...' : String(v));
+function pageCapture(cv, m) {
+    const ui = m.ui, cv0 = m.capture ? m.capture.view() : { state: 'idle', rows: [], left: 0 };
+    const say = { running: 'Capturing, ' + cv0.left + ' s left. Keep the car standing.', moved: 'The car moved: a capture runs only on a standing car.',
+        done: cv0.rows.length ? cv0.rows.length + ' values' + (cv0.rows.length >= CAP.MAX_ROWS ? ' (the first ' + CAP.MAX_ROWS + ')' : '') + ' in 30 s.' : 'Nothing came in 30 s.',
+        idle: 'Not started.' }[cv0.state] || '';
+    UI.card(cv, L, T, CW, UI.hh(), 'Capture, every value the car sent', { info: INFO.capture, infoIcon: true });
+    ltext(cv, say, L + 26, T + 70, 16, cv0.state === 'moved' ? C.amber : C.dim, null, CW - 60);
+    const c1 = L + UI.pw(760), c2 = L + UI.pw(1000), c3 = L + UI.pw(1240), c4 = R - 24, rowH = 28, y0 = T + 124;
+    const per = Math.max(1, Math.floor((UI.bottom() - 70 - y0) / rowH)), rows = cv0.rows, off = Math.min(ui.capOff || 0, Math.max(0, rows.length - per));
+    ltext(cv, 'Value', L + 26, T + 100, 14, C.dim);
+    [['First', c1], ['Least', c2], ['Most', c3], ['Came', c4]].forEach((h) => rtext(cv, h[0], h[1], T + 100, 14, C.dim));
+    rows.slice(off, off + per).forEach((r, k) => {
+        const y = y0 + k * rowH, txt = r.min == null && r.texts.length > 1;
+        ltext(cv, r.key, L + 26, y, 15, C.text, null, c1 - L - 26 - UI.pw(150));
+        rtext(cv, capNum(r.first), c1, y, 15, C.text);
+        rtext(cv, txt ? r.texts.length + ' names' : capNum(r.min), c2, y, 15, C.dim);
+        rtext(cv, txt ? '' : capNum(r.max), c3, y, 15, C.dim);
+        rtext(cv, String(r.count), c4, y, 15, r.count ? C.text : C.dim, 'bold');
+    });
+    const by = UI.bottom() - 58;
+    UI.button(cv, L + 20, by, 'Back', () => { if (m.capture) m.capture.stop(); ui.engCap = false; }, { key: 'dlcapback' });
+    if (off > 0) UI.button(cv, L + 150, by, 'Up', () => { ui.capOff = Math.max(0, off - per); }, { key: 'dlcapup' });
+    if (off + per < rows.length) UI.button(cv, R - 130, by, 'More', () => { ui.capOff = off + per; }, { key: 'dlcapmore' });
+    if (cv0.state !== 'running') UI.button(cv, L + 280, by, 'Again', m.capture && !m.isDemo() ? () => { ui.capOff = 0; m.capture.start(); } : null, { key: 'dlcapagain' });
 }
 
 /* ---------- one frame ---------- */

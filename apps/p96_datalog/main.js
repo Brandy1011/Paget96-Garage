@@ -25,6 +25,7 @@ const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { Model } = require('./model');
 const { clockWatch, BoostGate } = require('./maths');
 const { DmeReader, Bank2Reader, ECU: DME_ECU } = require('./dme');
+const { Capture } = require('./capture');
 const Live = require('./garage_live');     // values that keep coming, units that went quiet (T51)
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();   // what the car sends on its own (F109)
 const fs = require('fs');
@@ -259,6 +260,19 @@ mgu.run({
             if (!dme) return { state: 'WAITING', rows: [] };
             const rows = dme.details(), now = Date.now();
             return { state: dmeUnits.answering(DME_ECU, now) ? 'LIVE' : rows.some((r) => r.why !== 'reading') ? 'NO ANSWER' : 'WAITING', rows: rows };
+        };
+        // Capture on the Engine page (T353): 30 s of every value the car sent, from the kit's last raw value per field
+        // (kit/runtime/support.js, what signals.js already keeps), only on a standing car; on screen only, never saved
+        const support = (function () { try { return require('./kit/support'); } catch (e) { try { return require('../../kit/runtime/support'); } catch (x) { return null; } } })();
+        const cap = new Capture(() => (support ? support.list() : []));
+        let capTimer = null;
+        m.capture = {
+            start: () => {
+                if (m.isDemo() || !cap.start(Date.now(), L.speed)) return;
+                if (!capTimer) capTimer = setInterval(safe('capture', () => { cap.tick(Date.now(), L.speed); if (cap.state !== 'running') { clearInterval(capTimer); capTimer = null; } UI.frameWake(); }), 200);
+            },
+            stop: () => { cap.stop(); if (capTimer) { clearInterval(capTimer); capTimer = null; } },
+            view: () => cap.view(Date.now()),
         };
         ui.onVisible(safe('screen', (name, v) => {
             if (name !== SCREEN) return;

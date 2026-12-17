@@ -27,6 +27,14 @@ const INFO = {
             'read, DEMO in the demo (nothing is read then).',
         note: 'Read only. Kept on screen only: nothing of it is saved or sent.',
     },
+    capture: {
+        label: 'Capture', title: 'Every value the car sent in 30 seconds', draw: A.logArt,
+        text: 'Capture lists every value the car sent to Datalog in 30 seconds, raw as it came: the first value, the least ' +
+            'and the most, and how many times it came. A value the car names (an enum) is listed by its name.\n\n' +
+            'It runs only while the car stands still, and stops when the car moves. It asks the car for nothing new: it ' +
+            'lists what Datalog already receives. A value that came 0 times was there at the start and did not change.',
+        note: 'Kept on screen only: nothing of it is saved or sent. Not in the demo.',
+    },
     clips: {
         label: 'Clips', title: 'The last minute, saved when it mattered', draw: A.logArt,
         text: 'With Clip recording on (Settings), Datalog keeps the last minute of driving in memory: speed, revs, the g ' +
