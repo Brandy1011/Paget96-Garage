@@ -159,6 +159,25 @@ test('lock: statusCentralLockingSystem wins, the boot lid lock field and the loc
     assert.strictEqual(M.lockOf({ statusPushButtonCentralLockingSystem: 1 }), null);
     assert.strictEqual(M.lockOf({ statusPushButtonCentralLockingSystem: 'ENTRIEGELT' }), null);
 });
+test('doors: the one message (Status2) wins once it came, the older one until then and on a car without it (T743, I125)', () => {
+    const seen = { two: false };
+    const old = { statusDoorSwitchDRD: 1, statusDoorSwitchPSD: 0, statusContactBonnet: 0, statusContactBootLid: 1, windowFrontDR: 'FENSTER_OFFEN', statusSHD: 0, statusCentralLockingSystem: 1 };
+    // until Status2 came, the older message says all of it
+    assert.deepStrictEqual(M.panelOf(old, false, seen), { doors: ['driver'], hood: false, trunk: true, windows: { open: 1, of: 1 }, roof: false, locked: false });
+    // Status2 as the G20 sends it: enum names, the second boot contact implausible
+    const two = { statusDoorSwitchDRD: 'TUER_GESCHLOSSEN', statusDoorSwitchPSD: 'TUER_OFFEN', statusDoorSwitchDRDR: 'TUER_GESCHLOSSEN', statusDoorSwitchPSDR: 'TUER_GESCHLOSSEN',
+        statusContactBonnet: 'MOTORHAUBE_GESCHLOSSEN', statusContactBootLid: 'HECKKLAPPE_OFFEN', statusContactBootLid2: 'IMPLAUSIBEL', statusCentralLockingSystem: 2 };
+    assert.deepStrictEqual(M.panelOf(two, true, seen), { doors: ['passenger'], hood: false, trunk: true, locked: true });
+    assert.strictEqual(seen.two, true);
+    // then the older message gives only the windows, the sunroof and the lock: its doors are not taken
+    assert.deepStrictEqual(M.panelOf(old, false, seen), { windows: { open: 1, of: 1 }, roof: false, locked: false });
+    // a Status2 that says no door, bonnet or boot does not take over
+    const s2 = { two: false };
+    assert.deepStrictEqual(M.panelOf({ statusDoorSwitchDRD: 2, statusContactBootLid2: 2, statusCentralLockingSystem: 3 }, true, s2), { locked: true });
+    assert.strictEqual(s2.two, false);
+    assert.deepStrictEqual(M.panelOf(old, false, s2).doors, ['driver']);
+    assert.deepStrictEqual(M.panelOf(null, true, s2), {});
+});
 test('boot: statusContactBootLid, its second contact and the rear glass, never the boot lid lock', () => {
     // the lock field comes first in the struct: was taken for the boot
     assert.strictEqual(M.trunkOf({ statusCentralLockingSystemBootlid: 'NICHT_LOGISCH_ENTRIEGELT', statusContactBootLid: 1 }), true);

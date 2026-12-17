@@ -60,7 +60,8 @@ Every card has an (i) that explains it, and How to use walks through the app.
 
 Only broadcast signals, except one read: the outside temperature, the 12 V charge and the engine speed for the valet log (CDS), range and
 fuel in the tank, the odometer and the trip computer's average (KombiIF), speed (Vehicle2), the car's day or night
-(Vehicle), the door switches (DoorsWindowsRoofMirrors), seat heating (Climate), steering wheel heating,
+(Vehicle), the doors, bonnet and boot (DoorsWindowsRoofMirrors: its one door message where the car sends it, else the older
+one), seat heating (Climate), steering wheel heating,
 the climate control, A/C and the set temperature (ClimateMaster), the blower and the cabin temperature (Climate2) and whether the car is locked and
 left or has its ignition off after a drive (VehicleCondition). The 12 V voltage has no broadcast signal, so it is read from the engine
 unit's battery sensor (22 5853), or where a car has none (diesels, some M engines, electric cars) from the supply of the
