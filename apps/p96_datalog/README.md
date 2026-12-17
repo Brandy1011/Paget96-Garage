@@ -77,7 +77,7 @@ value (remembered for this car). Demo data shows everything a car of the chosen 
 | Temps: oil, coolant, gearbox, air, exhaust, 10 minutes; on a petrol engine the coolant target, thermostat and fan | ![](../../docs/media/p96_datalog/temps.png) |
 | Fuel mix: the ethanol share when the engine reports it, else the E85 blend calculator | ![](../../docs/media/p96_datalog/fuel-mix.png) |
 | Log: sessions and their runs | ![](../../docs/media/p96_datalog/log.png) |
-| Log: a run opened; Splits reads the saved run again from its speed every 0.2 s: the time to every 10 km/h or 10 mph it reached, and 100 to 200 and 200 to 300 km/h or 60 to 130 mph when it got there | ![](../../docs/media/p96_datalog/log-run.png) |
+| Log: a run opened; Splits reads the saved run again from every speed the car sent during it (the newest 20 runs; older ones from their speed every 0.2 s): the time to every 10 km/h or 10 mph it reached, and 100 to 200 and 200 to 300 km/h or 60 to 130 mph when it got there | ![](../../docs/media/p96_datalog/log-run.png) |
 | Compare: two runs, every split, boost, charge air, the air | ![](../../docs/media/p96_datalog/compare.png) |
 | Clips: the last minute saved on a hard event, and its replay (Clip recording on) | ![](../../docs/media/p96_datalog/clips.png) |
 | Info popup: boost, animated | ![](../../docs/media/p96_datalog/popup-boost.png) |
@@ -412,7 +412,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/log-and-compare.gif" width="400" alt="Log and compare"></td>
-<td><b>19. Log and compare</b><br><br>Log keeps every run, by session. Tap a run to open it, then pick it as A or B. Splits shows its time to every 10 km/h or 10 mph, read from the speed it kept.<br><br>Compare puts the two runs side by side: every split, their boost and charge air, and the air difference.<br><br><b>Demo runs are never saved.</b></td>
+<td><b>19. Log and compare</b><br><br>Log keeps every run, by session. Tap a run to open it, then pick it as A or B.<br><br>Compare puts the two runs side by side: every split, their boost and charge air, and the air difference.<br><br><b>Demo runs are never saved.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_datalog/howto/what-the-car-must-report.gif" width="400" alt="What the car must report"></td>

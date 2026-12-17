@@ -67,4 +67,42 @@ for (let t = 0; t <= 17.001; t += 0.2) trace.push([Math.round(t * 100) / 100, Ma
     assert.strictEqual(m.ui.logSplits, false, 'Back closes the splits');
     console.log('ok   the opened run shows its splits from the trace and fits (T247)');
 }
+{
+    // every speed sample kept with a run (T247): a run fed at 20 Hz keeps them, Splits reads them, the 21st newest drops them
+    const { RunLog, RAW_KEEP } = require(path.join(APP, 'runs'));
+    const done = [], log = new RunLog({ length: () => 402, onDone: (r) => done.push(r) });
+    const drive = (t0, acc) => {
+        let t = t0;
+        for (; t < t0 + 2000; t += 50) { log.sample(t, { speed: 0, rpm: 800, speedAt: t }); log.idle(t); }
+        const go = t;
+        for (; t < go + 30000 && !done.length; t += 50) {
+            const s = (t - go) / 1000;
+            log.sample(t, { speed: acc * s * 3.6, rpm: 3000, speedAt: t });
+            // an rpm sample between, carrying the same speed: not a new speed sample
+            log.sample(t + 25, { speed: acc * s * 3.6, rpm: 3100, speedAt: t });
+            log.idle(t);
+        }
+        for (let i = 0; i < 100; i++, t += 50) { log.sample(t, { speed: 0, rpm: 800, speedAt: t }); log.idle(t); }
+        return t;
+    };
+    drive(100000, 6);
+    assert.strictEqual(done.length, 1, 'the run ended');
+    const run = done[0];
+    assert(Array.isArray(run.raw) && run.raw.length > run.trace.length * 3, 'every sample kept: ' + (run.raw && run.raw.length) + ' vs ' + run.trace.length);
+    for (let i = 1; i < run.raw.length; i++) assert(run.raw[i][0] > run.raw[i - 1][0], 'times rise');
+    const sp = M.runSpeeds(run);
+    assert.strictEqual(sp.raw, true);
+    assert.strictEqual(sp.rate, 20, 'the speed signal\'s rate');
+    const t100 = M.traceCross(sp.rows, 100);
+    assert(Math.abs(t100 - 100 / 3.6 / 6) < 0.06, '0 to 100 from the raw samples: ' + t100);
+    const old = M.runSpeeds({ trace: [[0, 0], [0.2, 4]] });
+    assert.strictEqual(old.raw, false, 'an older run reads its trace');
+    assert.strictEqual(old.rate, null);
+    // only the newest RAW_KEEP runs keep the samples
+    for (let i = 0; i < RAW_KEEP; i++) log.add({ at: i, result: { d201: 9 }, trace: [], raw: [[0, 0], [0.05, 1], [0.1, 2]] });
+    assert.strictEqual(log.runs.filter((r) => r.raw).length, RAW_KEEP);
+    assert.strictEqual(log.runs[0].raw, undefined, 'the oldest dropped its samples');
+    assert(log.runs[0].trace, 'and kept its trace');
+    console.log('ok   every speed sample kept with the newest runs and read again (T247)');
+}
 process.exit(0);

@@ -1852,7 +1852,8 @@ function pageLog(cv, m) {
  */
 function runSplits(cv, U, x, y, w, h, run) {
     UI.card(cv, x, y, w, h, 'Splits from the trace', { info: INFO.runSplits });
-    const tr = run.trace || [], step = U.mph ? 16.09344 : 10;
+    // every speed the car sent when the run kept them (T247), else the trace every 0.2 s
+    const sp = M.runSpeeds(run), tr = sp.rows, step = U.mph ? 16.09344 : 10;
     const wins = U.mph ? [[60, 130]] : [[100, 200], [200, 300]];
     // the windows first, so a long run's many steps never push them out
     const rows = [];
@@ -1869,7 +1870,8 @@ function runSplits(cv, U, x, y, w, h, run) {
         ltext(cv, r[0], cx, ry, 16, C.soft, 'label', colW - 70);
         rtext(cv, secs(r[1]) + ' s', cx + colW - 12, ry, 16, C.text, 'bold');
     });
-    ltext(cv, 'Worked out from the speed kept every 0.2 s.', x + 20, y + h - 14, 14, C.dim, 'label', w - 40);
+    const from = sp.raw ? 'every speed the car sent' + (sp.rate ? ', ' + sp.rate + ' a second' : '') : 'the speed kept every 0.2 s';
+    ltext(cv, 'Worked out from ' + from + '.', x + 20, y + h - 14, 14, C.dim, 'label', w - 40);
 }
 function runDetail(cv, m, x, y, w, h, run, s) {
     const U = units(m), ui = m.ui, idx = s ? s.runs.indexOf(run) + 1 : 0;
