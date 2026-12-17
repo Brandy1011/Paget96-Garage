@@ -59,7 +59,8 @@ BMW's own flap control on the engine unit (2F 60 FD: open at 10 %, close at 90 %
 step; CAR hands the flap back to the car. Opening the app sends nothing by itself; a command
 leaves only on a button press, a change of what your rules decide, or the car coming up with OPEN, CLOSE or AUTO
 kept. What was asked, whether the engine unit took it and what was read back are shown apart, and a request is
-never shown as done without the read-back. CLOSE is handed back to the car above an engine speed you set
+never shown as done without the read-back: a command the car did not take shows Car decides with the reason, one it
+took that could not be read back says sent, not read back. CLOSE is handed back to the car above an engine speed you set
 (4 000 rpm by default) and when there is no engine speed. Disarming hands every flap back first. The flap is held
 only with the engine running or the ignition on: switched off, the car gets no more commands and can sleep, and what
 you picked goes again when it is on. On a car with a controlled flap its position is read after each command

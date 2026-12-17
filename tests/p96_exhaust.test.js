@@ -918,6 +918,38 @@ test('the Pressure choice is listed where a pressure shows and converts it; save
     assert.ok(Math.abs(u.press(0.1) - 1.45038) < 1e-4);
 });
 
+test('a flap command the car did not take is drawn as the car\'s, a taken one not read back says so (T726, F272)', () => {
+    const VIEW = require(path.join(APP, 'view'));
+    const S = (v) => ({ flap: { sides: ['both'], views: { both: v } } });
+    const base = { requested: 'OPEN', confirmed: 'UNKNOWN', simulated: false };
+    assert.strictEqual(VIEW.flapShown(S(Object.assign({}, base, { accepted: false, error: 'not now (conditions)' }))), 'OEM');
+    assert.ok(/did not take it \(not now/.test(VIEW.flapSays(Object.assign({}, base, { accepted: false, error: 'not now (conditions)' }), 'OEM')));
+    assert.strictEqual(VIEW.flapShown(S(Object.assign({}, base, { accepted: true }))), 'OPEN');
+    assert.strictEqual(VIEW.flapSays(Object.assign({}, base, { accepted: true }), 'OPEN'), ', sent, not read back');
+    assert.strictEqual(VIEW.flapSays(Object.assign({}, base, { accepted: null, busy: true }), 'OPEN'), ', sending');
+    assert.strictEqual(VIEW.flapShown(S(Object.assign({}, base, { accepted: true, confirmed: 'OPEN' }))), 'OPEN');
+    assert.strictEqual(VIEW.flapSays(Object.assign({}, base, { accepted: true, confirmed: 'OPEN' }), 'OPEN'), '');
+    // the demo's simulated flap follows the request
+    assert.strictEqual(VIEW.flapShown(S(Object.assign({}, base, { accepted: false, simulated: true }))), 'OPEN');
+});
+test('the flap probe: "not now" or busy is no proof of no flap, out of range is (T726, F268)', async () => {
+    const { ExLink } = require(path.join(APP, 'exlink'));
+    const probe = async (reply) => {
+        const l = Object.create(ExLink.prototype);
+        l.log = { info() {} };
+        l._flapRead = (addr, did) => Promise.resolve(reply(did));
+        const units = await l.probe();
+        return { units: units, answered: l.answered, unsure: l.unsure };
+    };
+    assert.deepStrictEqual(await probe(() => [0x7F, 0x22, 0x31]), { units: [], answered: true, unsure: false });
+    assert.deepStrictEqual(await probe(() => [0x7F, 0x22, 0x22]), { units: [], answered: true, unsure: true });
+    assert.deepStrictEqual(await probe(() => [0x7F, 0x22, 0x21]), { units: [], answered: true, unsure: true });
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/if \(units\.length > 0 \|\| !link\.unsure\) found\('flap', units\.length > 0\);/.test(src), 'an unsure probe marks the flap absent');
+    assert.ok(/if \(units\.length > 1 \|\| !link\.unsure\) found\('flap2', units\.length > 1\);/.test(src), 'an unsure probe marks the second flap absent');
+    assert.ok(/if \(link\.unsure && units\.length < 2\) \{ probed = false; probeLater\(\); \}/.test(src), 'an unsure probe is not asked again');
+});
+
 (async function () {
     let failed = 0;
     for (let i = 0; i < tests.length; i++) {

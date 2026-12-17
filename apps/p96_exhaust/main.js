@@ -462,13 +462,15 @@ mgu.run({
             try {
                 const units = await link.probe();
                 if (!units.length && !link.answered) { probed = false; probeLater(); return; }       // no answer is no proof (F111)
-                found('flap', units.length > 0);
-                found('flap2', units.length > 1);
+                // a "not now" or busy refusal is no proof either: what was found counts, what was not is asked again (T726, F268)
+                if (units.length > 0 || !link.unsure) found('flap', units.length > 0);
+                if (units.length > 1 || !link.unsure) found('flap2', units.length > 1);
                 P.setupFound = Object.assign(P.setupFound || {}, { flaps: units.length });
                 // what the engine unit reports fills in only what the driver has not set: a removed flap still answers
                 if (units.length && !(P.setupUser || {}).flaps) P.setup.flaps = String(Math.min(2, units.length));
                 control.setUnits(units, Number(settings.get('leftIs')) || 1);
                 save(); changed();
+                if (link.unsure && units.length < 2) { probed = false; probeLater(); }
             } catch (e) { probed = false; probeLater(); log.warn('flap probe: ' + e); }
         }
         link.onAvailable(safe('link', (on) => { if (on) { control.linkUp(); if (armed() || shown) probe(); } changed(); }));

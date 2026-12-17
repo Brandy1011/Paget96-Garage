@@ -113,7 +113,22 @@ function frame(cv, S, V, A) {
 /* ---------- Now ---------- */
 function flapShown(S, i) {
     const f = S.flap || {}, v = f.views && f.views[f.sides ? f.sides[i || 0] || f.sides[0] : 'both'];
-    return v ? (v.confirmed !== 'UNKNOWN' ? v.confirmed : v.requested) : 'OEM';
+    return v ? (v.confirmed !== 'UNKNOWN' ? v.confirmed : refused(v) ? 'OEM' : v.requested) : 'OEM';
+}
+/**
+ * A command the car did not take (a refusal, no answer, no flap unit) leaves the flap to the engine unit: it is drawn
+ * as the car's, never as what was asked (T726, F272). A demo's simulated flap follows the request.
+ */
+const refused = (v) => !!v && v.accepted === false && v.confirmed === 'UNKNOWN' && !v.simulated;
+/** What the car said about the last command, after the reason line: sending, not taken, taken but not read back (T726, F272). */
+function flapSays(vw, fs) {
+    if (!vw || vw.simulated) return '';
+    if (vw.rest) return ', waits until the car is on';
+    if (vw.busy) return ', sending';
+    if (refused(vw)) return ', the car did not take it' + (vw.error ? ' (' + vw.error + ')' : '');
+    if (vw.pos && fs !== 'OEM') return ', the car reads it at ' + Math.round(vw.pos[0]) + ' %';
+    if (vw.accepted === true && vw.confirmed === 'UNKNOWN' && fs !== 'OEM') return ', sent, not read back';
+    return '';
 }
 /** An electric car: no exhaust, nothing to read (owner rule 2026-11-26 19:03: the app says so). */
 function noExhaust(cv, S, t) {
@@ -342,7 +357,7 @@ function home(cv, S, V, A, t) {
     const d = f.decided && f.decided[f.sides[0]], vw = f.views[f.sides[0]];
     const why = f.mode === 'AUTO' ? (d && d.rule ? 'by rule: ' + d.rule.name : (d && d.reason) || 'automatic') : 'set by hand';
     // what the car itself says about it: a controlled flap's position, or that the car is off and the wish waits
-    const says = !vw || vw.simulated ? '' : vw.rest ? ', waits until the car is on' : vw.pos && fs !== 'OEM' ? ', the car reads it at ' + Math.round(vw.pos[0]) + ' %' : '';
+    const says = flapSays(vw, fs);
     UI.fitText(cv, why + says + (vw && vw.simulated ? ', demo' : ''), X0, wy + ws + 34, 16, C.dim, { literal: true }, 480);
     UI.infoTarget(cv, X0, TOP, 520, wy + ws + 12 - TOP, info('flapCard'));
     // the reason line opens the rules
@@ -982,4 +997,4 @@ function draw(cv, S, V, A, t) {
 }
 
 const carBox = { box: null };
-module.exports = { carBox, draw, APP_ROWS, appRowsFor, ruleDialog, info, helpTopics, PAGES, heldDigits, DIGIT_HOLD_MS };
+module.exports = { flapShown, flapSays, carBox, draw, APP_ROWS, appRowsFor, ruleDialog, info, helpTopics, PAGES, heldDigits, DIGIT_HOLD_MS };
