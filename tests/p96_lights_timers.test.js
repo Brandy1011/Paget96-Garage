@@ -70,6 +70,60 @@ test('p96_lights: no bare setTimeout body in main.js and lights.js, slots.js cat
     assert.deepStrictEqual(bare, []);
     assert.ok(/setTimeout\(\(\) => \{ this\._timer = null; try \{ this\._next\(\); \} catch/.test(lightsSrc('slots.js')));
 });
+// T687 (F205): every file of the app, not only main.js and lights.js. A timer or event body is safe() or the guard's
+// wrap, or only resolves, rejects or ends a wait (res, rej, r, resolve, done), or catches its own (a body that is one try, slots.js).
+test('p96_lights: every timer and event handler in every file is guarded', () => {
+    const dir = path.join(__dirname, '..', 'apps', 'p96_lights');
+    const OK = /^(safe\(|this\._guard\.wrap\(|guard\.wrap\(|(res|rej|r|resolve|done)\s*[,)]|\(\) => (res|rej)\(|\(\) => \{ try \{)/;
+    const bare = [];
+    fs.readdirSync(dir).filter((f) => /\.js$/.test(f)).forEach((f) => {
+        fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((l, i) => {
+            if (/^\s*(\*|\/\/)/.test(l)) return;
+            const re = /\b(setTimeout|setInterval)\(|\.on\('[\w-]+',\s*/g;
+            let m;
+            while ((m = re.exec(l))) {
+                const rest = l.slice(m.index + m[0].length);
+                if (OK.test(rest)) continue;
+                if (f === 'slots.js' && /^\(\) => \{ this\._timer = null; try \{/.test(rest)) continue;
+                if (f === 'strobe.js' && /^onA\)/.test(rest)) continue;      // onA only calls done(), which catches its own
+                bare.push(f + ':' + (i + 1) + ' ' + rest.slice(0, 40));
+            }
+        });
+    });
+    assert.deepStrictEqual(bare, []);
+    assert.ok(/try \{ this\.diag\.removeListener\('available', onA\); \} catch/.test(lightsSrc('strobe.js')));
+});
+test('p96_lights: the lamps wait for the transport ends even when removing its listener throws', async () => {
+    const { Strobe } = require('../apps/p96_lights/strobe');
+    const EventEmitter = require('events');
+    const diag = new EventEmitter();
+    diag.available = false;
+    diag.removeListener = () => { throw new Error('gone'); };
+    const s = new Strobe({ diag: diag, log: { info() {}, warn() {}, error() {} } });
+    let probed = false;
+    s._probeFn = async () => { probed = true; throw new Error('stop here'); };
+    const p = s.find().catch((e) => e.message);
+    assert.doesNotThrow(() => diag.emit('available', true));
+    assert.strictEqual(await p, 'stop here');
+    assert.ok(probed);
+});
+// T701 (I364): a field polled with pollMs takes hiddenPoll: false unless Lights acts on it while hidden. Each of these does:
+// the speed stops a show and gates the lamps, the drive mode puts its colour on the car, the stalk starts a show.
+test('p96_lights: every polled field is either needed while hidden or takes hiddenPoll: false', () => {
+    const HIDDEN = { statusCarSpeed2: 'show guard and still gate', statusFESVehicleDynamicSwitchHMI: 'drive mode colour',
+        controlDisplayMSystems: 'drive mode colour', statusLightStatus: 'stalk gesture' };
+    const m = lightsSrc('main.js');
+    const seen = [], bare = [];
+    m.split('ctx.signals.watch(').slice(1).forEach((w) => {
+        const end = w.indexOf('}, log');
+        const opts = /^, log(, \{[^}]*\})?\)/.exec(w.slice(end + 1));
+        if (!opts || !/pollMs/.test(opts[1] || '') || /hiddenPoll: false/.test(opts[1])) return;
+        (w.slice(0, end).match(/\w+: \(v\) =>/g) || []).map((f) => /(\w+): \(v\)/.exec(f)[1])
+            .forEach((f) => { seen.push(f); if (!HIDDEN[f]) bare.push(f); });
+    });
+    assert.deepStrictEqual(bare, []);
+    assert.deepStrictEqual(seen.slice().sort(), Object.keys(HIDDEN).sort());
+});
 test('p96_lights: a timer body that throws is logged with its name, not thrown', () => {
     const G = require('../lib/guard');
     const said = [];
