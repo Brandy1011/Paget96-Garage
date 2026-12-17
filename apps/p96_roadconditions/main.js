@@ -47,7 +47,7 @@ mgu.run({
         const live = { outside: null, speed: null, speedAt: 0, night: null };
         let heard = false;
         const bus = Bus.start(ctx, log, ['steer', 'gLat']);
-        bus.onChange(() => { heard = true; });
+        bus.onChange(safe('bus', () => { heard = true; }));   // guarded and logged (T693)
         const speed = (t) => (live.speed !== null && (live.speed < 1 || t - live.speedAt <= SPEED_OLD) ? live.speed : null);
 
         const watches = [
@@ -65,7 +65,8 @@ mgu.run({
         ];
         watches.forEach((w) => {
             const short = w[0].split('.').pop();
-            ctx.signals.watch(w[0], '1', w[1], log, short === 'KombiIF' ? { pollMs: 15000 } : undefined)
+            // the cluster's clock is only drawn: not re-read while the app is hidden, read once when shown (T707)
+            ctx.signals.watch(w[0], '1', w[1], log, short === 'KombiIF' ? { pollMs: 15000, hiddenPoll: false } : undefined)
                 .then((s) => log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')))
                 .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
         });

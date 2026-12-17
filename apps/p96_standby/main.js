@@ -208,6 +208,10 @@ mgu.run({
             }],
         ];
         const POLL = { Climate: 15000, SteeringWheelClimate: 15000, ClimateMaster: 10000, Climate2: 10000, KombiIF: 15000 };
+        // seat heating, the blower and the cabin are only drawn: not re-read while Standby is hidden, read once when shown
+        // (T707); the wheel heating's two watches and KombiIF (range, fuel, odometer for the trip book) keep their re-reads
+        const HIDDEN_PAUSE = { Climate: true, Climate2: true };
+        const watchOpts = (short) => (!POLL[short] ? undefined : HIDDEN_PAUSE[short] ? { pollMs: POLL[short], hiddenPoll: false } : { pollMs: POLL[short] });
         // steering wheel heating from a favourite button (T329, wheelheat.js): its fields ride on the same two watches
         const wheel = new WheelHeat({ signals: ctx.signals, log, now });
         const wh = wheel.handlers();
@@ -219,7 +223,7 @@ mgu.run({
         const subs = [], t0 = now();
         watches.forEach((w) => {
             const short = w[0].split('.').pop();
-            ctx.signals.watch(w[0], '1', w[1], log, POLL[short] ? { pollMs: POLL[short] } : undefined)
+            ctx.signals.watch(w[0], '1', w[1], log, watchOpts(short))
                 .then((s) => { subs.push(s); if (w[0] === WH.CLIMATE) wheel.attach('climate', s); else if (w[0] === WH.BODY) wheel.attach('body', s); log.info('signal ' + short + (s.error ? ' error: ' + s.error : ' subscribed')); })
                 .catch((e) => log.warn('signal ' + short + ': ' + (e && e.message || e)));
         });
@@ -233,12 +237,16 @@ mgu.run({
         // the album cover: the file the player names, read only for the song shown and only when its size is at most 2 MB
         const coverLoad = (path, max) => new Promise((ok, no) => {
             const fs = require('fs');
-            fs.stat(path, (e, s) => {
-                if (e) return no(e);
-                if (!s.isFile()) return no(new Error('not a file'));
-                if (s.size > max) return ok({ length: s.size });   // too large: Cover says so, nothing is read
-                fs.readFile(path, (e2, buf) => (e2 ? no(e2) : ok(buf)));
-            });
+            // the file system's callbacks go through the guard too (T693): a throw in one is logged and the cover fails
+            fs.stat(path, safe('cover stat', (e, s) => {
+                try {
+                    if (e) return no(e);
+                    if (!s.isFile()) return no(new Error('not a file'));
+                    if (s.size > max) return ok({ length: s.size });   // too large: Cover says so, nothing is read
+                    fs.readFile(path, safe('cover read', (e2, buf) => (e2 ? no(e2) : ok(buf))));
+                } catch (x) { no(x); throw x; }   // the cover fails, the guard logs it
+                return undefined;
+            }));
         });
         const cover = new NP.Cover(coverLoad);
         let coverErr = null;
@@ -464,7 +472,8 @@ mgu.run({
         }
         ctx.loop('MAIN', 60, render);   // the most; render() paces itself (UI.frameFps)
         // a drive under way when Standby stops ends here; ended() also brings the parking note's card for it
-        process.on('exit', () => { const c = drives.cur; drives.finish(); if (c) ended(c); dirty = true; save(); });
+        // guarded (T693): a throw here is logged, the exit goes on as planned
+        process.on('exit', safe('exit', () => { const c = drives.cur; drives.finish(); if (c) ended(c); dirty = true; save(); }));
         log.info('Standby started' + (seen.list().length ? ', this car reports: ' + seen.list().join(' ') : ''));
     },
 });
