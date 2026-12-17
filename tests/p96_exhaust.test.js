@@ -22,6 +22,45 @@ const tests = [];
 function test(name, fn) { tests.push([name, fn]); }
 const MIN = 60000;
 
+/* ---------- the car's own values (F230, F277, F280) ---------- */
+test('each car field maps from its own name with its own scale, a no-value code is never a number (F230, F280)', () => {
+    const E = require(path.join(__dirname, '..', 'lib', 'engine'));
+    // known values: 3 000 rpm, 80 km/h, 21.5 °C outside, 90 °C coolant
+    assert.strictEqual(M.CAR.rpm({ actualValueRPMEngineCrankshaft: 12000 }), 3000);
+    assert.strictEqual(M.CAR.speed({ speedVehicleCentreOfGravity: 5120 }), 80);
+    assert.strictEqual(M.CAR.outside({ temperatureExterior: 123 }), 21.5);
+    assert.strictEqual(E.engineTemp(138, 'coolant'), 90);
+    // each reads only its own field: another field's value (the exterior temperature in a motor field) gives nothing
+    assert.strictEqual(M.CAR.rpm({ temperatureExterior: 123 }), null);
+    assert.strictEqual(M.CAR.speed({ actualValueRPMEngineCrankshaft: 12000 }), null);
+    assert.strictEqual(M.CAR.outside({ speedVehicleCentreOfGravity: 5120 }), null);
+    // no-value codes and nothing sent: null, never 0
+    assert.strictEqual(M.CAR.rpm({ actualValueRPMEngineCrankshaft: 65535 }), null);
+    assert.strictEqual(M.CAR.speed({ speedVehicleCentreOfGravity: 65535 }), null);
+    assert.strictEqual(M.CAR.outside({ temperatureExterior: 255 }), null);
+    [undefined, null, {}, 'x', { actualValueRPMEngineCrankshaft: NaN }, { actualValueRPMEngineCrankshaft: -4 }].forEach((x) => {
+        assert.strictEqual(M.CAR.rpm(x), null, JSON.stringify(x));
+        assert.strictEqual(M.CAR.speed(x), null, JSON.stringify(x));
+        assert.strictEqual(M.CAR.outside(x), null, JSON.stringify(x));
+    });
+    assert.strictEqual(E.engineTemp(undefined, 'coolant'), null);
+    assert.strictEqual(E.engineTemp(255, 'coolant'), null);
+    // a standing car's 0 km/h and an engine at rest are real values
+    assert.strictEqual(M.CAR.speed({ speedVehicleCentreOfGravity: 0 }), 0);
+    assert.strictEqual(M.CAR.rpm({ actualValueRPMEngineCrankshaft: 0 }), 0);
+});
+test('the manifest asks the car only for optional values, none mandatory, and no subscribe only name with a getter (F277)', () => {
+    const spec = require(path.join(APP, 'app.json'));
+    Object.keys(spec.signals).forEach((iface) => {
+        const s = spec.signals[iface];
+        assert.ok(typeof s._optional === 'string' && s._optional, iface + ' is not optional');
+        Object.keys(s).filter((k) => k[0] !== '_').forEach((k) => {
+            if (/^(statusDisplaySpeed|statusDisplayXAD|statusForesight)$/.test(k)) assert.strictEqual(s[k], 's', k + ' must be subscribe only');
+        });
+    });
+    assert.ok(!spec.mandatory && !spec.required, 'a mandatory list in the manifest');
+});
+
 /* ---------- rules ---------- */
 test('above with hysteresis: on above 3 000, off only below 2 500', () => {
     const r = new R.Rules([{ id: 1, name: 'a', on: true, action: 'OPEN', when: { kind: 'rpm', op: 'above', value: 3000 } }]);

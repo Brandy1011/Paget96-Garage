@@ -69,7 +69,9 @@ you picked goes again when it is on. On a car with a controlled flap its positio
 
 From the car's broadcasts: engine speed, speed (Exhaust counts the km it sees),
 gear, drive mode (on M cars also M Drive's engine setting, whichever changed last), coolant and outside
-temperature. From the engine unit while Exhaust's screen is shown (with it closed and the engine running, only the
+temperature. Every one of these is optional: a car that has none of them still installs and runs. A value the car
+marks as having none (65535, or 255 for the outside temperature) or never sends shows empty, never 0; a standing
+car's 0 km/h is a real value. From the engine unit while Exhaust's screen is shown (with it closed and the engine running, only the
 filter's soot, load and temperature and the exhaust temperature, every 5 s):
 soot, ash and the load of the particulate filter, its temperature, the exhaust temperature after the catalyst (the
 engine unit's model), the exhaust camshaft and the engine load; and the flap's state. A diesel's engine unit has

@@ -567,6 +567,20 @@ function lightOff(curve, temp) {
     }
     return null;
 }
+/*
+ * The car's own broadcast values (F230, F280): each field read from its own name with its own scale, and the car's
+ * no-value codes (65535 for the two 16 bit ones, 255 for the outside temperature) or anything not a number give null,
+ * never 0, so a readout that was never sent stays empty. A standing car's 0 km/h is a real value and stays.
+ */
+const isNum = (r) => typeof r === 'number' && isFinite(r);
+const CAR = {
+    /** CDS statusEngineSpeed2.actualValueRPMEngineCrankshaft: 0.25 rpm a step. */
+    rpm: (x) => { const r = x && x.actualValueRPMEngineCrankshaft; return isNum(r) && r >= 0 && r !== 65535 ? r * 0.25 : null; },
+    /** Vehicle2 statusCarSpeed2.speedVehicleCentreOfGravity: 1/64 km/h a step. */
+    speed: (x) => { const r = x && x.speedVehicleCentreOfGravity; return isNum(r) && r >= 0 && r !== 65535 ? r * 0.015625 : null; },
+    /** EnvironmentalInformation ExteriorTemperature.temperatureExterior: 0.5 °C a step from -40. */
+    outside: (x) => { const r = x && x.temperatureExterior; return isNum(r) && r >= 0 && r < 255 ? r * 0.5 - 40 : null; },
+};
 /** A cold start: the engine started with the coolant below this. */
 const COLD_COOLANT = 40;
 /** The cold starts of the last 7 days (starts: [{ t, coolant, mins }]): { count, short (drives under 5 min) }. */
@@ -825,5 +839,5 @@ function kindsFor(caps) {
 module.exports = {
     levelAt, migrateSetup, CT, CATALOG, CATALOG_DIESEL, CATALOG_DDE83, CATALOG_DDE7, catalogFor, isDieselCatalog, ddeFamily, INJ, FIRING, injWorst, boostBar,
     untilBySoot, typicalRegenMins, interrupted, sinceScale, dieselNotice, NOTICE_MS, NEAR_KM, ENGINE_KEYS, ENGINE, regenAsked, untilByAverage, burntText, lastBurnt, decode, Regen, regenFigures, watchKeys, WATCH_MS, filterTrace, traceLines, untilNext, averageGap, REGEN_HOT, REGEN_COOL, REGEN_TARGET, drives, BUCKETS, care, ashFuture, ASH_FULL, lightOff,
-    LIGHT_OFF, COLD_COOLANT, keepDrive, coldWeek, SETUP, SETUP_DEFAULT, sound, tips, flapWeek, hm, ago, clock, fmtThousands, loadDays,
+    LIGHT_OFF, CAR, COLD_COOLANT, keepDrive, coldWeek, SETUP, SETUP_DEFAULT, sound, tips, flapWeek, hm, ago, clock, fmtThousands, loadDays,
     CAPS, ALL_CAPS, has, found, TABS, HOME, tabsFor, pagesFor, groupsFor, kindsFor, capsForCar, engineFor, DAY, WEEK, MIN, adblueLevel };

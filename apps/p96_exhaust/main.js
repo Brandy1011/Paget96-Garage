@@ -168,9 +168,9 @@ mgu.run({
         const bg = [
             [CDS, {
                 statusEngineSpeed2: (x) => {
-                    const r = x && x.actualValueRPMEngineCrankshaft;
-                    if (typeof r !== 'number' || r === 65535) return;
-                    const rpm = r * 0.25 < ENGINE_STOPPED_RPM ? 0 : r * 0.25, was = v.rpm;
+                    const r = M.CAR.rpm(x);
+                    if (r === null) return;
+                    const rpm = r < ENGINE_STOPPED_RPM ? 0 : r, was = v.rpm;
                     put('rpm', rpm); carSeen = true;
                     if (!caps().rpm) found('rpm', true);
                     if (rpm > 0 && !(was > 0)) engineStarted();
@@ -184,9 +184,8 @@ mgu.run({
             }],
             [VEH, {
                 statusCarSpeed2: (x) => {
-                    const s = x && x.speedVehicleCentreOfGravity;
-                    if (typeof s !== 'number' || s === 65535) return;
-                    const kmh = s * 0.015625, now = Date.now();
+                    const kmh = M.CAR.speed(x), now = Date.now();
+                    if (kmh === null) return;
                     if (lastSpeedT && now - lastSpeedT < 5000 && kmh > 0.5) P.km += kmh * (now - lastSpeedT) / HOUR;
                     lastSpeedT = now; put('speed', kmh); join.speed(now, kmh);
                     if (!caps().speed) found('speed', true);
@@ -240,9 +239,9 @@ mgu.run({
             }],
             [ENV, {
                 ExteriorTemperature: (x) => {
-                    const r = x && x.temperatureExterior;
-                    if (typeof r !== 'number' || r === 255) return;
-                    put('outside', r * 0.5 - 40);
+                    const c = M.CAR.outside(x);
+                    if (c === null) return;
+                    put('outside', c);
                     if (!caps().outside) found('outside', true);
                 },
             }],
