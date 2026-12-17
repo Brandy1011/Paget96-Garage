@@ -43,6 +43,12 @@ When every one of the car's signals answers with an error and no charge was read
 waiting for ever. Seat and wheel heating the car has not reported show as -- in Where the power goes, never as 0 kW,
 and a speed the car stopped sending more than 5 seconds ago no longer counts as driving.
 
+While Electric is on the screen the battery's power moves as fast as the cluster's eDRIVE needle: the needle the car sends
+by itself is fitted to the pack's own voltage and current readings while you drive on electricity, so the number is
+smooth between readings. Nothing more is asked of the car for it. A car that sends no needle, a needle older than
+2 seconds or a fit still learning shows the readings as before, and a flick of the needle far from the last reading
+waits 1.5 seconds or the next reading.
+
 The battery's unit is asked by one Garage app at a time: a charge or a pack voltage and current another Garage app read
 in the last 3 seconds is taken instead of asking again, Electric asks only while no other Garage app is asking, and what
 it reads is passed on to them. Two apps asking the same unit in turn could leave both without answers.

@@ -95,9 +95,13 @@ mgu.run({
         /* ---------- live values from the signals ---------- */
         const live = { soc: null, socT: 0, outside: null, speed: null, speedT: 0, rpm: null, rpmT: 0, climate: null, ac: null, blower: null,
             seats: {}, wheel: null, batt: null, mode: null, fuelAvg: null, left: false, kw: null, kwT: 0, packV: null, amps: null,
-            cells: null, cellsAsked: false, coolant: null, limits: null, usable: null, stored: null, b48: null, dc: null, v12: null, lastMove: 0, pace: null };
+            cells: null, cellsAsked: false, coolant: null, limits: null, usable: null, stored: null, b48: null, dc: null, v12: null, lastMove: 0, pace: null,
+            packVT: 0 };
         const driveMode = new DriveMode();       // the mode shown (lib/drivemode.js)
         const kwHist = [];
+        // the power as fast as the cluster's eDRIVE needle, learned from the pack's own readings (model.js FastKw, I186)
+        const fast = new M.FastKw();
+        let needleSeen = false;
         let kwSeq = 0, lastCar = 0;
         const entries = (v, key, out) => {
             out = out || [];
@@ -165,6 +169,12 @@ mgu.run({
                 const e = entries(v, 'actualValueTemperatureHighVoltageStorage')[0];
                 if (e) live.batt = { avg: sc('batteryTemp', e.actualValueTemperatureHighVoltageStorage), min: sc('batteryTemp', e.actualValueTemperatureHighVoltageStorageMinimum),
                     max: sc('batteryTemp', e.actualValueTemperatureHighVoltageStorageMaximum) };
+            }, statusPowerRelativHybrid: (v) => {
+                // the cluster's eDRIVE needle: electric drive and recuperation as shares of their most, sent as it moves
+                const e = entries(v, 'displayActualValuePowerRelativeDrivingElectric')[0];
+                if (!e || kind() === 'none') return;
+                if (!needleSeen) { needleSeen = true; log.info('eDRIVE needle: drive ' + e.displayActualValuePowerRelativeDrivingElectric + ', recuperation ' + e.displayActualValuePowerRelativeRecuperation); }
+                fast.needle(e.displayActualValuePowerRelativeDrivingElectric, e.displayActualValuePowerRelativeRecuperation, now());
             } }],
             [FES, { statusFESVehicleDynamicSwitchHMI: (v) => {
                 const raw = (v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v);
@@ -322,12 +332,20 @@ mgu.run({
                             else {
                                 const vr = await read('hvV', cfg.hvV), ir = await read('hvI', cfg.hvI);
                                 v = vr.value && vr.value.v; a = ir.value && ir.value.a;
+                                // a busy miss of the voltage takes the last one for 10 s: the pack's voltage moves slowly (I186)
+                                if (M.isNum(v)) live.packVT = now();
+                                else if (M.isNum(a) && M.isNum(live.packV) && now() - live.packVT < 10000) v = live.packV;
                                 if (M.isNum(v) && M.isNum(a)) { mine.hvV = v; mine.hvA = a; mine.hvPowT = now(); putMine(); }
                             }
                             if (M.isNum(v)) live.packV = v;
                             signer.power(now(), M.powerKw(v, a, 1));
                             const kw = M.clampKw(M.powerKw(v, a, signer.sign), live.limits);  // F90: never past the pack's limits
-                            if (M.isNum(kw)) { live.kw = kw; live.kwT = now(); if (charges.power(live.kwT, kw, live.batt ? live.batt.avg : null)) dirty = true; }
+                            if (M.isNum(kw)) {
+                                live.kw = kw; live.kwT = now(); if (charges.power(live.kwT, kw, live.batt ? live.batt.avg : null)) dirty = true;
+                                // learned only from our own reading, on electricity, rolling: the needle shows the motor (I186)
+                                const t2 = live.kwT, eng = M.isNum(live.rpm) && live.rpm >= 350 && t2 - live.rpmT < 5000;
+                                fast.reading(kw, t2, !o && !eng && M.isNum(live.speed) && live.speed > 1.5 && t2 - live.speedT < 5000);
+                            }
                         }
                         if (shown && name === 'Battery' && every('slow', 5000) && turn('slow')) {
                             const cv = await read('cellV', cfg.cellV);
@@ -408,6 +426,10 @@ mgu.run({
             }
             const k = kind(), v = Object.assign({}, live), bev = k === 'bev', newKwh = bev ? val('newKwhEv') : val('newKwh');
             if (!(t - live.kwT < 10000)) v.kw = null;
+            // while shown and a reading is fresh: the needle's fast value, smooth between the readings (I186). No needle,
+            // a needle 2 s old, a fit not learned yet: the reading as before
+            const fk = shown && M.isNum(v.kw) ? fast.now(t) : null;
+            if (M.isNum(fk)) { v.kw = M.clampKw(fk, live.limits); v.kwFast = true; }
             v.climate = live.ac ? 'ac' : live.climate;
             v.modeBy = modes.did;
             const soh = M.sohOf(k, st.soh, live.usable, val('newKwhEv')), kpp = M.kwhPerPct(k, newKwh, soh, live.usable);

@@ -58,8 +58,9 @@
       "heatingState": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
-      "_optional": "the battery's temperature",
-      "statusBatteryTemperature": "rs"
+      "_optional": "the battery's temperature, and the cluster's eDRIVE needle that makes the power shown smooth between the battery's readings",
+      "statusBatteryTemperature": "rs",
+      "statusPowerRelativHybrid": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "the driving mode (Electric, Hybrid, Sport), and the car's own switch for it, used only for the two choices in Settings (modes.js)",

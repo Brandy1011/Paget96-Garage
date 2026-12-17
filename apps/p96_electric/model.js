@@ -16,6 +16,7 @@
  *   logTotals(log, now, price)        this month, all time, the last 14 days
  *   sohOf / kwh helpers               health and energy
  *   DriveEnergy                       this drive: used, regen, to the climate, peaks
+ *   FastKw                            the battery's power as fast as the cluster's eDRIVE needle (I186)
  *   cellsOf(volts)                    lowest, highest, spread
  *   readsAllowed(...)                 the car left or parked: nothing is read, so it can sleep
  *   decodeFields / decodeArray        one UDS reply, several values (app.json config)
@@ -215,6 +216,72 @@ function clampKw(kw, limits) {
     const down = isNum(limits.chargeKw) && limits.chargeKw > 0 ? -limits.chargeKw * 1.1 : -Infinity;
     return kw > up ? up : kw < down ? down : kw;
 }
+/**
+ * FastKw (I186, I112): the battery's power as fast as the cluster's eDRIVE needle. The pack's voltage and current come
+ * from the battery unit about once a second and late; the car sends its eDRIVE needle (Efficiencytainment2
+ * statusPowerRelativHybrid: the electric drive and the recuperation as shares of their most) by itself many times a
+ * second. kW = a x drive - b x recuperation + c, with a, b, c learned from the readings by recursive least squares that
+ * forgets (FK_FORGET a reading), each reading set against the needle FK_LAG_MS before it arrived. Learned only while
+ * driving on electricity (over 1.5 km/h, the engine under 350 rpm: the caller says), and only against a needle sent
+ * within FK_LEARN_MS. a and b never under 0.05. Read only: nothing is asked of the car for it.
+ *
+ *   needle(drive, recup, t)   reading(kw, t, learn)   now(t) -> kW | null   fit -> { a, b, c, n }
+ *
+ * now() is null (the reading is shown) until FK_MIN_FIT readings were learned, when the newest needle is FK_FRESH_MS
+ * old or more, past FK_KW_MAX, or for FK_FLICK_MS while it is FK_FLICK_KW off the last reading (a touch of the pedal
+ * flicks the needle; a real change shows in the next reading).
+ */
+const FK_START = [0.85, 0.55, 0.6], FK_FORGET = 0.97, FK_LAG_MS = 220, FK_FRESH_MS = 2000, FK_LEARN_MS = 1500, FK_KEEP_MS = 4000,
+    FK_MIN_FIT = 4, FK_KW_MAX = 400, FK_P_MAX = 50, FK_FLICK_KW = 25, FK_FLICK_MS = 1500;
+class FastKw {
+    constructor() { this.hist = []; this.reset(); this.last = null; this.farSince = null; }
+    reset() { this.theta = FK_START.slice(); this.P = [[4, 0, 0], [0, 4, 0], [0, 0, 4]]; this.n = 0; }
+    needle(drive, recup, t) {
+        // the car's no value codes (255 and up) and anything not a share are left out
+        const ok = (x) => isNum(x) && x >= 0 && x <= 254;
+        if (!ok(drive) && !ok(recup)) return;
+        this.hist.push([t, ok(drive) ? drive : 0, ok(recup) ? recup : 0]);
+        while (this.hist.length > 2 && t - this.hist[0][0] > FK_KEEP_MS) this.hist.shift();
+    }
+    _at(t) {
+        let best = null;
+        for (const h of this.hist) { if (h[0] <= t) best = h; else break; }
+        return best && t - best[0] < FK_LEARN_MS ? best : null;
+    }
+    reading(kw, t, learn) {
+        if (!isNum(kw)) return;
+        this.last = [kw, t]; this.farSince = null;
+        if (!learn) return;
+        const h = this._at(t - FK_LAG_MS);
+        if (!h) return;
+        const x = [h[1], -h[2], 1], th = this.theta, P = this.P;
+        const Px = P.map((row) => row[0] * x[0] + row[1] * x[1] + row[2] * x[2]);
+        const den = FK_FORGET + x[0] * Px[0] + x[1] * Px[1] + x[2] * Px[2];
+        const k = Px.map((v) => v / den), e = kw - (th[0] * x[0] + th[1] * x[1] + th[2] * x[2]);
+        this.theta = th.map((v, i) => v + k[i] * e);
+        this.P = P.map((row, i) => row.map((v, j) => (v - k[i] * Px[j]) / FK_FORGET));
+        // a share that never moves (no recuperation on a long cruise) keeps its uncertainty bounded
+        const big = Math.max(this.P[0][0], this.P[1][1], this.P[2][2]);
+        if (big > FK_P_MAX) this.P = this.P.map((row) => row.map((v) => v * FK_P_MAX / big));
+        if (!this.theta.every(isFinite) || !this.P.every((row) => row.every(isFinite))) { this.reset(); return; }
+        this.theta[0] = Math.max(0.05, this.theta[0]); this.theta[1] = Math.max(0.05, this.theta[1]);
+        this.n++;
+    }
+    now(t) {
+        if (this.n < FK_MIN_FIT || !this.hist.length) return null;
+        const h = this.hist[this.hist.length - 1];
+        if (!(t - h[0] < FK_FRESH_MS) || t < h[0]) return null;
+        const kw = this.theta[0] * h[1] - this.theta[1] * h[2] + this.theta[2];
+        if (!isFinite(kw) || Math.abs(kw) > FK_KW_MAX) return null;
+        if (this.last && Math.abs(kw - this.last[0]) > FK_FLICK_KW) {
+            if (this.farSince === null) this.farSince = t;
+            if (t - this.farSince < FK_FLICK_MS) return null;
+        } else this.farSince = null;
+        return kw;
+    }
+    get fit() { return { a: this.theta[0], b: this.theta[1], c: this.theta[2], n: this.n }; }
+}
+
 /**
  * The power's sign learned from the charge level (F427): a car may count the pack's current the other way round from
  * app.json's powerSign, and then regen showed as drive power and a charge's power as negative. The pack's energy
@@ -823,7 +890,7 @@ function hvReadings(mine, now) {
 
 module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
-    SEAT_KW, WHEEL_KW, comfortKw, comfortRead, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
+    SEAT_KW, WHEEL_KW, comfortKw, comfortRead, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, FastKw, FK_LAG_MS, FK_FRESH_MS, FK_MIN_FIT, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
     readsAllowed, Backoff, notSupported, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,

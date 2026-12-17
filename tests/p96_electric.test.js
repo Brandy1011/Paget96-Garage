@@ -605,6 +605,43 @@ test('T727: seats and wheel not reported are not off; a speed that stopped comin
     assert.strictEqual((src.match(/settled\+\+/g) || []).length, 2, 'an answer and a failure both count');
 });
 
+test('T740: FastKw learns the eDRIVE needle from the slow readings, smooth between them, and rests on the readings without it', () => {
+    const M = require(path.join(APP, 'model'));
+    const truth = (d, r) => 0.9 * d - 0.5 * r + 0.7;
+    const f = new M.FastKw();
+    assert.strictEqual(f.now(0), null, 'nothing yet');
+    let t = 0, d = 0, r = 0, readAt = 420;
+    for (; t < 30000; t += 50) {
+        d = Math.max(0, 40 + 35 * Math.sin(t / 1500)); r = t % 6000 < 1500 ? 30 : 0; if (r) d = 0;
+        f.needle(d, r, t);
+        if (t >= readAt) { const h = f.hist.filter((x) => x[0] <= t - M.FK_LAG_MS).pop(); f.reading(truth(h[1], h[2]), t, true); readAt += 420; }
+    }
+    t -= 50;
+    assert.ok(f.fit.n >= M.FK_MIN_FIT);
+    assert.ok(Math.abs(f.fit.a - 0.9) < 0.05 && Math.abs(f.fit.b - 0.5) < 0.05 && Math.abs(f.fit.c - 0.7) < 0.5, JSON.stringify(f.fit));
+    assert.ok(Math.abs(f.now(t) - truth(d, r)) < 1.5, 'the needle now, not the last reading');
+    assert.strictEqual(f.now(t + M.FK_FRESH_MS), null, 'a needle 2 s old: the reading is shown');
+    f.needle(255, 255, t + 100);
+    assert.strictEqual(f.hist[f.hist.length - 1][0], t, 'the no value code is no needle');
+    // a pedal flick far from the last reading waits 1.5 s or the next reading
+    const g = new M.FastKw();
+    for (let i = 0; i < 8; i++) { g.needle(10, 0, i * 400); g.reading(0.85 * 10 + 0.6, i * 400 + 300, true); }
+    g.needle(100, 0, 3300);
+    assert.strictEqual(g.now(3300), null, 'a flick of the needle is held');
+    g.needle(100, 0, 4900);
+    assert.ok(g.now(4900) > 50, 'held 1.5 s it shows');
+    // not learned while the engine runs or standing (learn false); a fit not learned yet gives no value
+    const h = new M.FastKw();
+    for (let i = 0; i < 10; i++) { h.needle(50, 0, i * 400); h.reading(5, i * 400 + 300, false); }
+    assert.strictEqual(h.fit.n, 0); assert.strictEqual(h.now(4000), null);
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/statusPowerRelativHybrid:/.test(src) && /displayActualValuePowerRelativeRecuperation/.test(src), 'the needle watched');
+    assert.ok(/fast\.reading\(kw, t2, !o && !eng && M\.isNum\(live\.speed\) && live\.speed > 1\.5/.test(src), 'learned only from own readings, rolling, engine off');
+    assert.ok(/const fk = shown && M\.isNum\(v\.kw\) \? fast\.now\(t\) : null;/.test(src), 'used only while shown and a reading is fresh');
+    const spec = JSON.parse(require('fs').readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    assert.strictEqual(spec.signals['de.bmw.infotainment.drivingexcitement.Efficiencytainment2'].statusPowerRelativHybrid, 'rs', 'read only');
+});
+
 test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
     const P = require(path.join(APP, 'pages'));
     assert.deepStrictEqual(P.useIn('metric', 16), { value: 16, unit: 'kWh/100 km' });
