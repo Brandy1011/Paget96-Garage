@@ -36,6 +36,16 @@ def copy_over(src, dst):
         shutil.copy(src, dst)
 
 
+def room(spec_path, extra):
+    """The emulator's copy of an app carries every pack: its maxDiskUsage grows by them, twice over, so kit/tools/build.py's
+    install check passes (the copy is never installed; the app's own app.json keeps its limit)."""
+    spec = json.load(open(spec_path, encoding='utf-8'))
+    spec['maxDiskUsage'] = int(spec.get('maxDiskUsage', 20971520)) + 2 * extra
+    with open(spec_path, 'w', encoding='utf-8') as f:
+        json.dump(spec, f, indent=2, ensure_ascii=False)
+        f.write('\n')
+
+
 def setup(upstream, emu):
     if os.path.exists(emu):
         shutil.rmtree(emu)
@@ -52,9 +62,13 @@ def setup(upstream, emu):
         shutil.copytree(os.path.join(ROOT, 'apps', app_id), app, ignore=shutil.ignore_patterns('README.md'))
         for name, as_name in LIB.items():
             shutil.copy(os.path.join(ROOT, 'lib', name), os.path.join(app, as_name))
+        packs = 0
         for pack in PACKS:
             if os.path.isfile(pack):
                 shutil.copy(pack, app)
+                packs += os.path.getsize(pack)
+        if packs:
+            room(os.path.join(app, 'app.json'), packs)
     os.makedirs(os.path.join(emu, 'oap-sdk'))
     open(os.path.join(emu, 'oap-sdk', 'index.js'), 'w').write('module.exports = {};\n')
     open(os.path.join(emu, 'oap-sdk', 'package.json'), 'w').write('{"name": "oap-sdk", "version": "0.0.0"}\n')
