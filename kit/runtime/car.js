@@ -7,6 +7,7 @@
  *   car.setRedline(rpm) -> the demo drive revs to this rpm (default 7000)
  *   car.data()      -> { rpm, speed, gLong, gLat, coolant, oil, gear, torque, demo }
  *   car.onSample(fn)-> fn(data, tMs) on every new speed/rpm/accel sample (also in demo, 20 Hz)
+ *   car.onEngineStart(fn) -> fn('first' | 'restart') at each engine start (enginestart.js), never in demo
  *
  * data().gear: the gearbox's own; without one, the cluster's (group 'clusterGear', then group 'clusterDisplay' or
  * car.displayGear(v): a manual), the app's gearSource(), and
@@ -147,7 +148,11 @@ class Car {
         // a field the car sends as null, nothing or a plain value has no struct to read: the reader sees an empty one
         const add = (iface, field, fn) => { (watches[iface] = watches[iface] || {})[field] = fn; };
         const S = (fn) => (v) => fn(v !== null && typeof v === 'object' ? v : {});
-        if (groups.includes('rpm')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', S((v) => put('rpm', engineRpm(sc('rpm', v.actualValueRPMEngineCrankshaft)), true)));
+        if (groups.includes('rpm')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', S((v) => {
+            const r = engineRpm(sc('rpm', v.actualValueRPMEngineCrankshaft));
+            put('rpm', r, true);
+            if (this.engineStart) this.engineStart.feed(r, this.live.speed);
+        }));
         if (groups.includes('temps')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', S((v) => { put('coolant', sc('temp', v.temperatureEngineDrive)); put('oil', sc('oilTemp', v.temperatureEngineOilDrive)); }));
         if (groups.includes('speed')) add('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', S((v) => put('speed', sc('speed', v.speedVehicleCentreOfGravity), true)));
         if (groups.includes('accel')) {
@@ -299,6 +304,17 @@ class Car {
 
     /** fn(data, tMs) per sample; fn.reset() (optional) when the source switches live<->demo. */
     onSample(fn, reset) { this.listeners.push({ fn, reset }); }
+    /**
+     * fn(kind) at each engine start the car's own engine speed shows (enginestart.js, T713): 'first' for the first of a
+     * trip (off 3 min or more, or an off not seen), 'restart' within 3 min or while moving. Never in demo, never for an
+     * engine already running when the app started. Needs the group 'rpm' (and 'speed' to tell a hybrid's engine coming
+     * in while moving). car.engineStartKind() -> the last start's kind, or null.
+     */
+    onEngineStart(fn) {
+        if (!this.engineStart) this.engineStart = new (require('./enginestart').EngineStart)(this.ctx.spec && this.ctx.spec.id);
+        this.engineStart.on(fn);
+    }
+    engineStartKind() { return this.engineStart ? this.engineStart.last : null; }
     /** Re-read every watched field that has a getter, once: a standing car notifies nothing that does not change, so a
      * check that needs fresh values (Datalog's xDrive gates) asks for them (F275). Each value keeps its own time (at). */
     refresh() { (this.subs || []).forEach((s) => { if (s && typeof s.refresh === 'function') try { s.refresh(); } catch (e) { /* the next one */ } }); }
