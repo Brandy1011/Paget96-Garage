@@ -20,6 +20,7 @@
  *   sheet(pull) -> { rpm, torque, power (corrected), peakPower: { v, rpm }, peakTorque: { v, rpm } }
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const M = require('./maths');
 
 const HP = 7120.9;           // Nm x rpm / HP = mechanical hp (745.7 W)
@@ -193,7 +194,7 @@ class PullLog {
             t: p.t, v: p.v, grade: p.grade !== null ? p.grade : p.slope.grade(), gradeFrom: p.grade !== null ? 'before' : p.slope.grade() !== null ? 'pull' : null, outside: typeof p.outside === 'number' ? p.outside : null, kPa: typeof p.kPa === 'number' ? p.kPa : null };
         this.pulls.push(pull);
         if (this.pulls.length > KEEP) this.pulls.splice(0, this.pulls.length - KEEP);
-        if (this.file) { try { fs.writeFileSync(this.file, JSON.stringify({ v: 1, pulls: this.pulls })); } catch (e) { if (this.o.log) this.o.log.warn('dyno: ' + e.message); } }
+        if (this.file) { try { SV.saver.write(this.file, JSON.stringify({ v: 1, pulls: this.pulls })); } catch (e) { if (this.o.log) this.o.log.warn('dyno: ' + e.message); } }
         if (this.o.onPull) this.o.onPull(pull);
     }
 }

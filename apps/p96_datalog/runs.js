@@ -29,6 +29,7 @@
  * A run whose speed stops coming for 3 s ends there (the link went quiet): what it reached by then is kept (T423).
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const M = require('./maths');
 function kit(name) {
     try { return require('./kit/' + name); }                                       // inside a built app
@@ -222,7 +223,7 @@ class RunLog {
 
     save() {
         if (!this.file) return;
-        try { fs.writeFileSync(this.file, JSON.stringify({ v: 1, runs: this.runs })); }
+        try { SV.saver.write(this.file, JSON.stringify({ v: 1, runs: this.runs })); }
         catch (e) { if (this.o.log) this.o.log.warn('runs: ' + e.message); }
     }
 

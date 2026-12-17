@@ -294,6 +294,12 @@ mgu.run({
             stop: () => { cap.stop(); if (capTimer) { clearInterval(capTimer); capTimer = null; } },
             view: () => cap.view(Date.now()),
         };
+        /* ---------- Datalog's files (saver.js, T700, I364): never written while a measurement runs or may begin ---------- */
+        const SV = require('./saver');
+        SV.saver.hold(() => m.busy() || cap.state === 'running', log);
+        setInterval(safe('save', () => { SV.saver.tick(Date.now()); }), 1000);
+        // at the end (a stop from the kit or SIGTERM both end in process 'exit'): what waits is written then
+        process.on('exit', safe('save at end', () => { SV.saver.flush(); }));
         ui.onVisible(safe('screen', (name, v) => {
             if (name !== SCREEN) return;
             shown = !!v;

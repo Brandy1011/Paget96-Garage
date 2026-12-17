@@ -20,6 +20,7 @@
  * Node 8. Only numbers, no car and no screen in here. No position is kept.
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const M = require('./maths');
 
 const MAX_MS = 15000;          // a stop slower than this from the start speed is not a brake test
@@ -82,7 +83,7 @@ class BrakeLog {
         this.stops.push(s);
         while (this.stops.length > KEEP) this.stops.shift();
         if (this.o.onStop) this.o.onStop(s);
-        if (this.o.file) { try { fs.writeFileSync(this.o.file, JSON.stringify({ v: 1, stops: this.stops })); } catch (e) { if (this.o.log) this.o.log.warn('brakes: ' + e.message); } }
+        if (this.o.file) { try { SV.saver.write(this.o.file, JSON.stringify({ v: 1, stops: this.stops })); } catch (e) { if (this.o.log) this.o.log.warn('brakes: ' + e.message); } }
     }
     /** The shortest stop (by distance) from a start speed (km/h, matched within 1 km/h), or null. */
     best(from, limit) {

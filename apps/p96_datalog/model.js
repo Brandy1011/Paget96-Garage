@@ -23,6 +23,7 @@
  *   m.ui                        page, view ('main' | 'help' | 'settings'), help topic, Log and Compare choices
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const path = require('path');
 const M = require('./maths');
 const { RunLog } = require('./runs');
@@ -113,7 +114,7 @@ class Model {
             keep: () => !this.isDemo(),
             save: (list) => {
                 if (!startsFile) return;
-                try { fs.writeFileSync(startsFile, JSON.stringify({ v: 1, starts: list })); }
+                try { SV.saver.write(startsFile, JSON.stringify({ v: 1, starts: list })); }
                 catch (e) { if (this.o.log) this.o.log.warn('starts: ' + e.message); }
             },
         });
@@ -222,7 +223,7 @@ class Model {
         if (!this.carFile) return;
         const r = this.peak.real;
         this.peakSaved = { target: r.target, boost: r.boost };
-        try { fs.writeFileSync(this.carFile, JSON.stringify({ v: 1, seen: Object.keys(this.seen), scales: { boostTarget: r.target, boost: r.boost }, slide: this.realSlide ? this.realSlide.learned() : undefined })); } catch (e) { if (this.o.log) this.o.log.warn('car: ' + e.message); }
+        try { SV.saver.write(this.carFile, JSON.stringify({ v: 1, seen: Object.keys(this.seen), scales: { boostTarget: r.target, boost: r.boost }, slide: this.realSlide ? this.realSlide.learned() : undefined }), { learned: true }); } catch (e) { if (this.o.log) this.o.log.warn('car: ' + e.message); }
     }
     /** The highest boost target and boost so far: the car's (kept in datalog_car.json) or the demo's. */
     _peak() {
@@ -341,7 +342,7 @@ class Model {
         bn.feed(Object.assign({ t: t }, this.v));
         if (bn === this.realLimits && bn.pulls.length !== this.limitsN) {
             this.limitsN = bn.pulls.length;
-            if (this.limitsFile) { try { fs.writeFileSync(this.limitsFile, JSON.stringify({ v: 1, pulls: bn.saved() })); } catch (e) { if (this.o.log) this.o.log.warn('limits: ' + e.message); } }
+            if (this.limitsFile) { try { SV.saver.write(this.limitsFile, JSON.stringify({ v: 1, pulls: bn.saved() })); } catch (e) { if (this.o.log) this.o.log.warn('limits: ' + e.message); } }
         }
     }
     /**
@@ -355,6 +356,17 @@ class Model {
         return best || this.dyno().last;
     }
 
+    /**
+     * True while a measurement runs or may begin (T700, I364): a run timed or waiting at a standstill, a dyno pull, a
+     * lap, a braking or a rolling pull going on, or the pedal at 60 % or more. Datalog's files wait for it (saver.js).
+     */
+    busy() {
+        if (this.isDemo()) return false;
+        const st = this.real.state, n = (o) => !!o && Object.keys(o).length > 0;
+        return st === 'ready' || st === 'run' || !!this.realDyno.cur || !!this.realLaps.cur ||
+            n(this.realBrakes.tries) || n(this.realRolls.tries) || (typeof this.pedalNow === 'number' && this.pedalNow >= 60);
+    }
+
     /** A speed / rpm sample from the car: times the run and the dyno pulls (ignored while the demo runs). */
     carSample(t, d) {
         if (this.isDemo()) return;
@@ -364,6 +376,7 @@ class Model {
         this.realBrakes.sample(t, d.speed, d.gLong);
         // the pedal: the engine unit's while it is read, else the car's own on the bus (d.pedalBus)
         const pedal = typeof d.pedal === 'number' ? d.pedal : d.pedalBus;
+        this.pedalNow = typeof pedal === 'number' && isFinite(pedal) ? pedal : null;
         this.realRolls.sample(t, d.speed, pedal, d.gLong);
         // only a gear the car names: one guessed from revs and speed would time a drop in revs as a shift (I323)
         this.realShifts.feed(t, { rpm: d.rpm, speed: d.speed, gear: d.gearGuessed ? null : d.gear, torque: d.torque, pedal: pedal, gLong: d.gLong, gearbox: d.gearbox, oil: d.oil, mode: d.mode });
@@ -528,8 +541,8 @@ class Model {
         this.slideCalm = calm ? (this.slideCalm || t) : 0;
         if (this.slideDue && !s.live && ((this.slideCalm && t - this.slideCalm >= 2000) || t - this.slideDue >= 60000)) {
             this.slideDue = 0;
-            if (this.slidesFile) { try { fs.writeFileSync(this.slidesFile, JSON.stringify({ v: 1, slides: s.list })); } catch (e) { if (this.o.log) this.o.log.warn('slides: ' + e.message); } }
-            if (this.tapesFile) { try { fs.writeFileSync(this.tapesFile, JSON.stringify({ v: 1, tapes: s.tapes })); } catch (e) { if (this.o.log) this.o.log.warn('slide tapes: ' + e.message); } }
+            if (this.slidesFile) { try { SV.saver.write(this.slidesFile, JSON.stringify({ v: 1, slides: s.list })); } catch (e) { if (this.o.log) this.o.log.warn('slides: ' + e.message); } }
+            if (this.tapesFile) { try { SV.saver.write(this.tapesFile, JSON.stringify({ v: 1, tapes: s.tapes })); } catch (e) { if (this.o.log) this.o.log.warn('slide tapes: ' + e.message); } }
         }
         // the directions settle once; the wheels' scale and the steering ratio are written again only when one moved by 1 % or more
         const was = JSON.parse(this.slideKept), is = s.learned();

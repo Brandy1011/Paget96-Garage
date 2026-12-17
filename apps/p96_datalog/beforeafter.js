@@ -23,6 +23,7 @@
  * Node 8. Only times and numbers, no car and no screen in here.
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 
 const START_KMH = 5, RUN_RPM = 300, OFF_MS = 120000, MIN_MOVE_MS = 180000, KEEP = 30, MARKS = 10;
 const PRESS_MS = 5000, BEFORE_N = 5, BEFORE_MIN = 3, AFTER_N = 5, OPEN_SAVE_MS = 300000, STEP_MAX = 1000;
@@ -171,10 +172,8 @@ class DriveLog {
     _save() {
         if (!this.o.file) return;
         this.savedAt = this.lastT || 0;
-        const tmp = this.o.file + '.tmp';
         try {
-            fs.writeFileSync(tmp, JSON.stringify({ v: 1, drives: this.drives, marks: this.marks, open: this._record(this.cur) }));
-            fs.renameSync(tmp, this.o.file);
+            SV.saver.write(this.o.file, JSON.stringify({ v: 1, drives: this.drives, marks: this.marks, open: this._record(this.cur) }), { whole: true });
         } catch (e) { if (this.o.log) this.o.log.warn('drives: ' + e.message); }
     }
 }

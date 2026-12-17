@@ -21,6 +21,7 @@
  * Node 8. Only numbers, no car and no screen in here. No position is kept.
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const M = require('./maths');
 
 const MAX_MS = 30000;          // a pull slower than this through a window is not a rolling time
@@ -83,7 +84,7 @@ class RollLog {
         this.times.push(s);
         while (this.times.length > KEEP) this.times.shift();
         if (this.o.onTime) this.o.onTime(s);
-        if (this.o.file) { try { fs.writeFileSync(this.o.file, JSON.stringify({ v: 1, times: this.times })); } catch (e) { if (this.o.log) this.o.log.warn('rolling: ' + e.message); } }
+        if (this.o.file) { try { SV.saver.write(this.o.file, JSON.stringify({ v: 1, times: this.times })); } catch (e) { if (this.o.log) this.o.log.warn('rolling: ' + e.message); } }
     }
     /** The quickest pull through a window (km/h, each end matched within 1 km/h), or null. */
     best(from, to, limit) {

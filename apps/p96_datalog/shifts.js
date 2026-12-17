@@ -30,6 +30,7 @@
  * Node 8. Only numbers, no car and no screen in here. No position is kept.
  */
 const fs = require('fs');
+const SV = require('./saver');   // never written while a measurement runs (T700)
 const { modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
 
 const LOAD_NM = 150, LOAD_G = 0.08;        // under load
@@ -201,7 +202,7 @@ class ShiftLog {
     _save(t) {
         this.dirty = false; this.savedT = t;
         if (!this.o.file) return;
-        try { fs.writeFileSync(this.o.file, JSON.stringify({ v: 1, ratio: this.ratio, ratioN: this.ratioN, ups: this.ups, kick: this.kick, pull: this.pull, tqMax: this.tqMax })); } catch (e) { if (this.o.log) this.o.log.warn('shifts: ' + e.message); }
+        try { SV.saver.write(this.o.file, JSON.stringify({ v: 1, ratio: this.ratio, ratioN: this.ratioN, ups: this.ups, kick: this.kick, pull: this.pull, tqMax: this.tqMax }), { learned: true }); } catch (e) { if (this.o.log) this.o.log.warn('shifts: ' + e.message); }
     }
 
     /** What the Shifts page shows. gearboxNow: the gearbox oil now (°C) or null. */
