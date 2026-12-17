@@ -30,7 +30,7 @@ const { listSheet } = require('./sheet');
 const qrLogSheet = (o) => require('./qrlog').qrLogSheet(o);
 const { SafeBoot, settingNamed } = require('./safeboot');
 const { Panic } = require('./panic');
-const { entryOpener } = require('./entry');
+const { entryOpener, entryRoles, entryPress } = require('./entry');
 const kitpages = require('./kitpages');
 const { gcPacer } = require('./gcpace');
 
@@ -923,6 +923,7 @@ async function runInner(impl) {
     widget.onChange(tellShown);
     let initDone = null;
     const initialized = new Promise((res) => { initDone = res; });
+    const entryHandlers = {};
     const ctx = {
         app, ui, settings, log, spec: SPEC, dataDir: DATA_DIR, display, widget, background,
         /**
@@ -956,6 +957,11 @@ async function runInner(impl) {
         onTab(fn) { display.onTab = fn; },
         /** onTap(fn): fn(x, y) for a tap on the page (app drawing px), where the kit runs the screen. */
         onTap(fn) { display.onTap = fn; },
+        /**
+         * onEntry(name, fn): fn(reason) when the app.json entry of that name is pressed (T219). An entry with map: false
+         * gets only fn (the screen stays shut; without fn it opens the app); any other entry opens the app, then fn.
+         */
+        onEntry(name, fn) { entryHandlers[name] = fn; },
         /**
          * onTouch(fn): fn(phase, x, y) (1 down, 2 move, 3 up; app drawing px) where the kit runs the screen; true on the
          * down takes the whole gesture (its moves and its up come to fn, no tap or scroll follows), else the kit has it.
@@ -1099,9 +1105,11 @@ async function runInner(impl) {
         entryUuids = ((appDesc.application && appDesc.application.entryPoints) || []).map((e) => e.uuid);
     } catch (e) { log.warn('no rhmiData/application.json: ' + e); }
     const mainState = ui.comp(mainName);
+    // app.json "entries" (T219): a tile marked map: false does its job without the app's screen, so it is not mapped
+    const roles = entryRoles(entryUuids, SPEC.entries);
     // (asked now, not waited for: the screens and the app start go on meanwhile, a tap waits for its own)
     const mapped = {};
-    entryUuids.forEach((uuid) => {
+    roles.map.forEach((uuid) => {
         mapped[uuid] = ui.rhmi.mapEntryState(uuid, mainState)
             .then(() => { mapped[uuid] = true; log.info('mapped entry ' + uuid + ' -> ' + mainName + ' (' + upMs() + ' ms)'); })
             .catch((e) => { mapped[uuid] = false; log.error('map entry state', e); });
@@ -1123,9 +1131,10 @@ async function runInner(impl) {
     });
     // a tap on the home-screen widget opens the app
     widget.onTap(() => { if (entryUuids[0]) openEntry(entryUuids[0]); });
+    const press = entryPress(roles, entryHandlers, openEntry, log);
     app.on('entryPointExecute', (uuid, reason, name) => {
         log.info('entry point ' + name + ' (' + reason + ')');
-        openEntry(uuid);
+        press(uuid, reason);
     });
 
     // safe mode: the kit's page in the app's place (the first canvas screen), its actions also at the settings' top
@@ -1201,7 +1210,7 @@ async function runInner(impl) {
     // launched by a tile tap / bookmark: the execute event came before we
     // listened, so open the screen ourselves (M Laptimer does the same)
     const lastEntry = app.getLastExecutedEntryPointUuid && app.getLastExecutedEntryPointUuid();
-    if (lastEntry && ['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0) openEntry(lastEntry, 6);
+    if (lastEntry && ['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0) press(lastEntry, 'start', 6);
     process.on('unhandledRejection', (e) => log.error('unhandled', e));
     return ctx;
 }

@@ -55,4 +55,42 @@ function entryOpener(o) {
     return open;
 }
 
-module.exports = { entryOpener, refused };
+/**
+ * The app's tiles by role (T219, I159). uuids: the package's entry points, the app's own tile first; entries: app-spec.json
+ * "entries" ({name, uuid, map}). Returns map: the uuids mapped to the main screen (the app's own tile and every entry not
+ * marked map: false), and name: uuid to the entry's name (the app's own tile has none). A uuid not in entries opens the
+ * app as before.
+ */
+function entryRoles(uuids, entries) {
+    const byUuid = {};
+    (Array.isArray(entries) ? entries : []).forEach((e) => { if (e && e.uuid && e.name) byUuid[e.uuid] = e; });
+    const map = [], name = {};
+    (uuids || []).forEach((uuid) => {
+        const e = byUuid[uuid];
+        if (e) name[uuid] = e.name;
+        if (!e || e.map !== false) map.push(uuid);
+    });
+    return { map, name };
+}
+
+/**
+ * A press of a tile (T219): an entry with map: false goes to its handler only (the app's screen stays shut), one
+ * without a handler opens the app instead, so a tile never does nothing; every other tile opens the app, and an
+ * entry's handler, when there is one, is told after. handlers: name to fn(reason); open(uuid, tries) opens the app.
+ */
+function entryPress(roles, handlers, open, log) {
+    log = log || { info() {}, warn() {}, error() {} };
+    return (uuid, reason, tries) => {
+        const name = roles.name[uuid];
+        const fn = name && handlers[name];
+        const mapped = roles.map.indexOf(uuid) >= 0;
+        const call = () => { try { return fn(reason); } catch (e) { log.error('entry ' + name, e); return null; } };
+        if (name && !mapped) {
+            if (fn) return Promise.resolve(call());
+            log.warn('entry ' + name + ' has no handler (ctx.onEntry), opening the app');
+        }
+        return Promise.resolve(open(uuid, tries)).then(() => (fn && mapped ? call() : null));
+    };
+}
+
+module.exports = { entryOpener, refused, entryRoles, entryPress };

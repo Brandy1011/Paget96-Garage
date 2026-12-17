@@ -14,6 +14,7 @@
     "kit/tools/oapgen",
     "kit/tools/make_icon.js",
     "kit/tools/emu.js",
+    "kit/tools/hu-stub.js",
     "kit/emu/web/emu-app.js",
     "kit/emu/web/emu.css",
     "kit/emu/web/index.html"
