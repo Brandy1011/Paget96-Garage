@@ -64,7 +64,8 @@ const file = path.join(dir, 'datalog_dyno.json');
     assert(!/\((\+|-)\d+\)|\(same\)/.test(r.all), 'no gain without a baseline');
     m.togglePin(old);
     r = draw(1920, 720);
-    assert(/hp @ [\d ]+ \(\+\d+\)/.test(r.all) && /Nm @ [\d ]+ \(\+20\)/.test(r.all), 'the gain at the peaks: ' + r.all);
+    // Power on Match speed: kW with km/h (T221)
+    assert(/kW @ [\d ]+ \(\+\d+\)/.test(r.all) && /Nm @ [\d ]+ \(\+20\)/.test(r.all), 'the gain at the peaks: ' + r.all);
     draw(1440, 540);
     // a full screen (more height) has room in the Now card to name the faint curves
     const UI = require(path.join(ROOT, 'lib', 'ui')), hh = UI.hh;

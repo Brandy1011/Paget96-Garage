@@ -226,7 +226,7 @@ DSC button always works, and every new start begins with DSC on.
   Not tried on a car yet, and only for a closed road or a track.
 - Speed of each wheel: the car does not say in which unit it sends it, so the scale is learned on a straight against the
   car's own speed. Until then, and on a car that does not send it, the tile shows nothing.
-- Power at the engine: the engine's torque times its speed, shown in hp and kW. It is not the power at the wheels.
+- Power at the engine: the engine's torque times its speed, shown in the Power choice with the other unit beside it. It is not the power at the wheels.
 - Times start when the car moves (0.5 km/h), so the reaction (throttle to moving) is shown on its own. Crossing
   moments are worked out between speed samples, so they do not depend on how often the car sends speed.
 - Weather correction: SAE J1349 from the intake air temperature and the outside pressure at the launch, as dry air.
@@ -284,6 +284,10 @@ DSC button always works, and every new start begins with DSC on.
   wakes; nothing is given up as "not on this car" while it says nothing.
 - Units (Metric, Metric with psi, Mph with °C, Imperial) are one setting shared with the other Garage apps (`lib/units.js`); a
   change in Health reaches Datalog within 30 s, and the other way round.
+- Power (Match speed, hp or kW), Pressure (Match units, bar, psi or kPa), Torque (Match units, Nm or lb-ft) and Mixture
+  (Lambda or AFR) sit beside Units and are shared the same way. Match speed shows kW with km/h and hp with mph. AFR uses the
+  fuel's own ratio: 14.7 for petrol, toward 9.0 with the ethanol share the engine reports, 14.5 for a diesel. Saved runs keep
+  Nm, bar and lambda; only the screen converts.
 - The exhaust gas temperature is the engine unit's model, not a sensor, and not every engine has it.
 - The wastegate position is the engine unit's own reading of its electric actuator; engines with a vacuum wastegate
   do not report one, and the engine unit gives no wastegate target to compare with.

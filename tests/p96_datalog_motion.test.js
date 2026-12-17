@@ -89,15 +89,16 @@ function drive(opts) {
         return { out: out, targets: targets };
     };
     let d = draw(1920, 720);
-    assert(d.out.some((s) => /motion \d+ hp, tap/.test(s)), 'the engine sheet names the motion figure: ' + d.out.join(' | '));
+    // Power on Match speed: kW with km/h (T221)
+    assert(d.out.some((s) => /motion \d+ kW, tap/.test(s)), 'the engine sheet names the motion figure: ' + d.out.join(' | '));
     m.ui.dynoSrc = 'motion';
     d = draw(1920, 720);
-    assert(d.out.some((s) => /hp at the wheels, \d+ % under it, tap: engine unit/.test(s)), 'the sheet from the motion, the wheel figure: ' + d.out.join(' | '));
+    assert(d.out.some((s) => /kW at the wheels, \d+ % under it, tap: engine unit/.test(s)), 'the sheet from the motion, the wheel figure: ' + d.out.join(' | '));
     draw(1440, 540);
     vals.carMass = 0;
     m.ui.dynoSrc = 'motion';
     d = draw(1920, 720);
-    assert(!d.out.some((s) => /hp at the wheels|motion \d+ hp/i.test(s)), 'no weight: the engine unit\'s sheet');
+    assert(!d.out.some((s) => /(hp|kW) at the wheels|motion \d+ (hp|kW)/i.test(s)), 'no weight: the engine unit\'s sheet');
     console.log('ok   Settings rows, the Dyno page switches between the two curves, fits (T125)');
 }
 process.exit(0);
