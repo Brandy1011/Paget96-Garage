@@ -24,7 +24,7 @@ const CarMap = require('./carmap');   // the car's broadcast fields to values, e
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { Model } = require('./model');
 const { clockWatch, BoostGate } = require('./maths');
-const { DmeReader, Bank2Reader } = require('./dme');
+const { DmeReader, Bank2Reader, ECU: DME_ECU } = require('./dme');
 const Live = require('./garage_live');     // values that keep coming, units that went quiet (T51)
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();   // what the car sends on its own (F109)
 const fs = require('fs');
@@ -253,6 +253,13 @@ mgu.run({
                 .then(() => { L.gearbox = gearOil.sure(Date.now()); });
         }), 1000);
         const dmeOff = () => { if (dme) dme.stop(); if (bank2) bank2.stop(); };
+        // the Engine page (T321): each value with its bytes or why none came, and the link's state; never saved
+        m.engineView = () => {
+            if (m.isDemo()) return { state: 'DEMO', rows: [] };
+            if (!dme) return { state: 'WAITING', rows: [] };
+            const rows = dme.details(), now = Date.now();
+            return { state: dmeUnits.answering(DME_ECU, now) ? 'LIVE' : rows.some((r) => r.why !== 'reading') ? 'NO ANSWER' : 'WAITING', rows: rows };
+        };
         ui.onVisible(safe('screen', (name, v) => {
             if (name !== SCREEN) return;
             shown = !!v;

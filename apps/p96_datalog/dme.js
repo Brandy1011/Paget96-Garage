@@ -167,6 +167,37 @@ class DmeReader {
         // unit that sleeps when Datalog opens (ignition on, engine off) is asked again until it wakes, never given up
         this.units = this.o.units || new Live.Units();
         this.stats = newStats();     // the requests sent and what came back, for Send a report (selftest.js)
+        this.detail = {};            // DID -> the last request's word on it, for the Engine page (T321, note)
+    }
+    /**
+     * What the last request that asked them said of identifiers keys (the Engine page, T321): the data bytes and the
+     * value they make (null when out of range or a no value code), or why none came: 'no answer' (nothing in time),
+     * 'busy' (7F xx 21 or 78), 'refused' (7F with its code), 'left out' (a positive reply without it). via names an
+     * OBD PID when the value came from there. Kept in memory only, never saved or sent.
+     */
+    note(keys, uds, got, raws, via) {
+        const at = Date.now();
+        keys.forEach((k) => {
+            const name = DIDS[k].name, e = { at: at, via: via || null };
+            if (raws && raws[k]) { e.raw = raws[k]; e.value = ok(name, got[k]) ? got[k] : null; e.why = e.value == null ? 'out of range' : null; }
+            else if (!Array.isArray(uds) || !uds.length) e.why = 'no answer';
+            else if (uds[0] === 0x7F) { e.code = uds[2]; e.why = uds[2] === 0x21 || uds[2] === 0x78 ? 'busy' : 'refused'; }
+            else e.why = 'left out';
+            this.detail[k] = e;
+        });
+    }
+    /**
+     * Every identifier of DIDS in order, for the Engine page: { id, name, value, raw [bytes] or null, via, why, code }.
+     * why: null (a value), 'reading' (not asked yet), 'not on this car' (asked on its own SINGLE_TRIES times while the
+     * unit answered, never given), or the last request's word (note).
+     */
+    details() {
+        return Object.keys(DIDS).map((k) => {
+            const d = DIDS[k], e = this.detail[k] || null;
+            let why = e ? e.why : 'reading';
+            if (why && this.givenUp(d.name)) why = 'not on this car';
+            return { id: k, name: d.name, value: e && e.raw ? e.value : null, raw: e && e.raw ? e.raw : null, via: e ? e.via : null, why: why, code: e && e.code != null ? e.code : null };
+        });
     }
     /** One request to the engine unit, its answer noted (null when none came). */
     async ask(fn) {
@@ -204,7 +235,9 @@ class DmeReader {
                 try {
                     const uds = await this.ask(() => this.link.readMany(ECU, asked.map((k) => parseInt(k, 16)), 1500));
                     if (!this.on || gen !== this.gen) return;
-                    got = M.parseMulti(uds, DIDS);
+                    const raws = {};
+                    got = M.parseMulti(uds, DIDS, raws);
+                    this.note(asked, uds, got, raws);
                     // refused, or not one value in it twice in a row: this unit takes one identifier a request
                     // (MULTI_FAILS in a row: a single refusal may be another app's, every app sees every unit's replies, F111)
                     if (uds && Object.keys(got).length) { this.multi = true; this.multiFails = 0; }
@@ -219,7 +252,9 @@ class DmeReader {
                 for (const one of k === '4A2D' ? [k] : ['4A2D', k]) {
                     const uds = await this.ask(() => this.link.read(ECU, parseInt(one, 16), 1500)).catch(() => null);
                     if (!this.on || gen !== this.gen) return;
-                    Object.assign(got, M.parseMulti(uds, { [one]: DIDS[one] }));
+                    const raws = {}, g1 = M.parseMulti(uds, { [one]: DIDS[one] }, raws);
+                    this.note([one], uds, g1, raws);
+                    Object.assign(got, g1);
                 }
                 // the others as last read, but only while the unit answers (else they would never turn old, lib/live.js)
                 if (Object.keys(got).length) keys.forEach((x) => { if (!(x in got) && x !== k && x !== '4A2D' && x in this.lastRaw) got[x] = this.lastRaw[x]; });
@@ -424,12 +459,16 @@ class DmeReader {
         const k = Object.keys(DIDS).filter((x) => DIDS[x].name === name)[0];
         try {
             const uds = await this.ask(() => this.link.read(ECU, parseInt(k, 16), 1500));
-            const one = M.parseMulti(uds, { [k]: DIDS[k] })[k];
+            const raws = {}, got = M.parseMulti(uds, { [k]: DIDS[k] }, raws), one = got[k];
+            this.note([k], uds, got, raws);
             if (ok(name, one)) return one;
             const o = OBD[name];
             if (!o || !this.link.physical) return null;
             const r = await this.ask(() => this.link.physical(ECU, 0x01, [parseInt(o.obd, 16)], 1500, (u) => (u[0] === 0x41 && u[1] === parseInt(o.obd, 16)) || (u[0] === 0x7F && u[1] === 0x01)));
-            return obdValue(o, r);
+            const x = obdValue(o, r);
+            // the OBD value stands in for the identifier on the Engine page, with its own bytes (T321)
+            if (x != null) this.note([k], r, { [k]: x }, { [k]: Array.prototype.slice.call(r, 2, 2 + o.bytes) }, 'OBD ' + o.obd);
+            return x;
         } catch (e) { return null; }
     }
 }

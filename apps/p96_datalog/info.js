@@ -16,6 +16,17 @@ const FM = require('./fuelmix');
 const THERMO = (kind, unit) => A.thermoArt(M.ZONES[kind], unit || '°C', M.ZONES[kind].cold != null ? ['warming', 'ready', 'warm', 'too hot'] : ['', 'cool', 'warm', 'too hot']);
 
 const INFO = {
+    engineUnit: {
+        label: 'Engine', title: 'What the engine unit answers, value by value', draw: A.logArt,
+        text: 'Every value Datalog asks the engine unit for, with its identifier, the value it makes and the bytes that ' +
+            'came back, so a number that looks wrong can be checked against the raw answer.\n\n' +
+            'A value without bytes says why: still reading, no answer in time, busy, refused (with the unit\'s code), ' +
+            'left out of the answer, out of range or a no value code, or not on this car (asked on its own three times ' +
+            'while the unit answered other reads). OBD 0B and the like: the value came from the standard OBD read instead.\n\n' +
+            'The chip says the link: LIVE while the unit answers, NO ANSWER when it went quiet, WAITING before the first ' +
+            'read, DEMO in the demo (nothing is read then).',
+        note: 'Read only. Kept on screen only: nothing of it is saved or sent.',
+    },
     clips: {
         label: 'Clips', title: 'The last minute, saved when it mattered', draw: A.logArt,
         text: 'With Clip recording on (Settings), Datalog keeps the last minute of driving in memory: speed, revs, the g ' +

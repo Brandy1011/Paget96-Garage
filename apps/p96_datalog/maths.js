@@ -244,8 +244,10 @@ const wastegateState = (w) => (typeof w !== 'number' || !isFinite(w) ? '--' : w 
  * The values in a positive reply to 22 with several identifiers (62 <DID> <data> <DID> <data> ...).
  * defs: { 'DID hex': { bytes, factor, offset, signed } }. Returns { 'DID hex': value }; an identifier the reply
  * left out is missing. Stops at an identifier it has no definition for (its length is unknown).
+ * raws, when given, gets each identifier's data bytes as they came ({ 'DID hex': [bytes] }), also for a no value code
+ * (the Engine page, T321).
  */
-function parseMulti(uds, defs) {
+function parseMulti(uds, defs, raws) {
     const out = {};
     if (!uds || uds[0] !== 0x62) return out;
     let i = 1;
@@ -257,6 +259,7 @@ function parseMulti(uds, defs) {
         if (i + 2 + n > uds.length) break;
         let raw = 0;
         for (let k = 0; k < n; k++) raw = raw * 256 + uds[i + 2 + k];
+        if (raws) raws[key] = Array.prototype.slice.call(uds, i + 2, i + 2 + n);
         if (d.signed && raw >= Math.pow(2, 8 * n - 1)) raw -= Math.pow(2, 8 * n);
         if (!(d.invalid != null && raw === d.invalid)) out[key] = raw * (d.factor == null ? 1 : d.factor) + (d.offset || 0);
         i += 2 + n;

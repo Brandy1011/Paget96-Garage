@@ -33,6 +33,7 @@ const LP = require('./lapspage');
 const WR = require('./warnings');
 const BR = require('./brakes');
 const RL = require('./rolling');
+const DME = require('./dme');
 function need(local, repo) {
     try { return require(local); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require(repo); }
 }
@@ -44,7 +45,7 @@ const SB = need('./garage_shiftband', '../../lib/shiftband');
 const NAME = 'DATALOG';
 // Compare lives inside Log (owner, 2026-11-26 23:56): pick A and B in the list, compare right there
 // Warm-up second, under Now (owner, Q7 and Q8, 2026-12-02)
-const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Shifts', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Log', 'Clips']
+const TABS = ['Now', 'Warm-up', 'Cockpit', 'Runs', 'Laps', 'Lap times', 'Drift', 'Steering', 'Dyno', 'Shifts', 'Bottleneck', 'Correction', 'Tyres', 'xDrive', 'Incline', 'Boost', 'Temps', 'Fuel mix', 'Engine', 'Log', 'Clips']
     // Incline (T447) and Steering (T278) only once the menu has an icon of its own for each (ICON_OF in lib/ui.js, lane A's)
     .filter((n) => (n !== 'Incline' && n !== 'Steering') || UI.iconFor(n) !== 'list');
 /** Warm-up needs a combustion engine that reports its engine oil, its gearbox oil or its coolant. */
@@ -81,6 +82,8 @@ function tabsFor(m) {
         Shifts: () => m.has('gear') && m.has('rpm'),
         // Fuel mix (I49): a petrol engine; never a diesel, an electric car or one whose fuel is not known yet
         'Fuel mix': () => hasPetrol(m),
+        // Engine (T321): once the engine unit gave a value, or in the demo
+        Engine: () => m.isDemo() || !!(m.engineView && (m.engineView().rows || []).some((r) => r.raw)),
         // xDrive (owner 2026-12-10): only a car whose transfer case answered (xdview.js); never a rear wheel drive car
         xDrive: () => m.isDemo() || !!(m.xdv && m.xdv.view().has === true),
         // Incline (T447): only a car whose airbag unit is the one the read is known on (incline.js)
@@ -2111,9 +2114,61 @@ function dscWarning(m) {
             { label: 'I understand, turn on', kind: 'bad', run: () => { if (m.settings) m.settings.set(DS.SETTING, true, 'user'); close(); } }] };
 }
 
+/* ---------- Engine: every value the engine unit answers (T321, I245) ---------- */
+
+/** The Engine page's line per value: its label and how its number is written (dme.js DIDS names). */
+const ENGINE_ROWS = { intake: ['Intake air', 'temp'], charge: ['Charge air', 'temp'], manifold: ['Manifold, abs', 'press'], kPa: ['Outside pressure', 'kPa'],
+    boostTargetAbs: ['Boost target, abs', 'press'], torque: ['Torque', 'Nm'], pedal: ['Pedal', '%'], egt: ['Exhaust gas', 'temp'], wastegate: ['Wastegate open', '%'],
+    wgDuty: ['Wastegate duty', '%'], knock: ['Knock, pulled back', 'deg'], lambda: ['Lambda', 'lambda'], rail: ['Fuel rail', 'rail'] };
+const LINK_TINT = { LIVE: 'ok', 'NO ANSWER': 'bad', DEMO: 'warm', WAITING: 'dim' };
+const hex2 = (b) => ('0' + (b & 255).toString(16)).slice(-2).toUpperCase();
+/** One value as the page writes it, in the units set. */
+function engineValue(U, kind, v) {
+    if (!isNum(v)) return '--';
+    if (kind === 'temp') return fix(U.temp(v), 0) + ' ' + U.tempU;
+    if (kind === 'press') return fix(U.press(v), U.pressD) + ' ' + U.pressU;
+    if (kind === 'rail') return fix(U.press(v), 0) + ' ' + U.pressU;
+    if (kind === 'kPa') return fix(v, 1) + ' kPa';
+    if (kind === 'Nm') return fix(v, 0) + ' Nm';
+    if (kind === '%') return fix(v, 1) + ' %';
+    if (kind === 'deg') return fix(v, 1) + ' °';
+    return fix(v, 3);
+}
+/** The bytes that came, or the reason none did (dme.js note). */
+function engineWhy(r) {
+    if (r.raw) return r.raw.map(hex2).join(' ') + (r.why ? ', no value' : '') + (r.via ? ' (' + r.via + ')' : '');
+    if (r.why === 'refused' && r.code != null) return 'refused, code ' + hex2(r.code);
+    if (r.why === 'demo') return 'demo, nothing is read';
+    return r.why || '--';
+}
+function pageEngine(cv, m) {
+    const U = units(m), ui = m.ui, ev = (m.engineView && m.engineView()) || { state: 'WAITING', rows: [] };
+    const state = LINK_TINT[ev.state] ? ev.state : 'WAITING';
+    const rows = ev.rows && ev.rows.length ? ev.rows : Object.keys(DME.DIDS).map((k) => ({ id: k, name: DME.DIDS[k].name, raw: null, value: null, why: state === 'DEMO' ? 'demo' : 'reading' }));
+    UI.card(cv, L, T, CW, UI.hh(), 'Engine unit, value by value', { info: INFO.engineUnit, infoIcon: true });
+    const pwid = Math.ceil(cv.textWidth(state, 15, { font: 'bold' })) + 28;
+    UI.pill(cv, R - 64 - pwid, T + 14, state, LINK_TINT[state]);
+    const c1 = L + UI.pw(300), c2 = L + UI.pw(560), c3 = L + UI.pw(590), rowH = 30, y0 = T + 92;
+    const per = Math.max(1, Math.floor((UI.bottom() - 70 - y0) / rowH)), off = Math.min(ui.engOff || 0, Math.max(0, rows.length - per));
+    [['Value', L + 26], ['Identifier', c1], ['Bytes, or why none', c3]].forEach((h) => ltext(cv, h[0], h[1], T + 70, 14, C.dim));
+    rtext(cv, 'Reads', c2, T + 70, 14, C.dim);
+    rows.slice(off, off + per).forEach((r, k) => {
+        const y = y0 + k * rowH, d = ENGINE_ROWS[r.name] || [r.name, ''], has = isNum(r.value);
+        ltext(cv, d[0], L + 26, y, 17, C.text, null, c1 - L - 36);
+        ltext(cv, r.id, c1, y, 17, C.dim, null, c2 - c1 - 110);
+        rtext(cv, has ? engineValue(U, d[1], r.value) : '--', c2, y, 17, has ? C.text : C.dim, has ? 'bold' : null);
+        const bad = !r.raw && (r.why === 'refused' || r.why === 'no answer' || r.why === 'busy');
+        ltext(cv, engineWhy(r), c3, y, 16, r.raw ? C.text : bad ? C.amber : C.dim, null, R - 20 - c3);
+    });
+    const by = UI.bottom() - 58;
+    if (off > 0) UI.button(cv, L + 20, by, 'Up', () => { ui.engOff = Math.max(0, off - per); }, { key: 'dlengup' });
+    if (off + per < rows.length) UI.button(cv, R - 130, by, 'More', () => { ui.engOff = off + per; }, { key: 'dlengmore' });
+    ltext(cv, 'Read only, on screen only.', L + 160, by + 30, 15, C.dim, null, R - 160 - L - 160);
+}
+
 /* ---------- one frame ---------- */
 
-const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Shifts: pageShifts, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Log: pageLog, Compare: pageCompare, Clips: pageClips };
+const PAGES = { Now: pageNow, 'Warm-up': pageWarmup, Cockpit: pageCockpit, Runs: pageRuns, Laps: pageLaps, 'Lap times': pageLapTimes, Drift: pageDrift, Steering: pageSteering, Dyno: pageDyno, Shifts: pageShifts, Bottleneck: pageBottleneck, Correction: pageCorrection, Tyres: pageTyres, xDrive: pageXdrive, Incline: pageIncline, Boost: pageBoost, Temps: pageTemps, 'Fuel mix': pageFuel, Engine: pageEngine, Log: pageLog, Compare: pageCompare, Clips: pageClips };
 
 /** Draw one frame of what model.ui shows. t: seconds (the animations). */
 function draw(cv, m, t) {
