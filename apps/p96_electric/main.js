@@ -116,6 +116,12 @@ mgu.run({
         const climateNow = () => (live.ac ? 'ac' : live.climate);
         const climateSet = () => { const c = climateNow(); if (c !== null && seg.climate !== null && c !== seg.climate) seg.mixed = true; };
         let lastSpeedT = 0;
+        // a plug-in hybrid's charge against where its engine starts: true more than 3 points above it, false at it,
+        // null without a charge of the last minute (I172)
+        const chargeLeft = (t) => {
+            if (kind() !== 'phev' || !M.isNum(live.soc) || !(t - live.socT < 60000)) return null;
+            return live.soc > M.reserveOf('phev', val('reserve'), val('evReserve'), st.starts) + 3;
+        };
         // moving only on a speed the car sent in the last 5 s: one that never came, or stopped coming, is not moving (F249).
         // Vehicle2 is re-read every second, so a car that drives keeps it fresh
         const moving = (t) => M.isNum(live.speed) && live.speed > 3 && t - live.speedT < 5000;
@@ -135,7 +141,7 @@ mgu.run({
                 if (live.speed > 3) live.lastMove = mono();
                 lastSpeedT = t;
                 drives.feed(t, { speed: live.speed, rpm: kind() === 'bev' ? null : live.rpm, kw: M.isNum(live.kw) && t - live.kwT < 10000 ? live.kw : null, bev: kind() === 'bev',
-                    oil: live.oil, coolant: live.coolant12, fuelL: live.fuelL });
+                    oil: live.oil, coolant: live.coolant12, fuelL: live.fuelL, left: chargeLeft(t) });
             } }],
             ['de.bmw.infotainment.vehicle.CDS', { statusEngineTemperature: (v) => {
                 const o = v && v.temperatureEngineOilDrive, c = v && v.temperatureEngineDrive;

@@ -650,6 +650,9 @@ class Drives {
             // a cold start: the engine's oil or coolant under COLD_C as it starts (the temperatures at each start kept)
             const cold = (isNum(o.oil) && o.oil < COLD_C) || (isNum(o.coolant) && o.coolant < COLD_C);
             if (cold) c.cold = (c.cold || 0) + 1;
+            // the battery's charge as it started (I172): at the reserve, or with charge left (the car wanted more power,
+            // heat or a warm engine); o.left: true, false or null (no recent charge)
+            if (o.left === true) c.left = (c.left || 0) + 1; else if (o.left === false) c.atRes = (c.atRes || 0) + 1;
             if (isNum(o.oil) || isNum(o.coolant)) c.temps = (c.temps || []).concat([[isNum(o.oil) ? Math.round(o.oil) : null, isNum(o.coolant) ? Math.round(o.coolant) : null]]).slice(-6);
         }
         // pushed hard while cold: the engine over COLD_RPM with its oil still under COLD_C
@@ -674,10 +677,10 @@ class Drives {
     latest() { return this.cur || this.st.list[this.st.list.length - 1] || null; }
     /** Sums since a time: { n, km, evKm, share (%), starts, kwh, regen }. */
     since(t0) {
-        const o = { n: 0, km: 0, evKm: 0, starts: 0, cold: 0, unwarm: 0, kwh: 0, regen: 0 };
+        const o = { n: 0, km: 0, evKm: 0, starts: 0, cold: 0, unwarm: 0, left: 0, atRes: 0, kwh: 0, regen: 0 };
         this.st.list.concat(this.cur ? [this.cur] : []).forEach((d) => {
             if (d.end < t0) return;
-            o.n++; o.km += d.km; o.evKm += d.evKm; o.starts += d.starts; o.cold += d.cold || 0; o.unwarm += d.unwarm || 0; o.kwh += d.kwh; o.regen += d.regen;
+            o.n++; o.km += d.km; o.evKm += d.evKm; o.starts += d.starts; o.cold += d.cold || 0; o.unwarm += d.unwarm || 0; o.left += d.left || 0; o.atRes += d.atRes || 0; o.kwh += d.kwh; o.regen += d.regen;
         });
         o.share = o.km > 0.05 ? o.evKm / o.km * 100 : null;
         return o;

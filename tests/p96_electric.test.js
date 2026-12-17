@@ -642,6 +642,30 @@ test('T740: FastKw learns the eDRIVE needle from the slow readings, smooth betwe
     assert.strictEqual(spec.signals['de.bmw.infotainment.drivingexcitement.Efficiencytainment2'].statusPowerRelativHybrid, 'rs', 'read only');
 });
 
+test('T232: engine starts split by the charge left (I172); prices and costs in the chosen currency with its decimals', () => {
+    const d = new M.Drives({});
+    let t = 0;
+    const run = (secs, speed, rpm, left) => { for (let i = 0; i < secs * 10; i++) { t += 100; d.feed(t, { speed: speed, rpm: rpm, kw: 5, left: left }); } };
+    run(10, 50, 0, true); run(10, 50, 2000, true);       // started with charge left
+    run(10, 50, 0, false); run(10, 50, 2000, false);     // started at the reserve
+    run(10, 50, 0, null); run(10, 50, 2000, null);       // no recent charge: neither
+    const cur = d.latest();
+    assert.strictEqual(cur.starts, 3); assert.strictEqual(cur.left, 1); assert.strictEqual(cur.atRes, 1);
+    const s = d.since(0); assert.strictEqual(s.left, 1); assert.strictEqual(s.atRes, 1);
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/left: chargeLeft\(t\) \}\);/.test(src) && /kind\(\) !== 'phev' \|\| !M\.isNum\(live\.soc\) \|\| !\(t - live\.socT < 60000\)/.test(src), 'a hybrid with a charge of the last minute only');
+    const P = require(path.join(APP, 'pages'));
+    assert.strictEqual(P.DEFAULTS.currency, 'none', 'None keeps the costs as they were');
+    const rows = (c) => P.rowsFor({ kind: 'phev', settings: { currency: c } }).filter((r) => r.key === 'price' || r.key === 'fuelPrice');
+    const none = rows('none'), huf = rows('HUF'), ron = rows('RON');
+    assert.strictEqual(none[0].unit, '/kWh'); assert.strictEqual(none[0].decimals, 2);
+    assert.strictEqual(huf[0].unit, 'HUF/kWh'); assert.strictEqual(huf[0].decimals, 0); assert.ok(huf[0].steps.indexOf(100) >= 0, 'steps near its rate');
+    assert.strictEqual(huf[1].unit, 'HUF/l');
+    assert.strictEqual(ron[0].unit, 'RON/kWh'); assert.ok(ron[0].steps.every((v) => Math.round(v * 100) === v * 100 || Math.abs(Math.round(v * 100) - v * 100) < 1e-9));
+    const opts = P.APP_ROWS.filter((r) => r.key === 'currency')[0].options.map((o) => o[0]);
+    ['RON', 'EUR', 'USD', 'GBP', 'CHF', 'PLN', 'HUF', 'CZK', 'SEK', 'NOK', 'DKK'].forEach((c) => assert.ok(opts.indexOf(c) >= 0, c));
+});
+
 test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
     const P = require(path.join(APP, 'pages'));
     assert.deepStrictEqual(P.useIn('metric', 16), { value: 16, unit: 'kWh/100 km' });

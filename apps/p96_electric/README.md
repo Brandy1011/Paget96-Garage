@@ -49,6 +49,11 @@ smooth between readings. Nothing more is asked of the car for it. A car that sen
 2 seconds or a fit still learning shows the readings as before, and a flick of the needle far from the last reading
 waits 1.5 seconds or the next reading.
 
+Costs can carry a currency (Settings, Currency: RON, EUR, USD, GBP, CHF, PLN, HUF, CZK, SEK, NOK or DKK), shown with that
+currency's own decimals and with price steps near its rate; set the prices again after a change. None keeps them as
+before. A plug-in hybrid's drive also says how many engine starts came with charge left in the battery and how many at
+the reserve.
+
 The battery's unit is asked by one Garage app at a time: a charge or a pack voltage and current another Garage app read
 in the last 3 seconds is taken instead of asking again, Electric asks only while no other Garage app is asking, and what
 it reads is passed on to them. Two apps asking the same unit in turn could leave both without answers.
