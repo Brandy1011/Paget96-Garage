@@ -45,6 +45,7 @@ const MH = require('./modehud');
 const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
 const { PullWatch } = require('./power');
+const CarMap = require('./carmap');
 const UNITS = (function () { try { return require('./garage_units'); } catch (e) { return require('../../lib/units'); } })();
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -103,9 +104,10 @@ mgu.run({
         const limitOn = () => val('speedLimit') === true && val('hudOn') !== 'off' && !usingDemo();
         ctx.signals.watch('de.bmw.infotainment.navigation.positioning.Positioning', 'Main_Instance', {
             currentLocation: (v) => {
-                if (!limitOn() || !v || v.coordinatesValid === false) return;
+                const at = limitOn() ? CarMap.location(v) : null;
+                if (!at) return;
                 const kmh = car.carPresent() ? car.data().speed : null;
-                limit.fix(v.latitude, v.longitude, v.heading, kmh);      // a position that jumps is left out (I380)
+                limit.fix(at.lat, at.lon, at.heading, kmh);      // a position that jumps is left out (I380)
             },
         }, log).then((s) => log.info('signal Positioning ' + (s.error ? 'error: ' + s.error : 'subscribed')));
         let limitWas = false, usedFile = null, usedT = 0;
@@ -324,18 +326,19 @@ mgu.run({
 
         /* ---------- our picture on the instrument cluster (panel.js, I96 and I276, D71): off until the driver turns it on ---------- */
         // the drive mode (theme only in Sport), the outside temperature and the tyres, listened to only
-        const driveMode = new DriveMode(), outer = { outside: null, gearbox: null, tyres: { p: null, target: null, t: null, at: null } };
         // the gearbox oil for the cluster's tiles: the car's broadcast only (lib/gearoil.js); a car that never fills it
         // shows no gearbox tile (the gearbox unit is not asked from here: the cluster is a glance, not Datalog)
         const gearOil = new GearOil();
+        // the gearbox asked at each use (F275): a broadcast that stopped is no value after a minute, never the last number kept
+        const driveMode = new DriveMode(), outer = { outside: null, get gearbox() { return gearOil.sure(Date.now()); }, tyres: { p: null, target: null, t: null, at: null } };
         ctx.signals.watch('de.bmw.infrastructure.analytics.BasicDataSet', '1', {
-            basicDataSet: (v) => { gearOil.broadcast(v && v.valueTemperatureTransmissionOil, (car.data() || {}).oil); outer.gearbox = gearOil.sure(Date.now()); },
+            basicDataSet: (v) => gearOil.broadcast(CarMap.gearboxRaw(v), (car.data() || {}).oil),
         }, log).catch((e) => log.warn('gearbox oil: ' + (e && e.message || e)));
         ctx.signals.watch('de.bmw.infotainment.drivingexcitement.FES', '1', {
             statusFESVehicleDynamicSwitchHMI: (x) => { const raw = x && x.actualValueModeDrivingExperience; if (raw !== undefined && raw !== null && raw !== '') driveMode.fromCar(raw, modeClass(raw) !== null); },
         }, log).catch((e) => log.warn('drive mode: ' + (e && e.message || e)));
         ctx.signals.watch('de.bmw.infrastructure.EnvironmentalInformation', '1', {
-            ExteriorTemperature: (v) => { const raw = v && v.temperatureExterior; if (typeof raw === 'number' && raw !== 255) outer.outside = raw * 0.5 - 40; },
+            ExteriorTemperature: (v) => { const c = CarMap.outside(v); if (c !== null) outer.outside = c; },
         }, log).catch((e) => log.warn('outside temperature: ' + (e && e.message || e)));
         Bus.units(ctx, log);   // the car's own pressure and temperature units for the tyres (F223)
         // a null or missing struct from the car is skipped, the last tyre values stay (F439)
