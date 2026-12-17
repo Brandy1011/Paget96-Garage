@@ -37,6 +37,7 @@
  *   {t:'touch', phase: 1|2|3, x, y}       screen px
  *   {t:'ccu', turn: n} | {t:'ccu', press: bool} | {t:'ccu', tilt: 'N'|'E'|'S'|'W'|null}
  *   {t:'hmi', a: 'back'|'home'|'open', screen}   {t:'click', id}  (an HMI button)
+ *   {t:'driver', v}                       the driver profile picked (null: none), to the app now and to each app started
  *   {t:'set', k, v}  {t:'sig', mode: 'demo'|'manual', v: {rpm, speed, coolant, oil, gear, gLong, gLat, torque}}
  *   {t:'app', id}  {t:'restart'}
  *   {t:'drop', why}                       the page's renderer dropped the client: the connection is closed
@@ -547,6 +548,15 @@ function onPage(ws, m) {
         toChild({ t: 'hmi', a: m.a, screen: m.screen && String(m.screen) });
         break;
     case 'click': toChild({ t: 'click', id: String(m.id) }); break;
+    // the driver profile picked on the page (T751): kept for the next app started, sent as the car's profile
+    case 'driver': {
+        const v = m.v === null || m.v === undefined || m.v === '' ? null : String(m.v).slice(0, 64);
+        if (v === App.pick) break;
+        App.pick = v;
+        appLog('info', 'emu: driver profile ' + (v === null ? 'none' : v));
+        toChild({ t: 'driver', v });
+        break;
+    }
     case 'set': toChild({ t: 'set', k: String(m.k), v: m.v }); break;
     case 'sig':
         Sig.mode = m.mode === 'manual' ? 'manual' : 'demo';
@@ -578,7 +588,7 @@ function onPage(ws, m) {
 }
 
 /* ---------------- the app: build, child process, live reload ---------------- */
-const App = { lock: null, waiting: null, closed: false, opened: false, openNext: false, child: null, childId: null, gen: 0, exiting: null, deferred: null, loading: false, status: { t: 'status', s: 'starting' }, log: [], spec: null, values: null, stack: [], soft: null, building: null, again: false };
+const App = { pick: null, lock: null, waiting: null, closed: false, opened: false, openNext: false, child: null, childId: null, gen: 0, exiting: null, deferred: null, loading: false, status: { t: 'status', s: 'starting' }, log: [], spec: null, values: null, stack: [], soft: null, building: null, again: false };
 function appLog(l, s) {
     const lines = String(s).replace(/\s+$/, '').split('\n').map((x) => [l, x]);
     App.log.push.apply(App.log, lines);
@@ -697,6 +707,7 @@ function start(id) {
                 toPages({ t: 'spec', spec: m.spec, values: m.values, driver: m.driver });
                 setStatus('running', '', id);
                 toChild({ t: 'sig', mode: Sig.mode, v: Sig.v });
+                if (App.pick !== null) toChild({ t: 'driver', v: App.pick });
             } else if (m.t === 'settings') { App.values = m.values; if ('driver' in m) App.driver = m.driver; toPages(m); }
             else if (m.t === 'screens') {
                 // closed: the app's last screen went (BACK, HOME) - the HMI's app picker shows until it is opened again
