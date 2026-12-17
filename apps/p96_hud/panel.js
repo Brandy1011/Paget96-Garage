@@ -26,6 +26,7 @@ const { Canvas } = (function () { try { return require('./kit/canvas'); } catch 
 const D = require('./panel-draw');
 const { Ready } = require('./ready');
 const { changedBoxes, packRects } = require('./glass');
+const VM = require('./viewmask');
 
 const CELL = 64, MAX_RECTS = 40;
 /** What changed between a and b (w x h RGBA) as runs of 64 px cells along each row of cells: a moving needle and a new
@@ -81,6 +82,11 @@ function freshTyres(ty, now) {
 const clock = () => { const h = process.hrtime(); return h[0] * 1e3 + h[1] / 1e6; };
 const asBuffer = (u8) => Buffer.from(u8.buffer, u8.byteOffset, u8.length);
 
+/** Our cluster layers as boxes: the black ground under them and the three regions. */
+function layersOf() {
+    return [{ name: 'ground', x: 0, y: 0, w: D.PANEL.w, h: D.PANEL.h }].concat(NAMES.map((n) => Object.assign({ name: n }, D.REGIONS[n])));
+}
+
 /** cluster-render's client, with the hello's cutout flag kept and the cut-outs sent (that client is not ours to change). */
 class PanelRender extends ClusterRender {
     _event(ev) {
@@ -106,6 +112,8 @@ class Panel {
         this.layers = {}; this.bg = 0; this.cut = false; this.lastAt = 0; this.wholeAt = -Infinity; this.now = 0;
         this.cv = {}; this.prev = {}; this.whole = {}; this.keys = {}; this.flash = new FlashGuard(); this.mode = null;
         NAMES.forEach((n) => { const r = D.REGIONS[n]; this.cv[n] = new Canvas(r.w, r.h); this.prev[n] = new Canvas(r.w, r.h); });
+        // our layers against what the car keeps for itself (viewmask.js, T228): warnings only, the tests keep it empty
+        VM.check(layersOf(), D.CUTS).forEach((w) => log.warn('cluster: ' + w));
     }
     _client() { return new PanelRender('p96_hud_panel'); }
     _connect() {
@@ -204,4 +212,4 @@ class Panel {
     }
 }
 
-module.exports = { Panel, PanelRender, FlashGuard, FLASH_N, FLASH_MS, HOLD_MS, keyOf, cellBoxes, freshTyres, FPS, OWN_KBS, NAMES, UP_PANEL_MS, TYRES_STALE_MS };
+module.exports = { Panel, PanelRender, layersOf, FlashGuard, FLASH_N, FLASH_MS, HOLD_MS, keyOf, cellBoxes, freshTyres, FPS, OWN_KBS, NAMES, UP_PANEL_MS, TYRES_STALE_MS };

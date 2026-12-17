@@ -30,6 +30,8 @@ const REGIONS = {
 const CUTS = [
     { id: 1, x: 1410, y: 262, w: 252, h: 192 },    // BMW's gear
     { id: 2, x: 740, y: 570, w: 580, h: 150 },     // BMW's Check Control messages
+    { id: 3, x: 1380, y: 660, w: 90, h: 60 },      // a G20's gear window low on the panel (viewmask.js, T228): covered, BMW
+                                                   // brings its fallback gear box; ours is black there anyway
 ];
 const MIN_TEXT = 24, MIN_LINE = 3;
 

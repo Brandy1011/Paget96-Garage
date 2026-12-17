@@ -82,7 +82,7 @@ function fakeRenderer(cuts) {
     assert.strictEqual(p.says(), 'wait');
     r.cr.emit('status', 'dcsm: Dcsm2 available for 125 s'); p.show(true, f, 1200);
     assert.strictEqual(r.sent[0][0], 'cutout', 'the cut-outs first'); assert.strictEqual(r.sent[1][0], 'cutout');
-    assert.deepStrictEqual(r.cutouts.sort(), [1, 2]);
+    assert.deepStrictEqual(r.cutouts.sort(), [1, 2, 3]);
     assert.strictEqual(r.live.size, 4, 'the black under it and three regions');
     let whole = () => r.sent.filter((s) => s[0] === 'pixels' && s[2] === 'whole' && s[1] !== 1).length;
     assert.strictEqual(whole(), 1, 'one whole region picture at a time');
