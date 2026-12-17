@@ -525,7 +525,10 @@ test('F364: DSC_G20 with the engine off: a DBE1 00 says nothing, the transfer ca
     // no transfer case answer: not known, nothing claimed
     const d = rig({ on: true, index: '0F2510', cond: 7, rpm: 0, dbe1: 0 });
     await run(d, 1000);
-    assert.strictEqual(d.xd.view().state, 'normal'); assert.ok(!d.xd.view().note);
+    // (F268, T723): unread is not normal, and no off is offered on a state that was never read
+    assert.strictEqual(d.xd.view().state, null); assert.ok(!d.xd.view().note);
+    assert.ok(/not read yet/.test(d.xd.view().text), d.xd.view().text);
+    assert.ok(/has not been read/.test(d.xd.blocker('off') || ''), d.xd.blocker('off'));
     // with the engine running DBE1 counts as it is
     const e = rig({ on: true, index: '0F2510', cond: 10, rpm: 800, dbe1: 0 });
     await run(e, 1000);

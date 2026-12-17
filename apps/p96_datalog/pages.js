@@ -374,9 +374,9 @@ function tileSpec(m, key) {
     const tn = WR.tone(key, v);
     if (tn && !g.color) g.color = tn;
     if (t && t.art && UI.TILE_ART[t.art]) g.art = UI.TILE_ART[t.art]; else if (t) g.icon = t.icon;
-    // a value this car does not report: the tile stays, and says so
+    // no value from this car so far: the tile stays and says so; never seen is not proof the car lacks it (F268, T723)
     const has = key === 'alt' ? m.has('kPa') : m.has(key);
-    if (!has) { g.value = null; g.caption = (g.caption || '') + ', not on this car'; g.go = null; }
+    if (!has) { g.value = null; g.caption = (g.caption || '') + ', no value yet'; g.go = null; }
     return g;
 }
 /** One tile of a set, whole in its place (x, y, w, h); opts.edit: no taps through to other pages. */

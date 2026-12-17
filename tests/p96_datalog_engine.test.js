@@ -51,6 +51,13 @@ assert.strictEqual(rows.length, Object.keys(D.DIDS).length, 'every identifier, i
 
 // single(): the OBD stand-in names its PID and keeps its own bytes
 (async () => {
+    // (T723, F268) a single read counts toward "not on this car" only when its own read was answered: a reply or a
+    // refusal, never busy (7F 21, 7F 78) or no reply
+    for (const [reply, answered] of [[[0x7F, 0x22, 0x31], true], [[0x7F, 0x22, 0x21], false], [[0x7F, 0x22, 0x78], false], [null, false], [[0x62, 0x58, 0x91], true]]) {
+        const q = new D.DmeReader({ read: async () => reply }, {});
+        await q.single('lambda');
+        assert.strictEqual(q.singleAnswered, answered, 'answered for ' + JSON.stringify(reply));
+    }
     const link = { read: async () => [0x7F, 0x22, 0x31], physical: async () => [0x41, 0x0B, 0x96] };
     const s = new D.DmeReader(link, {});
     const v = await s.single('manifold');

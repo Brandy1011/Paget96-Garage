@@ -79,12 +79,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         Object.assign(m.live, { speed: 50, rpm: 2000, kPa: 100 });
         m.tick(6000000);
         let s = tiles();
-        assert(/low side fuel pressure, not on this car/.test(s) && /ignition timing, not on this car/.test(s), 'none sent: ' + s);
+        assert(/low side fuel pressure, no value yet/.test(s) && /ignition timing, no value yet/.test(s), 'none sent: ' + s);
         Object.assign(m.live, { fuelLow: 5.4, timing: 12.5 });
         for (let i = 1; i < 5; i++) m.tick(6000000 + i * 100);
         s = tiles();
         assert(/5\.4/.test(s) && /12\.5/.test(s) && /low side fuel pressure/.test(s) && /ignition timing/.test(s), 'shown: ' + s);
-        console.log('ok   the Cockpit tiles: the value, or not on this car');
+        console.log('ok   the Cockpit tiles: the value, or no value yet');
     }
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

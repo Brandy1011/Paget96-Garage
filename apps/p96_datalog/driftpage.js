@@ -85,7 +85,7 @@ function slipTile(cv, m, x, y, w, h) {
     cv.roundRect(bx, bb, bw, 5, 2.5, C.track);
     if (Math.abs(f) > 2) cv.roundRect(Math.min(cx, cx + f), bb, Math.abs(f), 5, 2.5, angleCol(a));
     cv.roundRect(cx - 1, bb - 4, 2, 13, 1, C.soft);
-    cv.text(!m.has('slip') ? 'slip angle, not on this car' : !s.ready ? 'slip angle, drive a few corners' : 'slip angle', cx, y + h - 10, 14, C.dim, { font: 'label', align: 'center', literal: true });
+    cv.text(!m.has('slip') ? 'slip angle, no value yet' : !s.ready ? 'slip angle, drive a few corners' : 'slip angle', cx, y + h - 10, 14, C.dim, { font: 'label', align: 'center', literal: true });
 }
 /** Power as a dial: an open ring filled to the most this engine makes (or has shown), the number in it. */
 function powerTile(cv, m, x, y, w, h, max) {
@@ -98,7 +98,7 @@ function powerTile(cv, m, x, y, w, h, max) {
     cv.text(isNum(p) ? String(Math.round(big)) : '--', cx, cy + 10, Math.round(Math.min(34, r * 0.6)), C.strong, { font: 'bold', align: 'center', literal: true });
     cv.text(u.hp ? 'hp' : 'kW', cx, cy + 28, 15, C.soft, { font: 'label', align: 'center', literal: true });
     cv.text(isNum(p) ? small : '', cx, cy + r * 0.92, 16, C.strong, { font: 'bold', align: 'center', literal: true });
-    cv.text(m.has('power') ? 'power at the engine' : 'power, not on this car', cx, y + h - 10, 14, C.dim, { font: 'label', align: 'center', literal: true });
+    cv.text(m.has('power') ? 'power at the engine' : 'power, no value yet', cx, y + h - 10, 14, C.dim, { font: 'label', align: 'center', literal: true });
 }
 
 /* ---------- start lights ---------- */
