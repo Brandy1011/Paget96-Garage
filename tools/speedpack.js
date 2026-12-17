@@ -10,8 +10,16 @@
  *   node tools/speedpack.js roads.osm out/RS.p96l --country RS --urban 50 --rural 80 --motorway 130 --expressway 110
  * Map data (c) OpenStreetMap contributors, ODbL: the attribution goes into the pack and is shown with every limit.
  * No speed cameras are read or written (highway=speed_camera and enforcement relations are skipped).
+ *
+ * The monthly rebuild (T764): --cache <file> keeps each road's pieces with a hash of its line (id, tags, points).
+ * On the next run with a new extract a road whose line is the same takes its pieces from the cache and only the
+ * roads that changed are built again, so the pack is the same as a full build. Anything else that shapes a piece
+ * (a settlement added, moved or gone, other default limits, a change to this file or lib/speedlimit.js) makes the
+ * whole cache stale and the run is a full build, which then writes a new cache.
  */
 const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const S = require('../lib/speedlimit.js');
 
 const ROADS = { motorway: 0, motorway_link: 0, trunk: 1, trunk_link: 1, primary: 2, primary_link: 2, secondary: 3, secondary_link: 3,
@@ -138,13 +146,25 @@ function parse(xml) {
  * The pack's pieces, fed one settlement and one road at a time (a whole country streams through, only the pieces stay).
  * Settlements first (an .osm.pbf has its nodes before its ways). o: { zones: { urban, rural, motorway, living, ... } }
  */
+const hash = (v) => crypto.createHash('sha1').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('base64').slice(0, 20);
+// the code that turns a line into pieces: a change to it makes every cached piece stale
+let CODE = null;
+const code = () => CODE || (CODE = hash(['speedpack.js', '../lib/speedlimit.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\r\n/g, '\n')).join('\n')));
+
 class Builder {
+    /** o.cache: an earlier run's cache (readCache), its pieces taken for the roads that did not change. */
     constructor(o) {
         this.zones = (o && o.zones) || {};
         this.out = [];
         this.grid = {};          // settlements in 1 km cells, for the urban test
+        this.placeList = [];
+        this.old = (o && o.cache) || null;
+        this.base = null;        // the hash of what every road's pieces depend on beyond its own line
+        this.ways = new Map();   // id -> { h, p } for the next cache
+        this.reused = 0; this.built = 0;
     }
     place(lat, lon, r) {
+        this.placeList.push([lat, lon, r]);
         const c = S.toXY(lat, lon), k = Math.floor(c[0] / 10000) + ':' + Math.floor(c[1] / 10000);
         (this.grid[k] = this.grid[k] || []).push({ x: c[0], y: c[1], r: r });
     }
@@ -157,8 +177,26 @@ class Builder {
         }
         return false;
     }
-    /** One road: id, tags, [[lat, lon], ...]. */
+    /** One road: id, tags, [[lat, lon], ...]. Settlements must all come before the first road. */
     way(id, t, ll) {
+        if (this.base === null) {
+            const places = this.placeList.map((p) => p.join(',')).sort();
+            this.base = hash([code(), this.zones, places]);
+            if (this.old && this.old.base !== this.base) this.old = null;
+        }
+        const h = hash([id, t, ll]), was = this.old && this.old.ways.get(id), from = this.out.length;
+        if (was && was.h === h) {
+            was.p.forEach((q) => this.out.push(q));
+            this.ways.set(id, was);
+            this.reused++;
+            return;
+        }
+        this.piecesOf(id, t, ll);
+        this.ways.set(id, { h: h, p: this.out.slice(from) });
+        this.built++;
+    }
+    /** The pieces of one road, as a full build makes them. */
+    piecesOf(id, t, ll) {
         const cls = ROADS[t.highway];
         if (cls === undefined || t.area === 'yes' || ll.length < 2) return;
         // driveways, car parks and yards: only with a limit of their own (they are most of the pieces and say nothing)
@@ -195,16 +233,46 @@ class Builder {
     }
 }
 
-/** Road pieces from a parsed OSM XML extract (small files and the tests). */
-function pieces(osm, o) {
+/** The builder after a parsed OSM XML extract (small files and the tests). */
+function builderOf(osm, o) {
     const b = new Builder(o);
     osm.places.forEach((p) => b.place(p.lat, p.lon, p.r));
     osm.ways.forEach((w) => b.way(w.id, w.tags, w.refs.map((r) => osm.nodes[r]).filter(Boolean)));
-    return b.out;
+    return b;
+}
+
+/** Road pieces from a parsed OSM XML extract (small files and the tests). */
+function pieces(osm, o) { return builderOf(osm, o).out; }
+
+/** A cache as text: one JSON line for the base, then one per road. */
+function cacheText(b) {
+    const lines = [JSON.stringify({ v: 1, base: b.base || '' })];
+    b.ways.forEach((w, id) => lines.push(JSON.stringify({ w: id, h: w.h, p: w.p })));
+    return lines.join('\n') + '\n';
+}
+
+/** A cache's text back to { base, ways: Map id -> { h, p } }; null when it is not one. */
+function readCache(text) {
+    const lines = String(text || '').split('\n').filter(Boolean);
+    let head;
+    try { head = JSON.parse(lines[0] || ''); } catch (e) { return null; }
+    if (!head || head.v !== 1 || !head.base) return null;
+    const ways = new Map();
+    for (let i = 1; i < lines.length; i++) {
+        let x;
+        try { x = JSON.parse(lines[i]); } catch (e) { return null; }
+        ways.set(x.w, { h: x.h, p: x.p });
+    }
+    return { base: head.base, ways: ways };
 }
 
 /** Road pieces from tools/osm_roads.py's lines (a stream: a file or '-' for stdin). Resolves to the pieces. */
 function fromLines(input, o) {
+    return linesBuilder(input, o).then((b) => b.out);
+}
+
+/** The builder after tools/osm_roads.py's lines. */
+function linesBuilder(input, o) {
     const b = new Builder(o);
     const rl = require('readline').createInterface({ input: input, crlfDelay: Infinity });
     let n = 0;
@@ -214,13 +282,14 @@ function fromLines(input, o) {
         if (x.p) b.place(x.p[0], x.p[1], x.p[2]);
         else if (x.w) { b.way(x.w, x.t || {}, x.c || []); if (++n % 200000 === 0) console.error(n + ' roads'); }
     });
-    return new Promise((res, rej) => { rl.on('close', () => res(b.out)); input.on('error', rej); });
+    return new Promise((res, rej) => { rl.on('close', () => res(b)); input.on('error', rej); });
 }
 
 const USAGE = 'usage: python tools/osm_roads.py <extract.osm.pbf> | node tools/speedpack.js - <out.p96l> [--country RS] [--region name]\n' +
     '       node tools/speedpack.js <extract.osm> <out.p96l> [...]   (OSM XML, small extracts)\n' +
     '       [--defaults legal_default_speeds.json] the default limits table of the OSM wiki, for untagged roads\n' +
-    '       [--urban 50 --rural 80 --trunk 100 --motorway 130 --expressway 110 --living 10] override the country table';
+    '       [--urban 50 --rural 80 --trunk 100 --motorway 130 --expressway 110 --living 10] override the country table\n' +
+    '       [--cache roads.cache] keep each road\'s pieces; the next run builds only the roads that changed';
 
 async function main(argv) {
     const args = argv.slice(2), opt = {};
@@ -234,16 +303,24 @@ async function main(argv) {
     ['urban', 'rural', 'trunk', 'motorway', 'expressway', 'living'].forEach((k) => { if (opt[k]) defaults[k] = +opt[k]; });
     if (!Object.keys(defaults).length) console.error('note: no country defaults for "' + country + '", untagged roads will show no limit');
     const o = { zones: defaults };
-    const list = files[0] === '-' ? await fromLines(process.stdin, o)
-        : /\.(ndjson|jsonl)$/i.test(files[0]) ? await fromLines(fs.createReadStream(files[0]), o)
-        : pieces(parse(fs.readFileSync(files[0], 'utf8')), o);
+    if (opt.cache && fs.existsSync(opt.cache)) {
+        o.cache = readCache(fs.readFileSync(opt.cache, 'utf8'));
+        if (!o.cache) console.error('cache: ' + opt.cache + ' is not a speedpack cache, a full build');
+    }
+    const b = files[0] === '-' ? await linesBuilder(process.stdin, o)
+        : /\.(ndjson|jsonl)$/i.test(files[0]) ? await linesBuilder(fs.createReadStream(files[0]), o)
+        : builderOf(parse(fs.readFileSync(files[0], 'utf8')), o);
+    const list = b.out;
+    if (o.cache) console.error(b.old ? 'cache: ' + b.reused + ' roads the same, ' + b.built + ' built again'
+        : 'cache: settlements, default limits or the builder changed, a full build');
     const buf = S.build(list, { cell: CELL_DM, defaults: defaults, country: country, region: opt.region || '', built: new Date().toISOString().slice(0, 10),
         source: opt.source || (files[0] === '-' ? '' : require('path').basename(files[0])), attribution: '(c) OpenStreetMap contributors, ODbL' + (Object.keys(wiki).length ? '; default limits: OpenStreetMap wiki, CC BY-SA 2.0' : '') });
     new S.Pack(buf);
     fs.writeFileSync(files[1], buf);
+    if (opt.cache) fs.writeFileSync(opt.cache, cacheText(b));
     console.error(list.length + ' pieces, ' + (buf.length / 1048576).toFixed(2) + ' MB -> ' + files[1]);
     return 0;
 }
 
 if (require.main === module) main(process.argv).then((c) => process.exit(c), (e) => { console.error(e && e.stack || e); process.exit(1); });
-module.exports = { speed, simplify, cut, parse, pieces, fromLines, Builder, COUNTRIES, wikiDefaults };
+module.exports = { speed, simplify, cut, parse, pieces, builderOf, fromLines, linesBuilder, cacheText, readCache, Builder, COUNTRIES, wikiDefaults };
