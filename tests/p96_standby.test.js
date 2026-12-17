@@ -238,6 +238,39 @@ test('cabin (T248): raw x 0.1 + 6.0 °C, 251 and up no value; the set temperatur
     assert.strictEqual(M.setPointOf({ temperatureInside: 20 }), null);     // the cabin's own temperature is no set point
 });
 
+test('each car field against a known value; a no value code or a field never sent is null, never 0 (F230, F280)', () => {
+    const SPEC = require(path.join(APP, 'app.json'));
+    const amb = SPEC.config.scaling.ambient;
+    assert.strictEqual(M.scaled(amb, 86), 3);
+    assert.strictEqual(M.scaled(amb, 0), -40);
+    [255, -1, '86', NaN, undefined].forEach((r) => assert.strictEqual(M.scaled(amb, r), null, String(r)));
+    assert.strictEqual(M.scaled(undefined, 86), null);
+    assert.strictEqual(M.scaled({ factor: 1, max: 100 }, 100), null);
+    assert.strictEqual(M.chargeOf({ conditionBatteryChargingCondition: 82 }), 82);
+    assert.strictEqual(M.chargeOf({ conditionBatteryChargingCondition: 0 }), 0);
+    [101, 255, -1, '82', undefined].forEach((r) => assert.strictEqual(M.chargeOf({ conditionBatteryChargingCondition: r }), null, String(r)));
+    assert.strictEqual(M.rpmOf({ actualValueRPMEngineCrankshaft: 3200 }), 800);
+    [65535, 48004, -4, '3200', undefined].forEach((r) => assert.strictEqual(M.rpmOf({ actualValueRPMEngineCrankshaft: r }), null, String(r)));
+    assert.strictEqual(M.fuelLOf({ fluidLevelFuelTank: 41 }), 41);
+    [0, 255, -3, '41', undefined].forEach((r) => assert.strictEqual(M.fuelLOf({ fluidLevelFuelTank: r }), null, String(r)));
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: 6400 }), 100);
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: 0 }), 0);        // a car that stands: a real 0
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: -320 }), 5);
+    [65535, 25601, '6400', NaN, undefined].forEach((r) => assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: r }), null, String(r)));
+    assert.strictEqual(M.blowerOf({ status: { statusBlowerSettingDR: 4 } }), 4);
+    [255, -1, '4', undefined].forEach((r) => assert.strictEqual(M.blowerOf({ statusBlowerSettingDR: r }), null, String(r)));
+    assert.strictEqual(M.wheelLevelOf({ heating: true, level: 2 }), 2);
+    [15, 255, -1, '2'].forEach((r) => assert.strictEqual(M.wheelLevelOf({ level: r }), null, String(r)));
+    assert.strictEqual(M.wheelLevelOf({ heating: true }), null);
+    // a stock setter put the outside temperature into another field: only the field's own name counts
+    assert.strictEqual(M.chargeOf({ conditionBatteryCharging: 82 }), null);
+    assert.strictEqual(M.fuelLOf(null), null);
+});
+test('manifest: every interface optional, none in a mandatory list (F277)', () => {
+    const SPEC = require(path.join(APP, 'app.json'));
+    Object.keys(SPEC.signals).forEach((i) => assert.ok(typeof SPEC.signals[i]._optional === 'string' && SPEC.signals[i]._optional, i));
+});
+
 test('cabin (T248): blue cooling, orange heating, grey fan only or off', () => {
     assert.strictEqual(M.cabinMode(24.8, 21, true, true), 'cool');
     assert.strictEqual(M.cabinMode(24.8, 21, true, false), 'fan');        // warmer than set, no A/C: the fan only

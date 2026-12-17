@@ -507,7 +507,53 @@ const Demo = {
     },
 };
 
+/*
+ * The car's fields as Standby maps them, each tested against a known value (F230): a no value code is never a number
+ * and a field never sent is null, so a card shows it empty, never 0.
+ */
+/** raw x factor + offset by an app.json scaling ({ factor, offset, invalid, max }); its invalid code, a raw at or
+ * over max, a negative or a text: null. */
+function scaled(c, raw) {
+    if (!c || !isNum(raw) || raw < 0 || raw === c.invalid || (c.max != null && raw >= c.max)) return null;
+    return raw * c.factor + (c.offset || 0);
+}
+/** CDS.statusBattery2 conditionBatteryChargingCondition: the 12 V charge in %, 0 to 100; 255 or more is no value. */
+function chargeOf(v) {
+    const c = v && typeof v === 'object' ? v.conditionBatteryChargingCondition : undefined;
+    return isNum(c) && c >= 0 && c <= 100 ? c : null;
+}
+/** CDS.statusEngineSpeed2 actualValueRPMEngineCrankshaft: raw x 0.25 rpm, 65535 and over 12000 rpm no value. */
+function rpmOf(v) {
+    const r = v && typeof v === 'object' ? v.actualValueRPMEngineCrankshaft : undefined;
+    return isNum(r) && r >= 0 && r < 65535 && r * 0.25 <= 12000 ? r * 0.25 : null;
+}
+/** KombiIF.statusRangeTankStatus fluidLevelFuelTank: litres; 0 (a tank that reads empty is a sensor without a value
+ * on these cars, F280) and 255 no value. */
+function fuelLOf(v) {
+    const l = v && typeof v === 'object' ? v.fluidLevelFuelTank : undefined;
+    return isNum(l) && l > 0 && l < 255 ? l : null;
+}
+/** Vehicle2.statusCarSpeed2 speedVehicleCentreOfGravity: raw x 0.015625 km/h, 65535 and over 400 km/h no value; a
+ * negative (a car that signs reverse) counts by its size. */
+function speedOf(v) {
+    const k = v && typeof v === 'object' ? v.speedVehicleCentreOfGravity : undefined;
+    if (!isNum(k)) return null;
+    const s = Math.abs(k) * 0.015625;
+    return s > 400 ? null : s;
+}
+/** Climate2.statusAirConditionDRStatus statusBlowerSettingDR: the blower level, 255 no value. */
+function blowerOf(v) {
+    const b = one(v, 'statusBlowerSettingDR');
+    return isNum(b) && b >= 0 && b < 255 ? b : null;
+}
+/** SteeringWheelClimate.heatingState level: the wheel heating level where the car sends one, 15 and up no value. */
+function wheelLevelOf(v) {
+    const l = one(v, 'level');
+    return isNum(l) && l >= 0 && l < 15 ? l : null;
+}
+
 module.exports = {
+    scaled, chargeOf, rpmOf, fuelLOf, speedOf, blowerOf, wheelLevelOf,
     isNum, sane, timeText, dateText, shortTime, digitSlots,
     isNight, nightOf, nightFigure, nightLine, mixColour,
     MENU_FADE_MS, menuAlpha, ICE_AT, iceRisk,

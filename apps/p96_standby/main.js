@@ -61,11 +61,7 @@ mgu.run({
         const safe = (name, fn) => guard.wrap(name, fn);
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
         const cfg = ctx.spec.config || {}, S = cfg.scaling || {};
-        const sc = (k, raw) => {
-            const c = S[k];
-            if (!c || typeof raw !== 'number' || raw === c.invalid || (c.max != null && raw >= c.max)) return null;
-            return raw * c.factor + (c.offset || 0);
-        };
+        const sc = (k, raw) => M.scaled(S[k], raw);   // the car's fields are mapped in model.js, each tested (F230)
         const val = (k) => {
             const v = settings.get(k);
             return v !== undefined && v !== null ? v : P.DEFAULTS[k];
@@ -140,13 +136,12 @@ mgu.run({
         const watches = [
             ['de.bmw.infrastructure.EnvironmentalInformation', { ExteriorTemperature: (v) => put('outside', sc('ambient', v && v.temperatureExterior)) }],
             ['de.bmw.infotainment.vehicle.CDS', { statusBattery2: (v) => {
-                const c = v && v.conditionBatteryChargingCondition;
-                if (typeof c === 'number' && c >= 0 && c <= 100) put('charge', c);
+                const c = M.chargeOf(v);
+                if (c !== null) put('charge', c);
             },
             // the engine speed, for the valet log only (raw x 0.25 rpm, 65535 no value)
             statusEngineSpeed2: (v) => {
-                const r = v && v.actualValueRPMEngineCrankshaft;
-                live.rpm = typeof r === 'number' && r >= 0 && r < 65535 && r * 0.25 <= 12000 ? r * 0.25 : null;
+                live.rpm = M.rpmOf(v);
                 rpmAt = now();
             } }],
             ['de.bmw.infotainment.KombiIF', {
@@ -155,7 +150,8 @@ mgu.run({
                     const km = E.rangeKm(v.range);
                     if (km) put('range', km);
                     // the mean of 10 s with a 0.6 l step (model.js FuelMean), so the litres do not jump with the sloshing
-                    if (typeof v.fluidLevelFuelTank === 'number' && v.fluidLevelFuelTank > 0 && v.fluidLevelFuelTank < 255) put('fuelL', fuelMean.push(v.fluidLevelFuelTank, now()));
+                    const l = M.fuelLOf(v);
+                    if (l !== null) put('fuelL', fuelMean.push(l, now()));
                     const odo = Trips.odoOf(v.mileageKilometre);
                     if (odo !== null) live.odo = odo;
                 },
@@ -167,8 +163,7 @@ mgu.run({
                 statusShowTimeDate: (v) => UI.T.cluster(v),   // the cluster's clock: Time zone Auto (lib/cartime.js)
             }],
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
-                const k = v && v.speedVehicleCentreOfGravity;
-                put('speed', typeof k !== 'number' || k * 0.015625 > 400 ? null : k * 0.015625);
+                put('speed', M.speedOf(v));
                 speedAt = now();
             } }],
             ['de.bmw.infotainment.vehicle.Vehicle', { statusDayNightChangeOver: (v) => { const n = M.nightOf(v); if (n !== null) live.carNight = n; } }],
@@ -189,7 +184,7 @@ mgu.run({
             ['de.bmw.body.steeringwheelcomfort.SteeringWheelClimate', { heatingState: (v) => {
                 const h = M.one(v, 'heating'); if (typeof h === 'boolean') put('wheel', h);
                 // a level, where the car sends one with the state (unsure which cars do): shown under the wheel
-                const l = M.one(v, 'level'); if (typeof l === 'number' && l >= 0 && l < 15) put('wheelLevel', l);
+                const l = M.wheelLevelOf(v); if (l !== null) put('wheelLevel', l);
             } }],
             ['de.bmw.infotainment.climate.climatemaster.ClimateMaster', {
                 statusClimateSystemOn: (v) => { const on = anyOn(v, 'airConditioningOn'); if (on !== null) put('climate', on); },
@@ -199,8 +194,8 @@ mgu.run({
             }],
             ['de.bmw.infotainment.climate.Climate2', {
                 statusAirConditionDRStatus: (v) => {
-                    const b = M.one(v, 'statusBlowerSettingDR');
-                    if (typeof b === 'number' && b < 255) live.blower = b;
+                    const b = M.blowerOf(v);
+                    if (b !== null) live.blower = b;
                 },
                 // the cabin temperature (I183): raw x 0.1 + 6.0 °C, 251 and up no value
                 statusTemperatureInside: (v) => { const c = M.cabinOf(v); if (c !== null) put('cabin', c); },

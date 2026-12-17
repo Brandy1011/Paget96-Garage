@@ -123,6 +123,22 @@ test('day or night from the car\'s value', () => {
     assert.strictEqual(M.nightOf({ dayNightChangeOver: 3 }), null);
     assert.strictEqual(M.nightOf(null), null);
 });
+test('each car field against a known value; a no value code or a field never sent is null, never 0 (F230, F280)', () => {
+    assert.strictEqual(M.outsideOf({ temperatureExterior: 86 }), 3);
+    assert.strictEqual(M.outsideOf({ temperatureExterior: 0 }), -40);
+    assert.strictEqual(M.outsideOf({ temperatureExterior: 254 }), 87);
+    [255, 65535, -1, '86', NaN, undefined].forEach((r) => assert.strictEqual(M.outsideOf({ temperatureExterior: r }), null, String(r)));
+    assert.strictEqual(M.outsideOf({ motorTemperature: 86 }), null);     // only its own field
+    assert.strictEqual(M.outsideOf(null), null);
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: 6400 }), 100);
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: 0 }), 0);   // a car that stands: a real 0
+    assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: -320 }), 5);
+    [65535, 25601, '6400', NaN, Infinity, undefined].forEach((r) => assert.strictEqual(M.speedOf({ speedVehicleCentreOfGravity: r }), null, String(r)));
+    assert.strictEqual(M.speedOf(undefined), null);
+});
+test('manifest: every interface optional, none in a mandatory list (F277)', () => {
+    Object.keys(SPEC.signals).forEach((i) => assert.ok(typeof SPEC.signals[i]._optional === 'string' && SPEC.signals[i]._optional, i));
+});
 
 /* ---------- the words ---------- */
 const word = (o, s) => P.evaluate(vals(o), T0, s || {}).ov;

@@ -52,13 +52,11 @@ mgu.run({
 
         const watches = [
             ['de.bmw.infrastructure.EnvironmentalInformation', { ExteriorTemperature: (v) => {
-                const r = v && v.temperatureExterior;
-                live.outside = typeof r === 'number' && r >= 0 && r < 255 ? r * 0.5 - 40 : null;
+                live.outside = M.outsideOf(v);       // 255: no value (model.js, F230)
                 if (live.outside !== null) heard = true;
             } }],
             ['de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => {
-                const k = v && v.speedVehicleCentreOfGravity;
-                live.speed = typeof k !== 'number' || k * 0.015625 > 400 ? null : k * 0.015625;
+                live.speed = M.speedOf(v);           // 65535 or over 400 km/h: no value
                 live.speedAt = now();
                 if (live.speed !== null) heard = true;
             } }],
