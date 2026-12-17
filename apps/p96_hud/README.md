@@ -130,7 +130,9 @@ extracts by `.github/workflows/speedmaps.yml`, regions in `maps/regions.json`): 
 car is sent, and the file is checked before it is used. At most two regions are kept (a driver who crosses a border every
 day keeps both) in at most 78 MiB: a third deletes the one used least lately first, two that do not fit together keep only the new
 one, and the app's disk limit (96 MiB) holds them. Map limits can be wrong or out of date: the signs on the road come
-first. Not tried on a car yet. Map data (c) OpenStreetMap contributors, ODbL. Default limits: OpenStreetMap wiki, CC BY-SA 2.0.
+first. Where the map is wrong for a road, press Wrong limit: hide it on this road on the HUD page while you are on it:
+that road shows no sign from then on, also after a new map; a second press there shows it again. Only the map's region and
+the road's OpenStreetMap number are kept, at most 500 roads. Not tried on a car yet. Map data (c) OpenStreetMap contributors, ODbL. Default limits: OpenStreetMap wiki, CC BY-SA 2.0.
 
 <!-- howto -->
 ## How to use

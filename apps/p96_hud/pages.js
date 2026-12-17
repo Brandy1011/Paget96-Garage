@@ -287,6 +287,10 @@ function pageHud(cv, f, st, act) {
         ml.forEach((ln, i) => cv.text(ln, x + 20, T + hh - 20 - (ml.length - 1 - i) * 18, 13, st.mapLine[1] === 'warn' ? C.amber : C.dim, lit));
         // the red caution while the map's limits are used (T364, I286): above the map's line, where the turn note leaves room
         if (st.mapLine[2] === 'map' && !st.navMute) UI.fitText(cv, CAUTION, x + 20, T + hh - 20 - ml.length * 18 - 4, 14, C.red, lit, w - 40);
+        // the driver's correction of the road the car is on (T364, I286): its sign hidden there, or shown again
+        if (st.mapLine[2] === 'map' && !st.navMute && (st.limitFix === true || st.limitFix === false)) {
+            UI.textAction(cv, x + 20, T + hh - 20 - ml.length * 18 - 34, st.limitFix ? 'reset' : 'go', st.limitFix ? 'Show the limit on this road again' : 'Wrong limit: hide it on this road', act.limitFix, 'hudlimfix');
+        }
     }
 }
 

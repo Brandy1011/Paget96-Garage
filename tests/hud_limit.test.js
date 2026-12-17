@@ -276,6 +276,52 @@ test('a position that jumps is left out, a gap over 10 s starts again (I380)', (
     assert.strictEqual(s.fix(0, 0, 0, 50), false);
 });
 
+test('the driver marks one road wrong: its sign is hidden there, kept in the file, and shown again on a second press (T364)', () => {
+    const fix = path.join(dir, 'limitfix.json');
+    const clock = { t: 0 };
+    const s = new Limit({ dirs: [dir], now: () => clock.t, fixFile: fix });
+    assert.strictEqual(s.marked(), null, 'no road yet');
+    assert.strictEqual(s.toggle(), null);
+    const r = { s, clock };
+    drive(r, 10, 200, 50);
+    assert.strictEqual(s.view(50, 10).limit, 50);
+    assert.strictEqual(s.marked(), false);
+    assert.strictEqual(s.toggle(), true);
+    assert.strictEqual(s.view(50, 10), null, 'hidden on this road');
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(fix, 'utf8')), ['RS|1'], 'the region and the way id only');
+    // another start of the app reads it back
+    const s2 = new Limit({ dirs: [dir], now: () => clock.t, fixFile: fix });
+    drive({ s: s2, clock }, 10, 200, 50);
+    assert.strictEqual(s2.marked(), true);
+    assert.strictEqual(s2.view(50, 10), null);
+    assert.strictEqual(s2.toggle(), false);
+    assert.strictEqual(s2.view(50, 10).limit, 50, 'shown again');
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(fix, 'utf8')), []);
+    // a broken file is no correction, never a crash
+    fs.writeFileSync(fix, '{nope');
+    assert.deepStrictEqual(new Limit({ dirs: [dir], fixFile: fix }).fixes, []);
+    fs.unlinkSync(fix);
+});
+
+test('the correction is offered on the HUD page only while the map is used (T364)', () => {
+    const UI = require('../lib/ui.js'), { Recorder } = require('../kit/runtime/record'), D = require('../apps/p96_hud/demo.js');
+    let pressed = 0;
+    const act = { tab() {}, help() {}, settings() {}, back() {}, topic() {}, set() {}, nudge() {}, recentre() {}, demoOff() {}, flip() {}, limitFix: () => { pressed++; } };
+    const draw = (st) => {
+        const rec = UI.shotRec(Recorder);
+        P.draw(rec, D.frameAt(2000, {}), Object.assign({ page: 'main', tab: 0, settings: Object.assign({}, P.DEFAULTS, { speedLimit: true }), status: 'LIVE', statusColor: 'ok',
+            mapLine: ['Speed limits: map of RS, 2026-12-01. (c) OpenStreetMap contributors, ODbL', 'info', 'map'] }, st), 1, act);
+        return rec.targets.filter((q) => /hudlimfix/.test(q.key));
+    };
+    const t = draw({ limitFix: false });
+    assert.strictEqual(t.length, 1, 'offered with a road matched');
+    t[0].run();
+    assert.strictEqual(pressed, 1);
+    assert.strictEqual(draw({ limitFix: true }).length, 1, 'and to show it again');
+    assert.strictEqual(draw({ limitFix: null }).length, 0, 'no road: nothing to correct');
+    assert.strictEqual(draw({ limitFix: false, mapLine: ['Speed limits: the map of your region is fetched once', 'info'] }).length, 0, 'no map in use');
+});
+
 (async () => {
     let fail = 0;
     for (const [name, fn] of tests) {
