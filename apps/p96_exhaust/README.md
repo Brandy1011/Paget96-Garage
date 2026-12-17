@@ -95,6 +95,12 @@ saw, with how many of the last regenerations were cut short. The EGR valve and t
 DDE 8.3 (DDE 9 read like 8.3), found by the unit's index; a value the unit refuses is left off, never shown as 0. These
 are read every 30 s, and every round while the page shows; none of them was tried on a diesel of ours yet.
 
+On a diesel filter, what the app just read about a regeneration (running, asked by the engine unit, or none; how long it
+runs, the soot, its progress and minutes left, and the estimate of km to the next one) is put in a small note other
+Garage apps can read, so the HUD and the cluster can show it (`regenshare.js`). It is written only while the filter is
+read, never from the demo, and an unknown state removes it; a note older than 15 s counts as nothing. Nothing is sent
+to the car for it.
+
 ## Limits
 
 - On a petrol car a regeneration is seen from the outside (the filter hot and the soot falling): the car reports no

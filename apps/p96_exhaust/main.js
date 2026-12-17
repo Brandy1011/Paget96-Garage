@@ -35,6 +35,7 @@ const F = require('./flap');
 const VIEW = require('./view');
 const DEMO = require('./demo');
 const { ExLink } = require('./exlink');
+const RS = require('./regenshare');      // the regeneration state for the HUD and the cluster (T755)
 const ClusterGear = (function () { try { return require('./kit/cluster-gear'); } catch (e) { return require('../../kit/runtime/cluster-gear'); } })();
 const Sleep = (function () { try { return require('./kit/sleep'); } catch (e) { return require('../../kit/runtime/sleep'); } })();
 const Durable = (function () { try { return require('./kit/durable'); } catch (e) { return require('../../kit/runtime/durable'); } })();   // saves survive a power cut (T580, F402)
@@ -313,6 +314,7 @@ mgu.run({
         // the regeneration's temperatures follow the car's own filter, with the screen never opened too
         const realFigures = () => M.regenFigures(M.engineFor(engineFacts(), caps(), P.setup));
         const regen = new M.Regen(P.regens, realFigures, P.sinceKm);
+        const regenShare = new RS.RegenShare();
         async function readLoop() {
             if (reading) return;
             reading = true;
@@ -370,6 +372,21 @@ mgu.run({
             const r = P.regens[0];
             if (r && !r.unseen) log.info('regeneration over: ' + r.mins + ' min, soot ' + r.sootBefore + ' to ' + r.sootAfter + ' g, highest ' + r.peak + ' °C' + (r.cut ? ', cut short' : ''));
         }
+        /**
+         * The diesel filter's regeneration state for the HUD and the cluster (T755, regenshare.js): only from a read just
+         * made, on a DPF, never the demo's; a state not known removes the note.
+         */
+        function shareRegen(now, pf) {
+            try {
+                const dpf = !useDemo() && M.engineFor(engineFacts(), caps(), P.setup).filter === 'dpf';
+                const st = RS.stateOf({ dpf: dpf, running: !!regen.cur, regenState: fresh('regenState'), pfTemp: pf, soot: fresh('soot') });
+                if (!st) { regenShare.clear(); return; }
+                const end = Number(settings.get('regenEnd') || M.REGEN_TARGET) || M.REGEN_TARGET, r = regen.now(now, end) || {};
+                const sinceKm = fresh('sinceKm', 120000), byCar = M.untilByAverage(sinceKm, fresh('gapKm', 120000));
+                const untilKm = byCar != null ? byCar : M.untilBySoot(fresh('soot'), sinceKm, fresh('lastSootTo', 120000), fresh('lastSootFrom', 120000));
+                regenShare.put(st, { start: r.start, mins: r.mins, soot: fresh('soot'), progress: r.progress, minsLeft: r.minsLeft, untilKm: untilKm });
+            } catch (e) { /* nothing shared this round */ }
+        }
         let lastSootAt = 0, lastLoadAt = 0, lastLoadKm = -1e9, lastAshKm = -1e9;
         function afterRead() {
             const now = Date.now(), was = regen.cur, hidden = !shown;
@@ -384,6 +401,7 @@ mgu.run({
             if (regen.since != null && (P.sinceKm == null || Math.abs(P.sinceKm - regen.since) >= 1)) { P.sinceKm = regen.since; save(); }
             // the longest stretch between two the app saw, for the bar on the engine page (T453)
             if (regen.since != null && regen.since > (P.sinceLongest || 0) + 1) { P.sinceLongest = Math.round(regen.since); save(); }
+            shareRegen(now, pf);
             const soot = fresh('soot');
             if (soot != null && now - lastSootAt > 10 * MIN) { lastSootAt = now; P.soots = (P.soots || []).concat([[now, Math.round(soot * 10) / 10]]).filter((p) => now - p[0] < 57 * M.DAY).slice(-1400); save(); }
             const load = fresh('load');

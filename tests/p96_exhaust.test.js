@@ -963,6 +963,41 @@ test('an unproven "no flap" saved before T726 is forgotten once, a found flap st
     assert.ok(/if \(P\.capsV < 3\) \{ if \(M\.forgetFlapNo\(P\)\)[^\n]*P\.capsV = 3; \}/.test(src), 'forgotten once on load');
     assert.ok(/if \(units\.length > 0 \|\| !link\.unsure\) P\.setupFound = /.test(src), 'an unsure probe saves no found 0 flaps');
 });
+test('the regeneration state is shared for the HUD only while read, on a DPF, never old (T755)', () => {
+    const RS = require(path.join(APP, 'regenshare'));
+    const fsx = require('fs'), os = require('os');
+    const dir = fsx.mkdtempSync(path.join(os.tmpdir(), 'p96-regen-'));
+    let t = 1000000;
+    const now = () => t;
+    try {
+        assert.strictEqual(RS.stateOf({ dpf: false, running: true }), null, 'a petrol filter shares nothing');
+        assert.strictEqual(RS.stateOf({ dpf: true }), null, 'nothing read: nothing shared');
+        assert.strictEqual(RS.stateOf({ dpf: true, running: true, regenState: 0 }), 'running');
+        assert.strictEqual(RS.stateOf({ dpf: true, regenState: 2 }), 'asked');
+        assert.strictEqual(RS.stateOf({ dpf: true, regenState: 0 }), 'off');
+        assert.strictEqual(RS.stateOf({ dpf: true, pfTemp: 300 }), 'off');
+        const s = new RS.RegenShare({ tmp: dir, now: now });
+        assert.strictEqual(RS.take({ tmp: dir, now: now }), null);
+        assert.strictEqual(s.put('running', { start: 990000, mins: 3.4, soot: 18.26, progress: 1.4, minsLeft: 7.6, untilKm: 333, junk: 'x' }), true);
+        const j = RS.take({ tmp: dir, now: now });
+        assert.deepStrictEqual(j, { v: 1, t: 1000000, app: 'p96_exhaust', state: 'running', start: 990000, mins: 3, soot: 18.3, progress: 1, minsLeft: 8, untilKm: 330 });
+        assert.strictEqual(s.put('running', { soot: 18 }), false, 'not written again within 2 s');
+        assert.strictEqual(s.put('off', { start: 1, mins: 4, soot: 5, progress: 0.5, minsLeft: 1, untilKm: 400 }), true, 'a new state is written at once');
+        const off = RS.take({ tmp: dir, now: now });
+        assert.strictEqual(off.state, 'off');
+        assert.strictEqual(off.start, null); assert.strictEqual(off.progress, null); assert.strictEqual(off.untilKm, 400);
+        t += RS.FRESH_MS + 1;
+        assert.strictEqual(RS.take({ tmp: dir, now: now }), null, 'an old note is nothing');
+        assert.strictEqual(s.put('nonsense', {}), true, 'an unknown state removes the note');
+        assert.strictEqual(fsx.existsSync(path.join(dir, RS.NAME)), false);
+        assert.strictEqual(s.clear(), false);
+    } finally {
+        try { fsx.readdirSync(dir).forEach((n) => fsx.unlinkSync(path.join(dir, n))); fsx.rmdirSync(dir); } catch (e) { /* left */ }
+    }
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/shareRegen\(now, pf\);/.test(src), 'shared after each read of the filter');
+    assert.ok(/const dpf = !useDemo\(\) && /.test(src), 'never from the demo');
+});
 
 (async function () {
     let failed = 0;
