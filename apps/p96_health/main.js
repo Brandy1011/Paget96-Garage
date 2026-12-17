@@ -75,14 +75,13 @@ const SC = require('./selfcheck');        // twelve rows to photograph instead o
 const { Guard } = (function () { try { return require('./garage_guard'); } catch (e) { return require('../../lib/guard'); } })();   // its own timers, guarded (T656)
 
 const PT = 'de.bmw.powertrain.Powertrain', VI = 'de.bmw.infrastructure.VehicleInformation', DDS = ClusterGear.DISPLAY_IFACE;
-const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
-const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
+const FD = require('./fields');          // the car's broadcast fields, each tested against a known value (F230, T675)
+const gearOf = FD.gear;
 const CDS = 'de.bmw.infotainment.vehicle.CDS', VEH = 'de.bmw.infotainment.vehicle.Vehicle2', TPMS = 'de.bmw.infotainment.vehicle.TPMS';
 const FES = 'de.bmw.infotainment.drivingexcitement.FES', MDRIVE = 'de.bmw.infotainment.misc.MDrive';
 const KOMBI = 'de.bmw.infotainment.KombiInterface_2', CCM = 'de.bmw.infotainment.checkcontrol.CheckControlMaster';
 const HOUR = 3600000, DAY = M.DAY;
 const REST_AFTER = 3 * HOUR;          // parked this long: the voltage is a resting voltage
-const ENGINE_STOPPED_RPM = 400;       // a hybrid's stopped engine leaves its run-down value (kit/car.js)
 
 mgu.run({
     async start(ctx) {
@@ -205,9 +204,8 @@ mgu.run({
             [DDS, { functionalLibraryData: (x) => { const g = ClusterGear.readDisplay(x); live.displayShows = !!g; if (live.ownGear || live.clusterShows) return; live.gear = g ? g.gear : null; busc.feed('gear', live.gear, Date.now()); } }],
             [CDS, {
                 statusEngineSpeed2: (v) => {
-                    const r = v && v.actualValueRPMEngineCrankshaft;
-                    if (typeof r !== 'number' || r === 65535) return;
-                    const rpm = r * 0.25 < ENGINE_STOPPED_RPM ? 0 : r * 0.25, was = live.rpm;
+                    const rpm = FD.rpm(v), was = live.rpm;
+                    if (rpm === null) return;
                     live.rpm = rpm; live.rpmAt = Date.now(); busc.feed('rpm', rpm, live.rpmAt);
                     if (rpm > 0) { P.lastDriveEnd = null; ranSinceStart = true; }
                     if (rpm === 0 && was > 0) { P.lastDriveEnd = Date.now(); join.stopped(P.lastDriveEnd); keepDrive(P.lastDriveEnd); save(); }
@@ -230,8 +228,8 @@ mgu.run({
                     if (cc !== null) { live.coolant = cc; busc.feed('coolant', cc, Date.now()); if (!caps().coolantTemp) found('coolantTemp', true); }
                 },
                 statusBattery2: (v) => {
-                    const c = v && v.conditionBatteryChargingCondition;
-                    if (typeof c !== 'number' || c < 0 || c > 100) return;
+                    const c = FD.soc(v);
+                    if (c === null) return;
                     live.soc = c;
                     if (!caps().soc) found('soc', true);
                     const now = Date.now(), last = P.socHist[P.socHist.length - 1];
@@ -240,9 +238,8 @@ mgu.run({
             }],
             [VEH, {
                 statusCarSpeed2: (v) => {
-                    const s = v && v.speedVehicleCentreOfGravity;
-                    if (typeof s !== 'number' || s === 65535) return;
-                    const kmh = s * 0.015625, now = Date.now();
+                    const kmh = FD.speed(v), now = Date.now();
+                    if (kmh === null) return;
                     if (lastSpeedT && now - lastSpeedT < 5000 && kmh > 0.5) {
                         const d = kmh * (now - lastSpeedT) / HOUR;
                         P.km += d;
@@ -285,11 +282,13 @@ mgu.run({
             }],
             // the Drive check's outside air and gearbox oil (as Datalog reads them)
             ['de.bmw.infrastructure.EnvironmentalInformation', {
-                ExteriorTemperature: (v) => { const raw = v && v.temperatureExterior; if (typeof raw === 'number' && raw !== 255) { live.outside = raw * 0.5 - 40; busc.feed('outside', live.outside, Date.now()); } },
+                ExteriorTemperature: (v) => { const c = FD.outside(v); if (c !== null) { live.outside = c; busc.feed('outside', c, Date.now()); } },
             }],
             ['de.bmw.infrastructure.analytics.BasicDataSet', {
                 basicDataSet: (v) => {
-                    gearOil.broadcast(v && v.valueTemperatureTransmissionOil, live.oil);
+                    // a 0, 255 or 65535 the car never filled is no value, never a number on the page (F277, T668)
+                    const raw = FD.gearboxRaw(v);
+                    if (raw !== null) gearOil.broadcast(raw, live.oil);
                     live.gearbox = gearOil.sure(Date.now());                         // a car that never fills it: asked in sampleDrive
                 },
             }],
