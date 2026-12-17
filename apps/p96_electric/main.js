@@ -19,6 +19,9 @@
  *   battery the 48 V battery and converter. Nothing while the car is locked and left, or parked for 3 minutes with
  *   the app unused for 10, so the car can sleep.
  * For other apps: /tmp/p96-electric.json (lib/engine.js ELECTRIC_SHARE) with the charge, the range and charging.
+ * The battery's unit is asked by one of our apps at a time (lib/battshare.js, T711, I217): a charge or a pack voltage and
+ * current another of our apps read in the last 3 s is taken instead of asking, the car is asked only when no other app
+ * of ours is asking it, and what Electric read is put there for the others (model.js hvShared, hvReadings).
  *
  * Node 8: no optional chaining, no object spread, no class fields.
  */
@@ -36,6 +39,7 @@ const M = require('./model');
 const Modes = require('./modes');
 const P = require('./pages');
 const G = (function () { try { return require('./garage_guard'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require('../../lib/guard'); } })();
+const BS = (function () { try { return require('./garage_battshare'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require('../../lib/battshare'); } })();
 
 const KW_HIST = 120;
 const SOH_EVERY = 7 * 86400000;
@@ -270,6 +274,16 @@ mgu.run({
             }
             if (dirty && mono() - savedAt > 120000) save();
         }
+        /* ---------- one reader of the battery's unit among our apps (lib/battshare.js, T711, I217) ---------- */
+        const ME = 'p96_electric', share = new BS.BattShare({ app: ME }), mine = {};
+        /** A group (model.js HV_GROUPS) another of our apps read in the last 3 s, or null. */
+        const others = (group) => { try { return M.hvShared(share.list('', BS.FRESH_MS), group, now(), ME); } catch (e) { return null; } };
+        const putMine = () => { try { const r = M.hvReadings(mine, now()); if (Object.keys(r).length) share.put(r); } catch (e) { /* the others read for themselves */ } };
+        // this round's claim: null not asked yet, true Electric may ask the car, false another of our apps is asking it
+        let claim = null;
+        const mayAsk = () => { if (claim === null) { try { claim = share.claim(); } catch (e) { claim = true; } } return claim; };
+        // a value due while another app asks: due again at the next tick, never a whole interval later
+        const turn = (k) => { if (mayAsk()) return true; due[k] = 0; return false; };
         async function poll() {
             if (busy || usingDemo() || linkFailed) return;
             const m = mono(), allowed = M.readsAllowed({ left: live.left, now: m, lastMove: live.lastMove, lastUser: shown ? m : lastUser });
@@ -280,25 +294,36 @@ mgu.run({
                 const k = kind(), name = shown ? tabName() : null;
                 if (k === 'unknown' || M.hasHv(k)) {
                     if (every('soc', shown ? 5000 : 15000)) {
-                        const r = await read('soc', cfg.soc, 'first');
-                        detect.hv(r.outcome, false);
-                        if (M.isNum(r.value)) onSoc(r.value, now());
+                        const o = others('soc');
+                        // (another of our apps read the high voltage battery's charge: this car has one)
+                        if (o) { detect.hv('value', false); onSoc(o.values.hvSoc, now()); }
+                        else if (turn('soc')) {
+                            const r = await read('soc', cfg.soc, 'first');
+                            detect.hv(r.outcome, false);
+                            if (M.isNum(r.value)) { onSoc(r.value, now()); mine.hvSoc = r.value; mine.hvSocT = now(); putMine(); }
+                        }
                     }
                     if (M.hasHv(kind())) {
-                        if ((kind() === 'bev' || detect.facts.hybrid) && every('energy', 60000)) {
+                        if ((kind() === 'bev' || detect.facts.hybrid) && every('energy', 60000) && turn('energy')) {
                             const r = await read('energy', cfg.energy);
                             if (r.value) { live.usable = r.value.cap; live.stored = r.value.stored; detect.energy(r.value.cap); if (M.isNum(r.value.cap)) st.cap = r.value.cap; }
                         }
                         const wantPower = shown && (name === 'Energy' || name === 'Range') ? 1000 : M.isNum(live.speed) && live.speed > 3 ? 5000 : 15000;
-                        if (every('power', wantPower)) {
-                            const vr = await read('hvV', cfg.hvV), ir = await read('hvI', cfg.hvI);
-                            const v = vr.value && vr.value.v, a = ir.value && ir.value.a;
+                        const o = every('power', wantPower) ? others('power') : undefined;
+                        if (o !== undefined && (o || turn('power'))) {
+                            let v = null, a = null;
+                            if (o) { v = o.values.hvV; a = o.values.hvA; }
+                            else {
+                                const vr = await read('hvV', cfg.hvV), ir = await read('hvI', cfg.hvI);
+                                v = vr.value && vr.value.v; a = ir.value && ir.value.a;
+                                if (M.isNum(v) && M.isNum(a)) { mine.hvV = v; mine.hvA = a; mine.hvPowT = now(); putMine(); }
+                            }
                             if (M.isNum(v)) live.packV = v;
                             signer.power(now(), M.powerKw(v, a, 1));
                             const kw = M.clampKw(M.powerKw(v, a, signer.sign), live.limits);  // F90: never past the pack's limits
                             if (M.isNum(kw)) { live.kw = kw; live.kwT = now(); if (charges.power(live.kwT, kw, live.batt ? live.batt.avg : null)) dirty = true; }
                         }
-                        if (shown && name === 'Battery' && every('slow', 5000)) {
+                        if (shown && name === 'Battery' && every('slow', 5000) && turn('slow')) {
                             const cv = await read('cellV', cfg.cellV);
                             live.cellsAsked = true;
                             if (Array.isArray(cv.value)) live.cells = cv.value;
@@ -309,11 +334,11 @@ mgu.run({
                         }
                         // the drive motor, its inverter and the charger (T591): their identifiers are not yet confirmed on a car,
                         // so they are asked only while the Readings page is shown, and shown there decoded beside their bytes
-                        if (shown && name === 'Readings' && every('drive', 5000)) {
+                        if (shown && name === 'Readings' && every('drive', 5000) && turn('drive')) {
                             await read('motorT', cfg.motorT); await read('inverterT', cfg.inverterT); await read('charger', cfg.charger);
                         }
                         // a health saved under a date still to come (the clock was wrong then, or is now) counts as old
-                        if (kind() === 'phev' && (st.sohT > now() || now() - st.sohT > SOH_EVERY) && every('soh', 3600000)) {
+                        if (kind() === 'phev' && (st.sohT > now() || now() - st.sohT > SOH_EVERY) && every('soh', 3600000) && turn('soh')) {
                             const r = await read('soh', cfg.soh);
                             if (M.isNum(r.value)) { st.soh = r.value; st.sohT = now(); st.sohHist = M.sohMonth(st.sohHist, now(), r.value, UI.T.carTime); dirty = true; }
                         }
@@ -323,14 +348,18 @@ mgu.run({
                         }
                     }
                 }
-                if ((kind() === 'mhev' || (detect.facts.noHybrid && !detect.facts.no48)) && every('b48', shown ? 5000 : 30000)) {
+                if ((kind() === 'mhev' || (detect.facts.noHybrid && !detect.facts.no48)) && every('b48', shown ? 5000 : 30000) && turn('b48')) {
                     const r = await read('b48', cfg.b48, 'first');
                     detect.b48(r.outcome, false);
                     if (r.value) live.b48 = r.value;
                     if (kind() === 'mhev') { const d = await read('dc48', cfg.dc48); if (d.value) { live.dc = d.value; live.v12 = d.value.v12; } }
                 }
             } catch (e) { log.warn('read: ' + e); }
-            finally { busy = false; }
+            finally {
+                busy = false;
+                if (claim) { try { share.release(); } catch (e) { /* old after 2.5 s anyway */ } }
+                claim = null;
+            }
         }
 
         /* ---------- this drive's energy, the power trace, the shared file ---------- */

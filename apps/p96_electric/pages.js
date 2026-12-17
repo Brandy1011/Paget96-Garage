@@ -37,6 +37,15 @@ const KM = (v) => (isNum(v) ? Math.round(U.dist(v)) + ' ' + U.distU : '--');
 const dist = (km, d) => f(U.dist(km), d) + ' ' + U.distU;
 const deg = (c) => f(U.temp(c)) + ' ' + U.tempU;
 const kmh = (k) => (isNum(k) ? String(Math.round(U.speed(k))) : '');
+/**
+ * Electric use in the Units choice (T711): kWh per 100 km, or miles per kWh where Units shows miles (more is better
+ * there). From kWh per 100 km; mi/kWh only for a use above 0.5 kWh/100 km (a drive downhill on regen has none).
+ */
+const use = (per100) => (!isNum(per100) ? null : !U.miles ? per100 : per100 > 0.5 ? 100 / (per100 * 1.609344) : null);
+const useU = () => (U.miles ? 'mi/kWh' : 'kWh/100 km');
+/** A drive's use from the energy its power read summed up over its distance, in the Units choice; null under 1 km. */
+const useOf = (kwh, km) => (isNum(kwh) && isNum(km) && km >= 1 ? use(Math.max(0, kwh) / km * 100) : null);
+const useText = (v) => f(v, 1) + ' ' + useU();
 function hm(min) {
     if (!isNum(min)) return '--';
     const m = Math.max(0, Math.round(min));
@@ -296,7 +305,10 @@ function pageDrives(cv, S) {
             rows.push(['Engine', dist(d.km - d.evKm, 1) + ', ' + d.starts + (d.starts === 1 ? ' start' : ' starts') + (d.cold ? ', ' + d.cold + ' cold' : '') + (d.unwarm ? ', ' + d.unwarm + ' stopped before warm' : '')]);
             if (d.temps && d.temps.length) rows.push(['At each start', d.temps.map((q) => 'oil ' + f(U.temp(q[0])) + ', coolant ' + f(U.temp(q[1]))).join('; ') + ' ' + U.tempU]);
         }
-        rows.push(['Battery used', f(d.kwh, 2) + ' kWh' + (d.km > 1 && bev ? ', ' + f(d.kwh / d.km * 100, 1) + ' kWh/100 km' : '')]);
+        // the drive's use from the power read summed over its distance, so it shows when the trip computer says nothing
+        // (a hybrid: over its electric km)
+        const du = useOf(d.kwh, bev ? d.km : d.evKm);
+        rows.push(['Battery used', f(d.kwh, 2) + ' kWh' + (isNum(du) ? ', ' + useText(du) + (bev ? '' : ' electric') : '')]);
         rows.push(['Regen', f(d.regen, 2) + ' kWh']);
         if (cost) rows.push(['Cost', money(cost.total) + (cost.fuelL !== null ? ' (fuel ' + f(cost.fuelL, 1) + ' l' + (cost.fuelMeasured ? ')' : ', estimate)') : '')]);
         const pitch = Math.min(52, Math.floor((H - (d.hardCold ? 112 : 80)) / rows.length));
@@ -316,12 +328,12 @@ function pageDrives(cv, S) {
             : { label: '7 days electric', value: week && week.share, decimals: 0, unit: '%', info: INFO.share, color: 'ok',
                 sub: week ? f(U.dist(week.evKm), 0) + ' of ' + dist(week.km, 0) + ', ' + week.starts + ' engine starts' : '' }),
     ], rx, x1);
-    // the last drives: the electric share of each (a hybrid), or kWh/100 km (an electric car)
+    // the last drives: the electric share of each (a hybrid), or its use (an electric car), in the Units choice
     const by = y0 + ch + 14, bh = H - ch - 14, list = S.drives ? S.drives.st.list.slice(-10) : [];
-    UI.card(cv, rx, by, x1 - rx, bh, bev ? 'Last drives, kWh/100 km' : 'Last drives, electric share', { info: INFO.share });
+    UI.card(cv, rx, by, x1 - rx, bh, bev ? 'Last drives, ' + useU() : 'Last drives, electric share', { info: INFO.share });
     if (!list.length) { cv.text('Drives show here as you drive', (rx + x1) / 2, by + bh / 2 + 10, 18, C.dim, { align: 'center', literal: true }); return; }
-    const vals = list.map((q) => (bev ? (q.km > 1 ? q.kwh / q.km * 100 : null) : M.shareOf(q)));
-    bars(cv, rx + 16, by + 56, x1 - rx - 40, bh - 70, vals, { min: 0, max: bev ? null : 100, unit: bev ? 'kWh' : '%',
+    const vals = list.map((q) => (bev ? (q.km > 1 ? useOf(q.kwh, q.km) : null) : M.shareOf(q)));
+    bars(cv, rx + 16, by + 56, x1 - rx - 40, bh - 70, vals, { min: 0, max: bev ? null : 100, unit: bev ? (U.miles ? 'mi' : 'kWh') : '%',
         labels: list.map((q) => dist(q.km, 0)), color: C.green, maxBar: 40 });
 }
 
@@ -331,10 +343,10 @@ function pageDrives(cv, S) {
 function pageEfficiency(cv, S) {
     const x0 = L(), x1 = Rr(), y0 = T(), H = UI.hh(), lw = Math.round((x1 - x0) * 0.5), bev = S.kind === 'bev', st = S.settings;
     const list = S.drives ? S.drives.st.list.concat(S.drives.cur ? [S.drives.cur] : []) : [];
-    const days = M.effDays(list, S.now, UI.T.carTime);
-    if (!days.some(isNum)) empty(cv, x0, y0, lw, H, 'Last 30 days, kWh/100 km', 'No drives yet', 'Each day\'s use shows here as you drive.', INFO.eff);
+    const days = M.effDays(list, S.now, UI.T.carTime).map(use);
+    if (!days.some(isNum)) empty(cv, x0, y0, lw, H, 'Last 30 days, ' + useU(), 'No drives yet', 'Each day\'s use shows here as you drive.', INFO.eff);
     else {
-        UI.card(cv, x0, y0, lw, H, 'Last 30 days, kWh/100 km', { info: INFO.eff });
+        UI.card(cv, x0, y0, lw, H, 'Last 30 days, ' + useU(), { info: INFO.eff });
         const labels = days.map((x, i) => (i === 29 ? 'today' : i % 7 === 1 ? '-' + (29 - i) + ' d' : ''));
         bars(cv, x0 + 16, y0 + 56, lw - 36, H - 70, days, { min: 0, color: C.orange, labels: labels, maxBar: 12 });
     }
@@ -342,10 +354,12 @@ function pageEfficiency(cv, S) {
     const ef = M.efficiency(month, st.price, bev ? null : st.fuelPrice, bev ? null : S.v.fuelAvg);
     const sum = ef.list.reduce((o, e) => { o.km += e.d.km; o.kwh += Math.max(0, e.d.kwh); o.cost += isNum(e.cost100) ? e.cost100 * e.d.km / 100 : 0; o.l += isNum(e.l100) ? e.l100 * e.d.km / 100 : 0; return o; }, { km: 0, kwh: 0, cost: 0, l: 0 });
     const rx = x0 + lw + 14, ch = Math.floor((H - 14) / 2), y1 = y0 + ch + 14, h2 = H - ch - 14;
-    const driveSub = (e) => dateText(e.d.end) + ', ' + dist(e.d.km) + ', ' + f(e.kwh100, 1) + ' kWh' + (isNum(e.l100) ? ', ' + f(e.l100, 1) + ' l' : '');
+    const driveSub = (e) => dateText(e.d.end) + ', ' + dist(e.d.km) + ', ' + (U.miles ? useText(use(e.kwh100)) : f(e.kwh100, 1) + ' kWh') + (isNum(e.l100) ? ', ' + f(e.l100, 1) + ' l' : '');
     row(y0, [
         (x, w) => UI.stat(cv, x, y0, w, ch, { label: 'Per 100 km, 30 days', value: sum.km >= 2 ? sum.cost / sum.km * 100 : null, decimals: 2, info: INFO.eff, color: 'ok',
-            sub: sum.km >= 2 ? f(sum.kwh / sum.km * 100, 1) + ' kWh' + (!bev && sum.l > 0 ? ' and ' + f(sum.l / sum.km * 100, 1) + ' l' : '') + ' per 100 km, ' + dist(sum.km) : 'no drives of 2 km or more' }),
+            sub: sum.km < 2 ? 'no drives of 2 km or more' : U.miles
+                ? useText(use(sum.kwh / sum.km * 100)) + (!bev && sum.l > 0 ? ', ' + f(sum.l / sum.km * 100, 1) + ' l per 100 km' : '') + ', ' + dist(sum.km)
+                : f(sum.kwh / sum.km * 100, 1) + ' kWh' + (!bev && sum.l > 0 ? ' and ' + f(sum.l / sum.km * 100, 1) + ' l' : '') + ' per 100 km, ' + dist(sum.km) }),
         (x, w) => (ef.best ? UI.stat(cv, x, y0, w, ch, { label: 'Cheapest drive', value: ef.best.cost100, decimals: 2, unit: '/100 km', info: INFO.eff, color: 'ok', sub: driveSub(ef.best) })
             : empty(cv, x, y0, w, ch, 'Cheapest drive', '--', null, INFO.eff)),
     ], rx, x1);
@@ -399,8 +413,8 @@ function pageEnergy(cv, S) {
     });
     // use per speed band
     const bx = x0 + hw + 14, bands = S.bands || [];
-    UI.card(cv, bx, y1, x1 - bx, h1, 'Use per speed, kWh/100 km', { info: INFO.bands });
-    const per100 = bands.map((b) => (isNum(b.pctPerKm) ? b.pctPerKm * S.kpp * 100 : null));
+    UI.card(cv, bx, y1, x1 - bx, h1, 'Use per speed, ' + useU(), { info: INFO.bands });
+    const per100 = bands.map((b) => (isNum(b.pctPerKm) ? use(b.pctPerKm * S.kpp * 100) : null));
     if (!per100.some(isNum)) { cv.text('Learned as you drive on electricity', (bx + x1) / 2, y1 + h1 / 2 + 10, 18, C.dim, { align: 'center', literal: true }); return; }
     bars(cv, bx + 16, y1 + 54, x1 - bx - 40, h1 - 66, per100, { min: 0, color: C.orange, maxBar: 44,
         labels: bands.map((b) => (b.to ? (b.from ? kmh(b.from) + '-' + kmh(b.to) : 'to ' + kmh(b.to)) : 'over ' + kmh(b.from)) + ' ' + U.speedU) });
@@ -639,4 +653,7 @@ function demoDrives(now, bev) {
         mk(30, 19, 0.74, 2, 2.9, 0.6), mk(9, 6.5, 1, 0, 1.1, 0.2), mk(2.5, 17.3, 0.68, 2, 2.6, 0.5)]);
 }
 
-module.exports = { draw, rowsFor, tabsFor, sample, NOOP, DEFAULTS, APP_ROWS, DEMO_ROW, DEMO_KIND, INFO, TOPICS, TITLE, PAGES };
+/** The use in a Units choice (lib/units.js value), for the tests: { value, unit }. */
+function useIn(units, per100) { const was = U; U = UNITS.of(units); try { return { value: use(per100), unit: useU() }; } finally { U = was; } }
+
+module.exports = { useIn, draw, rowsFor, tabsFor, sample, NOOP, DEFAULTS, APP_ROWS, DEMO_ROW, DEMO_KIND, INFO, TOPICS, TITLE, PAGES };

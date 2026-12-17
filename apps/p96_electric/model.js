@@ -782,11 +782,49 @@ const Demo = {
     },
 };
 
+/*
+ * The high voltage battery's readings shared among our apps (lib/battshare.js, T711, I217). Each group carries the time
+ * it was read, so a charge read 2.9 s ago is never passed on as fresh beside a power read now:
+ *   soc:   hvSoc (%), hvSocT (ms)
+ *   power: hvV (the pack's volts), hvA (its current as the battery's unit gives it, before Electric's sign), hvPowT (ms)
+ */
+const HV_GROUPS = { soc: { keys: ['hvSoc'], t: 'hvSocT' }, power: { keys: ['hvV', 'hvA'], t: 'hvPowT' } };
+const HV_FRESH_MS = 3000, HV_SKEW_MS = 2000;
+/** The newest group (the HV_GROUPS name) another of our apps read in the last HV_FRESH_MS: { app, t, values }, or null. */
+function hvShared(list, group, now, self) {
+    const g = HV_GROUPS[group];
+    if (!g || !Array.isArray(list)) return null;
+    let best = null;
+    list.forEach((j) => {
+        const r = j && j.readings;
+        if (!r || typeof r !== 'object' || j.app === self) return;
+        const t = r[g.t];
+        if (!isNum(t) || now - t > HV_FRESH_MS || t - now > HV_SKEW_MS || !g.keys.every((k) => isNum(r[k]))) return;
+        if (best && best.t >= t) return;
+        const values = {};
+        g.keys.forEach((k) => { values[k] = r[k]; });
+        best = { app: j.app, t: t, values: values };
+    });
+    return best;
+}
+/** What this app puts for the others: every group of `mine` still fresh, with its time. */
+function hvReadings(mine, now) {
+    const out = {};
+    Object.keys(HV_GROUPS).forEach((n) => {
+        const g = HV_GROUPS[n], t = mine && mine[g.t];
+        if (!isNum(t) || now - t > HV_FRESH_MS || t > now + HV_SKEW_MS || !g.keys.every((k) => isNum(mine[k]))) return;
+        g.keys.forEach((k) => { out[k] = mine[k]; });
+        out[g.t] = t;
+    });
+    return out;
+}
+
 module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
     SEAT_KW, WHEEL_KW, comfortKw, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
     readsAllowed, Backoff, notSupported, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,
+    HV_GROUPS, HV_FRESH_MS, hvShared, hvReadings,
     RangeModel: R.RangeModel, SPEED_BANDS: R.SPEED_BANDS, speedBandOf: R.speedBandOf,
 };

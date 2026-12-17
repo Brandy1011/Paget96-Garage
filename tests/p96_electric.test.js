@@ -523,6 +523,72 @@ test('T574: the fuel price is set per gallon in Imperial and stored per litre', 
     near(g.store(g.show(1.6)), 1.6, 1e-6, 'and comes back to the same price per litre');
 });
 
+test('T711: a high voltage reading of another of our apps of the last 3 s is taken, its own, an old one or a half one never', () => {
+    const now = 1e12;
+    const list = [
+        { app: 'p96_electric', t: now, readings: { hvSoc: 50, hvSocT: now } },                       // its own: never
+        { app: 'p96_health', t: now - 100, readings: { hvSoc: 61, hvSocT: now - 3500 } },             // the group too old
+        { app: 'p96_standby', t: now - 500, readings: { volts: 12.4 } },                               // no high voltage values
+        { app: 'p96_hud', t: now - 200, readings: { hvSoc: 62.5, hvSocT: now - 1000, hvV: 380, hvPowT: now - 200 } },   // a power group without hvA
+    ];
+    const s = M.hvShared(list, 'soc', now, 'p96_electric');
+    assert.deepStrictEqual(s, { app: 'p96_hud', t: now - 1000, values: { hvSoc: 62.5 } });
+    assert.strictEqual(M.hvShared(list, 'power', now, 'p96_electric'), null, 'hvV without hvA is no power reading');
+    list.push({ app: 'p96_health', t: now, readings: { hvV: 381, hvA: -12, hvPowT: now - 50 } });
+    assert.deepStrictEqual(M.hvShared(list, 'power', now, 'p96_electric').values, { hvV: 381, hvA: -12 });
+    assert.strictEqual(M.hvShared([{ app: 'x', readings: { hvSoc: 1, hvSocT: now + 5000 } }], 'soc', now, 'p96_electric'), null, 'a time far ahead is no fresh value');
+    assert.strictEqual(M.hvShared(null, 'soc', now, 'p96_electric'), null);
+});
+
+test('T711: what Electric puts carries each group with its own time, a stale group left out', () => {
+    const now = 1e12;
+    assert.deepStrictEqual(M.hvReadings({ hvSoc: 55, hvSocT: now - 4000, hvV: 370, hvA: 20, hvPowT: now - 10 }, now), { hvV: 370, hvA: 20, hvPowT: now - 10 });
+    assert.deepStrictEqual(M.hvReadings({ hvSoc: 55, hvSocT: now - 10, hvV: 370, hvPowT: now }, now), { hvSoc: 55, hvSocT: now - 10 });
+    assert.deepStrictEqual(M.hvReadings({}, now), {});
+});
+
+test('T711: through lib/battshare.js one app puts, another of ours takes it, and a claim keeps the second from asking', () => {
+    const fs = require('fs'), os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p96-t711-'));
+    try {
+        const { BattShare, FRESH_MS } = require(path.join(__dirname, '..', 'lib', 'battshare'));
+        let t = 1e12;
+        const clock = () => t;
+        const el = new BattShare({ app: 'p96_electric', tmp: dir, now: clock }), he = new BattShare({ app: 'p96_health', tmp: dir, now: clock });
+        assert.strictEqual(he.claim(), true, 'nobody asks: Health may');
+        assert.strictEqual(el.claim(), false, 'Health asks: Electric waits');
+        he.put(M.hvReadings({ hvV: 375, hvA: 30, hvPowT: t }, t)); he.release();
+        t += 1000;
+        const got = M.hvShared(el.list('', FRESH_MS), 'power', t, 'p96_electric');
+        assert.deepStrictEqual(got.values, { hvV: 375, hvA: 30 }, 'Electric takes what Health read');
+        assert.strictEqual(M.hvShared(he.list('', FRESH_MS), 'power', t, 'p96_health'), null, 'its own reading is not taken back');
+        t += 3000;
+        assert.strictEqual(M.hvShared(el.list('', FRESH_MS), 'power', t, 'p96_electric'), null, 'after 3 s it reads for itself');
+        assert.strictEqual(el.claim(), true); el.release();
+    } finally { fs.readdirSync(dir).forEach((n) => fs.unlinkSync(path.join(dir, n))); fs.rmdirSync(dir); }
+});
+
+test('T711: main.js takes before it asks, asks the battery unit only with the claim, puts what it read, releases in finally', () => {
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/require\('\.\/garage_battshare'\)/.test(src) && /lib\/battshare/.test(src), 'the shared reader, built and from the source tree');
+    assert.ok(/others\('soc'\)/.test(src) && /others\('power'\)/.test(src), 'charge and power taken from the others first');
+    ['soc', 'energy', 'slow', 'drive', 'soh', 'b48'].forEach((k) => assert.ok(src.indexOf("turn('" + k + "')") >= 0, k + ' asked only with the claim'));
+    assert.ok(/power'\) : undefined;\s*\n\s*if \(o !== undefined && \(o \|\| turn\('power'\)\)\)/.test(src), 'power asked only with the claim');
+    assert.ok((src.match(/putMine\(\)/g) || []).length >= 2, 'the charge and the power put for the others');
+    assert.ok(/finally \{[\s\S]{0,120}share\.release\(\)/.test(src), 'released when the round ends, even on a throw');
+});
+
+test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
+    const P = require(path.join(APP, 'pages'));
+    assert.deepStrictEqual(P.useIn('metric', 16), { value: 16, unit: 'kWh/100 km' });
+    const mi = P.useIn('imperial', 16);
+    assert.strictEqual(mi.unit, 'mi/kWh');
+    near(mi.value, 3.88, 0.01, '16 kWh/100 km is 3.9 mi/kWh');
+    assert.strictEqual(P.useIn('uk', 18).unit, 'mi/kWh', 'the UK drives in miles');
+    assert.strictEqual(P.useIn('uk', 0).value, null, 'a drive on regen downhill has no mi/kWh');
+    assert.strictEqual(P.useIn('metric', null).value, null);
+});
+
 let fails = 0;
 tests.forEach((t) => {
     try {
