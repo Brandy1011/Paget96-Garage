@@ -404,6 +404,14 @@ mgu.run({
             return Promise.all([d, p]);
         }), IN.POLL_MS);
 
+        /* ---------- the EPS pinion angle (epssteer.js, T745): reads only, while the Steering page is shown ---------- */
+        const EPSM = require('./epssteer');
+        const eps = m.eps = new EPSM.EpsSteer({ log, link: xdOpen });
+        setInterval(safe('EPS steering', () => {
+            if (m.isDemo() || P.TABS.indexOf('Steering') < 0) return;
+            return eps.poll(shown && m.ui.view === 'main' && m.ui.page === 'Steering');
+        }), EPSM.POLL_MS);
+
         /* ---------- the ethanol share from an MHD map (T326, mhd.js): Off by default, nothing sent while Off ---------- */
         const MHD = require('./mhd');
         let mhdLink = null;

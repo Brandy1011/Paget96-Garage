@@ -1,5 +1,5 @@
 {
-  "about": "Every data identifier Datalog asks (F232, T297, T662): unit, name and decoding. tests/p96_datalog_dids.test.js fails when the app asks one not here, this file names one no longer asked, or a decoding differs. Units: 0x12 engine, 0x13 engine bank 2, 0x29 DSC, 0x19 transfer case, 0x01 airbag unit (ACSM), 0x40 BDC. The gearbox oil reads are lib/gearoil.js, not here.",
+  "about": "Every data identifier Datalog asks (F232, T297, T662): unit, name and decoding. tests/p96_datalog_dids.test.js fails when the app asks one not here, this file names one no longer asked, or a decoding differs. Units: 0x12 engine, 0x13 engine bank 2, 0x29 DSC, 0x19 transfer case, 0x01 airbag unit (ACSM), 0x40 BDC., 0x30 EPS. The gearbox oil reads are lib/gearoil.js, not here.",
   "tables": {
     "DIDS": {
       "4201": {
@@ -167,6 +167,12 @@
       "unit": "0x12",
       "did": "550D",
       "what": "ethanol share, the unit's own value"
+    },
+    {
+      "file": "epssteer.js",
+      "unit": "0x30",
+      "did": "DB57",
+      "what": "EPS steering pinion angle and rate, valid with state 3 (T745)"
     },
     {
       "file": "incline.js",

@@ -130,7 +130,7 @@ rate), the speed of each wheel and, for the lap timer, the navigation's position
 lap session runs. The track, its start line and the laps stay in a file on the head unit until you end the session or
 start one on a new track; a position is never in a log or a report. Four more broadcasts are only written to Datalog's
 own log as they come, to see whether a car sends them, and are not shown or used yet: the front wheels' own steering
-angle, the handbrake, and the car's own last and best drift result (M Drive). A car without them leaves them out. From the engine unit, with read requests only (UDS 22, through the kit's
+angle, the handbrake, and the car's own last and best drift result (M Drive). A car without them leaves them out. While the Steering page is shown, the electric power steering (EPS, unit 0x30) is asked its pinion angle (22 DB 57) with a read request only; it shows under the steering wheel marked not confirmed, as it has not been seen on a car of ours, and an EPS that gives none three times is not asked again that start. From the engine unit, with read requests only (UDS 22, through the kit's
 read only diagnostic link) and only while Datalog's screen is shown: the intake air after the filter, the charge air
 before the throttle, the intake manifold pressure, the outside air pressure, the boost target, the engine's own torque
 figure, the accelerator pedal, the exhaust gas temperature model, knock control, lambda, the fuel rail pressure and,

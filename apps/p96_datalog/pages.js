@@ -1347,6 +1347,9 @@ function pageSteering(cv, m, t) {
     ltext(cv, !isNum(s.wheel) ? 'the car sends no steering angle' : Math.abs(s.wheel) < 2 ? 'straight' : (s.wheel > 0 ? 'left' : 'right'), L + 24, T + 124, 18, C.dim, 'label', lw * 0.4);
     rtext(cv, isNum(s.road) ? Math.abs(s.road).toFixed(1) + '°' : '--', L + lw - 24, T + 92, 36, C.text, 'bold');
     rtext(cv, 'front wheels', L + lw - 24, T + 124, 18, C.dim, 'label');
+    // the EPS's own pinion angle as a second source (T745), only while it gives one; not confirmed on a car of ours
+    const ep = !m.isDemo() && m.eps ? m.eps.view() : null;
+    if (ep && isNum(ep.deg)) ltext(cv, 'EPS pinion ' + Math.abs(ep.deg).toFixed(0) + '°, not confirmed', L + 24, T + 148, 15, C.dim, 'label', lw * 0.6);
     cv.text('ratio 1:' + s.ratio.toFixed(1) + (s.learned ? ', learned on this car' : ', usual for a BMW until learned in gentle corners'),
         cx, T + hh - 14, 15, C.dim, { font: 'label', align: 'center', literal: true });
     // right top: how fast the car turns against what the steering asks for
