@@ -578,6 +578,19 @@ test('T711: main.js takes before it asks, asks the battery unit only with the cl
     assert.ok(/finally \{[\s\S]{0,120}share\.release\(\)/.test(src), 'released when the round ends, even on a throw');
 });
 
+test('T734: the saved file and the share go through kit/durable.js writeWhole, flushed before the swap', () => {
+    const fs = require('fs'), os = require('os');
+    const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/require\('\.\/kit\/durable'\)/.test(src) && /kit\/runtime\/durable/.test(src), 'the kit writer, built and from the source tree');
+    assert.ok(/durable\.writeWhole\(FILE,/.test(src) && /durable\.writeWhole\(SHARE,/.test(src), 'both saves');
+    assert.ok(!/renameSync|\.tmp'/.test(src), 'no own temp file and rename left');
+    const D = require(path.join(APP, '..', '..', 'kit', 'runtime', 'durable'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p96el-d-')), f = path.join(dir, 'electric.json');
+    D.writeWhole(f, JSON.stringify({ v: 1 }));
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { v: 1 });
+    assert.deepStrictEqual(fs.readdirSync(dir), ['electric.json'], 'no temp file left');
+});
+
 test('T711: a drive\'s use shows in the Units choice: kWh/100 km, or mi/kWh with miles', () => {
     const P = require(path.join(APP, 'pages'));
     assert.deepStrictEqual(P.useIn('metric', 16), { value: 16, unit: 'kWh/100 km' });

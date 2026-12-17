@@ -37,7 +37,8 @@ range and charging from Electric through a small file, so they never ask the car
 it does not know is not asked again for 30 minutes, and a value the car sends as its no value code (255, 65535) shows
 empty, never as a number. While Electric is not on the screen the blower is not asked for again; everything a drive
 sums, the range learning, the charge log and the tank use is. A fault in one of Electric's own steps is written to the
-log and the app keeps running.
+log and the app keeps running. What Electric keeps (the range learning, the charge log, the battery health) is written to
+the disk before it replaces the old file, so a car switched off right after a save keeps it whole.
 
 The battery's unit is asked by one Garage app at a time: a charge or a pack voltage and current another Garage app read
 in the last 3 seconds is taken instead of asking again, Electric asks only while no other Garage app is asking, and what

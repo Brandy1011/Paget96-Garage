@@ -31,6 +31,7 @@ const path = require('path');
 const mgu = require('./kit/mgu');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const Sleep = require('./kit/sleep');
+const durable = (function () { try { return require('./kit/durable'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return require('../../kit/runtime/durable'); } })();
 const UI = require('./garage_ui');
 const E = require('./garage_engine');
 const Report = require('./garage_report');
@@ -76,9 +77,9 @@ mgu.run({
             if (!dirty) return;
             dirty = false; savedAt = mono();
             try {
-                fs.writeFileSync(FILE + '.tmp', JSON.stringify({ v: 1, facts: detect.facts, range: st.range, charges: st.charges, drives: st.drives, tank: st.tank, starts: st.starts,
-                    soh: st.soh, sohT: st.sohT, sohHist: st.sohHist, cap: st.cap, pick: st.pick, sign: st.sign }));
-                fs.renameSync(FILE + '.tmp', FILE);
+                // flushed to the disk before the swap: the car sends no stop when it switches off (kit/durable.js, F215)
+                durable.writeWhole(FILE, JSON.stringify({ v: 1, facts: detect.facts, range: st.range, charges: st.charges, drives: st.drives, tank: st.tank, starts: st.starts,
+                    soh: st.soh, sohT: st.sohT, sohHist: st.sohHist, cap: st.cap, pick: st.pick, sign: st.sign }), { fs });
             } catch (e) { log.warn('save: ' + e); }
         }
         const kind = () => M.kindOf(val('drive'), detect.facts, null);
@@ -383,9 +384,8 @@ mgu.run({
                 shareAt = t;
                 const S = state();
                 try {
-                    fs.writeFileSync(SHARE + '.tmp', JSON.stringify({ t: t, kind: S.kind, soc: live.soc, range: S.est ? S.est.mid : null, charging: !!S.charging,
-                        kw: live.kw, eta: S.charging ? M.chargeEta(live.soc, Number(val('target')) || 80, -live.kw, S.kpp) : null, target: Number(val('target')) || 80 }));
-                    fs.renameSync(SHARE + '.tmp', SHARE);
+                    durable.writeWhole(SHARE, JSON.stringify({ t: t, kind: S.kind, soc: live.soc, range: S.est ? S.est.mid : null, charging: !!S.charging,
+                        kw: live.kw, eta: S.charging ? M.chargeEta(live.soc, Number(val('target')) || 80, -live.kw, S.kpp) : null, target: Number(val('target')) || 80 }), { fs });
                 } catch (e) { /* another app reads it when it can */ }
             }
             return poll();
