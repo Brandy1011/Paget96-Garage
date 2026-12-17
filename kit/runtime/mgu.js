@@ -827,6 +827,8 @@ async function runInner(impl) {
     log.info('start: ' + (starts.mine ? starts.mine.kind : 'not recorded'));
     // a perf: line once a minute and a CPU profile on SIGUSR2 (perf.js, T434)
     try { require('./perf').start({ proc: process, dataDir: DATA_DIR, note: fileLog }); } catch (e) { log.warn('perf: ' + (e && e.message || e)); }
+    // a stall: line when the app stood 400 ms or more, at most one per 5 s (stall.js, T744)
+    try { require('./stall').start({ proc: process, note: fileLog }); } catch (e) { log.warn('stall: ' + (e && e.message || e)); }
     const app = new OnlineApp();
     // start-up timing (#240): ms since Node started, on the lines that say where a start spends its time
     const upMs = () => Math.round(process.uptime() * 1000);
