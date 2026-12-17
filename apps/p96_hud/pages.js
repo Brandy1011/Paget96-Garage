@@ -7,7 +7,7 @@
  *   draw(cv, f, st, t, act)
  *     f:   the HUD frame now (hud-draw.js), the demo's or the car's
  *     st:  { page: 'main' | 'help' | 'settings', tab, topic, settings, status, statusColor, demo, report }
- *     act: { tab(i), help(), settings(), back(), topic(i), set(key, v), nudge(key, d), demoOff(), snapshot() }
+ *     act: { tab(i), help(), settings(), back(), topic(i), set(key, v), nudge(key, d), demoOff(), snapshot(), example() }
  *
  * HUD: the glass as the driver sees it (left), the layouts as picture tiles and what goes on the glass (right).
  * Position: the same glass with the picture's frame, and its size and place.
@@ -101,13 +101,13 @@ const INFO = {
 };
 const TOPICS = [
     { title: 'Put it on the glass', draw: ART.showArt, note: 'New, seen on one car so far: start with Test.',
-        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.\n\nWhile Test is on, the page shows the frame the HUD gets and seven lines on how it went: a photo of them helps a report.\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
+        text: 'On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.\n\nShow an example, under the picture on the HUD page, puts a sample turn card and values on the glass for 10 s, so you can set the place against a real looking picture. It is a sample, never your car\'s values: it ends at once when the car moves, and a second tap ends it.\n\nWhile Test is on, the page shows the frame the HUD gets and seven lines on how it went: a photo of them helps a report, and Save these lines keeps them as a file in the app\'s data folder (diag, the newest 10; no position, no VIN).\n\nEverything is light: black is clear glass, and the picture fades out towards the edge of the HUD\'s window.' },
     { title: 'Drive', draw: ART.driveArt,
         text: 'The gear big in the middle, up to four values beside it and the revs as a bar: a yellow mark at your shift point, the red zone always shown.\n\nWhile the oil is cold the red zone starts lower and climbs as it warms.\n\nThe gear is the car\'s own. A manual that does not send it gets it from the revs and the speed, in mint.' },
     { title: 'Track', draw: ART.trackArt, note: 'Only on a closed track, never on the road.',
         text: 'Twelve shift lights count you into the shift and all flash at it. Beside them the gear, the lap time and how far you are ahead of or behind your best.\n\nShift lights in Settings, Stages: ten lamps, faint blue at rest, brighter blue building over the last 2000 rpm, all green just before the shift point and all red, flashing, at the limit.' },
     { title: 'Turn', draw: ART.turnArt,
-        text: 'While a route runs (BMW\'s navigation, Android Auto or CarPlay): the next turn, its distance and its street, with road numbers (A4, E19) as plates, in the colours of the country\'s own signs where the speed limit map knows the country. A phone that sends no turns (Waze): the distance left, where it sends that. The arrival time shows on the turn card when the phone\'s time and the car\'s clock agree.\n\nThe switch The next turn while a route runs, on the HUD page, turns it on and off.' },
+        text: 'While a route runs (BMW\'s navigation, Android Auto or CarPlay): the next turn, its distance and its street, with road numbers (A4, E19) as plates, in the colours of the country\'s own signs where the speed limit map knows the country. A phone that sends no turns (Waze): the distance left, where it sends that, with the arrival time beside it once the car passes one on. The arrival time shows on the turn card when the phone\'s time and the car\'s clock agree.\n\nThe switch The next turn while a route runs, on the HUD page, turns it on and off.' },
     { title: 'Minimal', draw: ART.minimalArt, text: 'The gear and the speed, with the revs as a fine scale under them. For when less is more.' },
     { title: 'Calls come first', draw: ART.glassArt,
         text: 'Calls, messages and the lists you open with the steering wheel (the media source, playlists, recent calls) come first: our picture steps aside and comes back a moment after. While a call rings it stays off until 2 seconds after the ringing stops; during the call it is back.\n\nWhile The next turn is on, our picture stays during a route; off, the car\'s or the phone\'s own turn card has the HUD.\n\niDrive 8 picks by itself what it shows. If it does not bring our picture back, the app offers it again after 8 seconds, then less and less often.' },
@@ -215,7 +215,11 @@ function pageHud(cv, f, st, act) {
         // the seven lines kept as a file (T387, I342); after a press, where they went
         UI.textAction(cv, L + 20, T + hh - 52, 'go', st.snapSaid || 'Save these lines', act.snapshot, 'hudsnap');
     }
-    else PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106, Object.assign({}, f, { layout: s.hudLayout }), placeOf(s));
+    else {
+        PV.draw(cv, L + 20, T + 56, lw - 40, hh - 140, Object.assign({}, f, { layout: s.hudLayout }), placeOf(s));
+        // Show an example (T177, I118): a sample turn card and values on the glass for 10 s, to set its place by
+        UI.textAction(cv, L + 20, T + hh - 66, 'go', st.exampleLeft ? 'Example on the HUD: ' + st.exampleLeft + ' s, tap to end' : 'Show an example', act.example, 'hudexample');
+    }
     const on = glassLine(st.glass, s);
     UI.fitText(cv, on[0], L + 20, T + hh - 20, 14, on[1], lit, lw - 40);
     // what the cluster says now (panel.js), while Instrument cluster is on

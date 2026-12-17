@@ -44,6 +44,7 @@ const { DigitHold } = require('./digits');
 const Ind = require('./indicator');
 const MH = require('./modehud');
 const SNAP = require('./snapshot');
+const EX = require('./example');
 const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
 const { PullWatch } = require('./power');
@@ -287,20 +288,29 @@ mgu.run({
         };
         ctx.signals.watch(CALL_IFACE, '1', { aggregatedCallState: (v) => call.feed(v) }, log)
             .catch((e) => log.warn('call state: ' + (e && e.message || e)));
+        // Show an example (T177, I118): a still sample on the glass for 10 s to set the place by, standing only
+        const example = EX.exampleClock();
         setInterval(guard.wrap('glass', () => {
             const t = now(), live = car.carPresent() && !usingDemo();
+            const ex = registered && val('hudOn') !== 'test' && example.step(t, car.carPresent() ? (car.data() || {}).speed : null);
             // stopped after repeated errors (F286): off until the driver turns Show on the HUD off and on
             if (val('hudOn') === 'off') guard.reset();
             if (guard.tripped()) { if (glass.mode !== 'off') glass.show('off'); return; }
-            const wanted = !registered ? 'off' : val('hudOn') === 'test' ? 'test' : val('hudOn') === 'on' && (live || usingDemo()) ? 'on' : 'off';
+            const wanted = !registered ? 'off' : val('hudOn') === 'test' ? 'test' : ex || val('hudOn') === 'on' && (live || usingDemo()) ? 'on' : 'off';
             const mode = gate.step(wanted !== 'off') ? wanted : 'off';
             // nothing on the HUD: no frame made at all (D36)
             if (mode === 'off') { if (glass.mode !== 'off') glass.show('off'); return; }
             // hidden in this drive mode (T199): the car's own HUD content only; Test still shows its frame
             const ml = live ? modeLayout() : null;
-            modeHidden = mode === 'on' && ml === 'hidden';
+            modeHidden = mode === 'on' && !ex && ml === 'hidden';
             if (modeHidden) { if (glass.mode !== 'off') glass.show('off'); return; }
             if (mode === 'on' && call.away()) { glass.show('away'); return; }
+            if (ex) {
+                // the demo's numbers with its turn card, in the place as set now; never the car's values
+                const pl = place(), f = Object.assign(P.shown(D.frameAt(3600, rev()), val('units')), { layout: 'turn', example: true });
+                glass.show(mode, { size: pl.hudSize, x: pl.hudX, y: pl.hudY, keep: false }, f);
+                return;
+            }
             // while a route runs and its turn can be read, the Turn layout (setting: the next turn while a route runs)
             const nv = val('navTurn') !== false && live ? nav.view() : null;
             // the glass shows the shared Units choice (T52) like the screen
@@ -452,6 +462,7 @@ mgu.run({
                 settings.set('hudX', 0, 'user'); settings.set('hudY', 0, 'user'); settings.set('hudSize', 100, 'user');
             },
             demoOff: () => settings.set('demo', 'off', 'user'),
+            example: () => { example.press(now()); log.info('hud: example ' + (example.left(now()) ? 'on for ' + EX.EXAMPLE_MS / 1000 + ' s' : 'off')); },
             // the Test pattern's lines kept as a file (T387, I342): <dataDir>/diag, the newest 10
             snapshot: () => {
                 if (!st.diag) return;
@@ -499,12 +510,12 @@ mgu.run({
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.centre = centre.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; if (!st.diag) st.snapSaid = null; st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.centre = centre.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; if (!st.diag) st.snapSaid = null; st.exampleLeft = val('hudOn') === 'test' ? 0 : example.left(now()); st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)
             const cd = car.data() || {};
-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.diag, st.snapSaid, st.mapLine, st.placeMode, st.switches, st.asked, cd.rpm, cd.speed, cd.gear]);
+            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, st.glass, st.panel, st.navMute, st.scene, st.diag, st.snapSaid, st.exampleLeft, st.mapLine, st.placeMode, st.switches, st.asked, cd.rpm, cd.speed, cd.gear]);
             if (!UI.frameDue(sig, t)) return;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);

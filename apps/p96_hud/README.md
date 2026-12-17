@@ -16,7 +16,7 @@ A head-up display in the OS X look. It draws only our own picture on the HUD: th
 
 ## Pages
 
-- **HUD:** the picture on the glass, and four layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn) and Minimal (gear and speed). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass, with a grid and a centre cross over the picture: lines that are not straight show a tilted picture).
+- **HUD:** the picture on the glass, and four layouts: Drive (gear, your values, revs), Track (shift lights, lap), Turn (the next turn) and Minimal (gear and speed). Show on the HUD: Off (only shown in the app), On, or Test (a test pattern on the glass, with a grid and a centre cross over the picture: lines that are not straight show a tilted picture). Show an example puts a sample turn card and values on the glass for 10 s while the car stands.
 - **Position:** where the picture sits on the glass and how big it is; set Show on the HUD to Test to see the frame while you move it.
 - **Setup:** the on and off settings the other Garage apps offer here, in one list. A switch changes that app's own setting, as its Settings would, within about two seconds; an app shows once it has been opened since the car started. Nothing is sent to the car.
 
@@ -130,7 +130,7 @@ The same steps and moving pictures are in the app: tap **?** (How to use).
 <table>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/put-it-on-the-glass.gif" width="400" alt="Put it on the glass"></td>
-<td><b>1. Put it on the glass</b><br><br>On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.<br><br>While Test is on, the page shows the frame the HUD gets and seven lines on how it went: a photo of them helps a report, and Save these lines keeps them as a file in the app's data folder (diag, the newest 10; no position, no VIN).<br><br>Everything is light: black is clear glass, and the picture fades out towards the edge of the HUD's window.<br><br><b>New, seen on one car so far: start with Test.</b></td>
+<td><b>1. Put it on the glass</b><br><br>On the HUD page, Show on the HUD: Off shows the picture in the app only. Test puts a frame on the glass, so you can set its place. On puts your picture there. Test ends by itself once the car drives or after 90 s, and the HUD goes to On.<br><br>Show an example, under the picture on the HUD page, puts a sample turn card and values on the glass for 10 s, so you can set the place against a real looking picture. It is a sample, never your car's values: it ends at once when the car moves, and a second tap ends it.<br><br>While Test is on, the page shows the frame the HUD gets and seven lines on how it went: a photo of them helps a report, and Save these lines keeps them as a file in the app's data folder (diag, the newest 10; no position, no VIN).<br><br>Everything is light: black is clear glass, and the picture fades out towards the edge of the HUD's window.<br><br><b>New, seen on one car so far: start with Test.</b></td>
 </tr>
 <tr>
 <td width="400"><img src="../../docs/media/p96_hud/howto/drive.gif" width="400" alt="Drive"></td>
