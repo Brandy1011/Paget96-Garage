@@ -260,7 +260,13 @@ DSC button always works, and every new start begins with DSC on.
 **Limits.**
 
 - The dyno sheet is an estimate at the engine from the engine unit's own torque figure: not a real dyno, and not at
-  the wheels (where 10 to 15 % less arrives).
+  the wheels (where 10 to 15 % less arrives). With the car's weight set (Settings, Dyno: weight with driver, body,
+  drivetrain loss; Off by default), a second curve comes from how the car moved in the same pull: the change of the
+  wheel speed times the weight with the spinning parts of that gear, plus the road's grade from the cruise before the
+  pull (the pull's own when it came straight after a shift), rolling and the air drag at the outside air's density.
+  That is the power at the wheels; the loss added back gives the engine figure. A tap on Peak power or Peak torque
+  switches the sheet; the card says how far the two part. Only samples over 0.12 g, 15 km/h and 1 200 rpm whose revs
+  stay within 4 % of the speed (no slip) count; no weight, no speed or no grade gives no second curve, never a guess.
 - Bottleneck judges from the engine unit's own values against plain thresholds: a pointer to what to check or
   upgrade first, not a workshop diagnosis. Knock, lambda and the rail are read with Health's scales, still to be
   checked on a car (unsure); misfires are not read by Datalog yet.

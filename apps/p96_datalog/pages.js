@@ -1023,7 +1023,10 @@ const ORD = (g) => g + (g === 1 ? 'st' : g === 2 ? 'nd' : g === 3 ? 'rd' : 'th')
 /** "5 000": rpm with a thin space every three digits, as on a dyno sheet. */
 const rpmText = (r) => String(Math.round(r / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 function pageDyno(cv, m) {
-    const imp = UNITS.of(m.setting('units')).miles, pull = m.shownPull(), sh = sheet(pull), now = m.lastT || Date.now();
+    const imp = UNITS.of(m.setting('units')).miles, pull = m.shownPull(), now = m.lastT || Date.now();
+    // the engine unit's curve, or the one from the car's motion (T125) once the Peak power card was tapped to it
+    const eng = sheet(pull), mo = m.motionSheet ? m.motionSheet(pull) : null, hasMo = !!(mo && !mo.why && eng);
+    const useMo = hasMo && m.ui.dynoSrc === 'motion', sh = useMo ? mo : eng;
     const lw = UI.pw(1100);
     // torque in Nm (lb-ft with miles), power in hp
     const tq = (nm) => (imp ? nm * 0.737562 : nm), tqU = imp ? 'lb-ft' : 'Nm';
@@ -1035,7 +1038,7 @@ function pageDyno(cv, m) {
         const xs = sh.rpm.map((r) => r / 1000);
         const lo = Math.floor(xs[0]), hi = Math.ceil(xs[xs.length - 1]), ticks = [];
         for (let k = lo; k <= hi; k++) ticks.push(k);
-        const label = 'Dyno sheet: ' + (pull.at > now - 2 * 3600 * 1000 ? 'pull' : 'last pull') + ' in ' + ORD(pull.gear) + ' gear, ' + dayName(pull.at, now).replace('Today', 'today') + ' ' + clock(pull.at);
+        const label = (useMo ? 'From the motion: ' : 'Dyno sheet: ') + (pull.at > now - 2 * 3600 * 1000 ? 'pull' : 'last pull') + ' in ' + ORD(pull.gear) + ' gear, ' + dayName(pull.at, now).replace('Today', 'today') + ' ' + clock(pull.at);
         const ip = sh.power.indexOf(sh.peakPower.v), it = sh.torque.indexOf(sh.peakTorque.v);
         UI.dualChart(cv, L, T, lw, UI.hh(), xs,
             { values: sh.power, color: 'accent', unit: 'hp', min: 0 },
@@ -1064,10 +1067,16 @@ function pageDyno(cv, m) {
     // how to make a pull, where there is room for it (the full screen on the car has it)
     if (ch >= 170) UI.wrap(cv, 'How: 2nd or 3rd gear, from about 2 000 rpm, full throttle to the shift point, only on a closed road.', 14, w - 40).forEach((ln, i, all) => ltext(cv, ln, x + 20, T + ch - 16 - (all.length - 1 - i) * 18, 14, C.dim));
     const corr = sh && sh.corrected ? 'corrected, ' : '';
-    UI.stat(cv, x, T + ch + gap, w, ch, { label: 'Peak power', value: sh ? sh.peakPower.v : null, decimals: 0, unit: 'hp',
-        sub: sh ? Math.round(sh.peakPower.v * 0.7457) + ' kW at ' + rpmText(sh.peakPower.rpm) + ' rpm, ' + corr + 'est.' : 'at the engine, estimated', color: 'accent', info: INFO.peakPower });
+    // with a curve from the motion: a tap switches the sheet between the two; where they part, the engine's figure is off
+    const flip = hasMo ? () => { m.ui.dynoSrc = useMo ? 'engine' : 'motion'; } : null;
+    const off = hasMo ? Math.round((mo.peakPower.v / eng.peakPower.v - 1) * 100) : null;
+    const powSub = !sh ? 'at the engine, estimated'
+        : useMo ? Math.round(mo.peakWheel.v) + ' hp at the wheels, ' + (off === 0 ? 'as the engine unit' : Math.abs(off) + ' % ' + (off > 0 ? 'over' : 'under') + ' it') + ', tap: engine unit'
+            : Math.round(sh.peakPower.v * 0.7457) + ' kW at ' + rpmText(sh.peakPower.rpm) + ' rpm, ' + corr + (hasMo ? 'motion ' + Math.round(mo.peakPower.v) + ' hp, tap' : 'est.');
+    UI.stat(cv, x, T + ch + gap, w, ch, { label: useMo ? 'Peak power, motion' : 'Peak power', value: sh ? sh.peakPower.v : null, decimals: 0, unit: 'hp',
+        sub: powSub, color: 'accent', info: INFO.peakPower, go: flip });
     UI.stat(cv, x, T + 2 * (ch + gap), w, ch, { label: 'Peak torque', value: sh ? tq(sh.peakTorque.v) : null, decimals: 0, unit: tqU,
-        sub: sh ? (imp ? Math.round(sh.peakTorque.v) + ' Nm' : Math.round(sh.peakTorque.v * 0.737562) + ' lb-ft') + ' at ' + rpmText(sh.peakTorque.rpm) + ' rpm' : 'from the engine unit', color: 'info', info: INFO.peakTorque });
+        sub: sh ? (imp ? Math.round(sh.peakTorque.v) + ' Nm' : Math.round(sh.peakTorque.v * 0.737562) + ' lb-ft') + ' at ' + rpmText(sh.peakTorque.rpm) + ' rpm' : 'from the engine unit', color: 'info', info: INFO.peakTorque, go: flip });
 }
 
 /* ---------- Correction ---------- */

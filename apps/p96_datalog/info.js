@@ -470,8 +470,12 @@ const INFO = {
     },
     peakPower: { label: 'Peak power', title: 'The most power of the pull', draw: A.dynoArt,
         text: 'Power = torque x rpm (hp = Nm x rpm / 7 121). Estimated at the engine from the engine unit\'s torque, ' +
-            'corrected to standard air. A real dyno measures at the wheels, where 10 to 15 % less arrives.',
-        note: 'Compare pulls in the same gear on similar days.' },
+            'corrected to standard air. A real dyno measures at the wheels, where 10 to 15 % less arrives.\n\n' +
+            'With the car\'s weight set (Settings, Dyno), a second curve comes from how the car moves: the change of the wheel speed ' +
+            'times the weight with the spinning parts of the gear, plus the road\'s grade from the cruise before the pull, rolling and ' +
+            'the air drag of the body at the outside air\'s density. That is the power at the wheels; the drivetrain loss added back ' +
+            'gives the engine figure. Tap the card to switch the sheet. Where the two part, the engine unit\'s own figure is off.',
+        note: 'Compare pulls in the same gear on similar days. The weight with driver and fuel matters most: 50 kg is some 3 %.' },
     peakTorque: { label: 'Peak torque', title: 'The most twisting force', draw: A.dynoArt,
         text: 'The engine unit\'s own torque figure (what it works out from air, fuel and ignition), at the clutch, corrected to standard air.',
         note: 'A turbo engine holds its peak torque over a wide band, then it falls as power peaks.' },

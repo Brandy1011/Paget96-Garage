@@ -27,7 +27,8 @@ const path = require('path');
 const M = require('./maths');
 const { RunLog } = require('./runs');
 const { Demo, seedRuns } = require('./demo');
-const { PullLog } = require('./dyno');
+const DY = require('./dyno');
+const { PullLog } = DY;
 const { Bottleneck } = require('./bottleneck');
 const { StartLights } = require('./startlights');
 const { Slide, Quiet } = require('./slide');
@@ -587,6 +588,22 @@ class Model {
     warnings() { const w = this[this.isDemo() ? 'warnDemo' : 'warnReal']; return w ? w.active() : []; }
     muteWarning(key) { const w = this[this.isDemo() ? 'warnDemo' : 'warnReal']; if (w) w.mute(key); }
 
+    /**
+     * The Dyno curve from the car's motion for a pull (T125, T548, dyno.js motion): worked out once per pull and
+     * settings. null without a pull; { why } when it cannot be made (no weight set, no speed, grade unknown, too short).
+     * The demo uses 1 650 kg while no weight is set, so it shows what the page does.
+     */
+    motionSheet(pull) {
+        if (!pull) return null;
+        const mass = num(this.setting('carMass')) || (this.isDemo() ? 1650 : 0);
+        const car = { mass: mass, cda: DY.BODY[this.setting('carBody')] || DY.BODY.saloon, loss: (num(this.setting('driveLoss')) || 15) / 100 };
+        const key = [pull.at, pull.rpm.length, car.mass, car.cda, car.loss].join('|');
+        if (this._mot && this._mot.key === key) return this._mot.v;
+        const v = DY.motion(pull, car);
+        this._mot = { key: key, v: v };
+        return v;
+    }
+
     /** The runs of the session going on now (less than 2 h since the last run), newest last. */
     sessionRuns() {
         const runs = this.log().runs, s = M.sessions(runs)[0];
@@ -616,6 +633,9 @@ for (let i = 6; i <= 60; i++) TARGET_STEPS.push(i / 20);
 /** The own speed window's steps, km/h: from 0 to 390, to Off (0) or 10 to 400, by 10. */
 const WIN_FROM = [], WIN_TO = [];
 for (let i = 0; i <= 40; i++) { if (i < 40) WIN_FROM.push(i * 10); WIN_TO.push(i * 10); }
+/** The car's weight steps for the Dyno curve from the motion (T125): Off, then 1 100 to 2 800 kg by 50, with pounds. */
+const MASS_OPTIONS = [[0, 'Off']];
+for (let kg = 1100; kg <= 2800; kg += 50) MASS_OPTIONS.push([kg, String(kg).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' kg (' + String(Math.round(kg * 2.20462 / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' lb)']);
 /** The app's own settings (after the Display block), in the shape of app.json "settings". */
 const APP_ROWS = [
     { key: 'runLength', label: 'Run length', hint: 'The distance a run is timed over', type: 'choice', default: 402, options: [[201, '201 m'], [402, '402 m'], [804, '1/2 mile'], [1000, '1000 m']] },
@@ -624,6 +644,13 @@ const APP_ROWS = [
     { key: 'winTo', label: 'Own window to', hint: 'Off: no own window. Above From: timed in every run', type: 'number', default: 0, steps: WIN_TO, decimals: 0, unit: 'km/h', zero: 'Off' },
     { key: 'slopeLimit', label: 'Downhill runs', hint: 'On a road that falls more than this, a run is not a best time', type: 'choice', default: 2, options: [[0, 'Count all'], [1, 'Over 1 %'], [2, 'Over 2 %']] },
     { key: 'rollout', label: 'Rollout', hint: 'The time starts after the first 30 cm, as on a US drag strip', type: 'bool', default: false },
+    // the Dyno curve from the car's motion (T125, T548, dyno.js motion): Off until the car's weight is set
+    { key: 'carMass', group: 'Dyno', label: 'Car weight with driver', type: 'choice', default: 0, options: MASS_OPTIONS,
+        hint: 'For the Dyno curve from how the car moves. Off: only the engine unit\'s curve' },
+    { key: 'carBody', group: 'Dyno', label: 'Body', type: 'choice', default: 'saloon', options: [['saloon', 'Saloon or coupe'], ['touring', 'Touring'], ['suv', 'SUV']],
+        hint: 'The air drag of the curve from the car\'s motion' },
+    { key: 'driveLoss', group: 'Dyno', label: 'Drivetrain loss', type: 'choice', default: 15, options: [[10, '10 %'], [12, '12 %'], [15, '15 %'], [18, '18 %'], [20, '20 %']],
+        hint: 'Power lost between the engine and the wheels; the engine figure from the motion adds it back' },
     E.LIMIT_ROWS.boostMax,
     // Auto (0): the car's own target, read from the engine unit (F65); a number set here wins. measure: stored in bar,
     // shown and stepped in psi for the driver's Units (lib/units.js rowIn, T574)
