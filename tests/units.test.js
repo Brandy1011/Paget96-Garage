@@ -273,24 +273,27 @@ test('Settings page: Boost scale and Fuel rail scale show and step in psi, and s
     assert.ok(/1\.50 bar/.test(s.words) && /350 bar/.test(s.words), 'Metric as before');
 });
 
-test('Power (T221): Match speed gives hp with mph and kW with km/h; hp or kW holds in any Units', () => {
+test('Power (T221, T757): hp by default in any Units; Match speed gives hp with mph and kW with km/h; hp or kW holds', () => {
     assert.strictEqual(U.POWER_ROW.key, 'powerUnit');
-    assert.strictEqual(U.POWER_ROW.default, 'match');
+    assert.strictEqual(U.POWER_ROW.default, 'hp');
     assert.deepStrictEqual(U.POWER_OPTIONS.map((o) => o[0]), ['match', 'hp', 'kw']);
-    // no Power chosen: Match speed
-    assert.strictEqual(U.of('metric').powerU, 'kW');
-    assert.strictEqual(U.of('metric').power(140), 140);
+    // no Power chosen: hp, with km/h too (T757: the Dyno always showed hp)
+    assert.strictEqual(U.of('metric').powerU, 'hp');
+    near(U.of('metric').power(140), 187.74, 'kW to hp with km/h');
     assert.strictEqual(U.of('imperial').powerU, 'hp');
     near(U.of('imperial').power(140), 187.74, 'kW to hp');
+    // Match speed, when picked: kW with km/h
+    assert.strictEqual(U.of('metric', 'match').powerU, 'kW');
+    assert.strictEqual(U.of('metric', 'match').power(140), 140);
     assert.strictEqual(U.of('uk', 'match').powerU, 'hp', 'mph in the UK: hp');
-    assert.strictEqual(U.of('metric_psi').powerU, 'kW', 'km/h with psi: kW');
+    assert.strictEqual(U.of('metric_psi', 'match').powerU, 'kW', 'km/h with psi: kW');
     // a choice of its own wins over the speed
     assert.strictEqual(U.of('metric', 'hp').powerU, 'hp');
     near(U.of('metric', 'hp').power(100), 134.10, 'kW to hp in Metric');
     assert.strictEqual(U.of('imperial', 'kw').powerU, 'kW');
     assert.strictEqual(U.of('imperial', 'kw').power(100), 100);
-    // a broken saved value is Match speed; a missing value stays missing
-    assert.strictEqual(U.of('metric', 'PS').powerValue, 'match');
+    // a broken saved value is hp; a missing value stays missing
+    assert.strictEqual(U.of('metric', 'PS').powerValue, 'hp');
     assert.strictEqual(U.of('metric', 'hp').power(null), null);
     // Units' own converters are as before with a Power choice beside them
     near(U.of('imperial', 'kw').speed(100), 62.14, 'speed untouched');
@@ -321,7 +324,7 @@ test('Settings page: Power listed by an app sits in All apps beside Units, not i
 
 test('Units as one set (T245): no choice made is exactly as before', () => {
     ['metric', 'metric_psi', 'uk', 'imperial'].forEach((v) => {
-        const a = U.of(v), b = U.of(v, 'match', { press: 'match', torque: 'match', mix: 'lambda' });
+        const a = U.of(v), b = U.of(v, 'hp', { press: 'match', torque: 'match', mix: 'lambda' });
         ['pressU', 'pressD', 'torqueU', 'psi', 'speedU', 'tempU', 'powerU'].forEach((k) => assert.strictEqual(b[k], a[k], v + ' ' + k));
         near(b.press(1.2), a.press(1.2), v + ' press');
         near(b.torque(400), a.torque(400), v + ' torque');
