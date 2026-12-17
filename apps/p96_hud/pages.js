@@ -47,6 +47,8 @@ const APP_ROWS = [
     { key: 'clusterCold', label: 'Cold engine mark', hint: 'A blue thermometer and the oil temperature on BMW\'s cluster while the engine runs and the oil is under 90 °C. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // T437: the next turn on a card low in BMW's cluster, over the map; the HUD comes first (F214)
     { key: 'clusterTurn', label: 'Turn on cluster', hint: 'The next turn, its distance and the road on a card low in the middle of BMW\'s cluster while a route runs. Shown while the HUD is off or on the glass', type: 'bool', default: false },
+    // T400: the diesel filter's regeneration on a card low in BMW's cluster, from what Exhaust reads; the HUD comes first
+    { key: 'clusterRegen', label: 'Filter cleaning on cluster', hint: 'A diesel\'s particulate filter: while it cleans itself, when the car asks for it, and when the next one is near, on a card low in the middle of BMW\'s cluster. Needs Exhaust running. Shown while the HUD is off or on the glass', type: 'bool', default: false },
     // T280: temperatures with their last two minutes in the middle of BMW's cluster; the HUD comes first (F214)
     { key: 'clusterCentre', label: 'Cluster Centre', hint: 'Oil, coolant, gearbox oil and outside temperature with a line of their last two minutes, in the middle of BMW\'s cluster (set it to Map view). Shown while the HUD is off or on the glass', type: 'choice', default: 0, options: [[0, 'Off'], [2, 'Two values'], [4, 'Four values']] },
     // the M cars' yellow band on the revs once the engine is warm (I451): from the shift point, or this far before it
@@ -237,6 +239,15 @@ function pageHud(cv, f, st, act) {
             : /^shown/.test(p) ? ['Cluster: our picture is on', C.green]
             : p === 'off' ? ['Cluster: ' + (s.clusterWhen === 'always' ? 'waiting for the car' : 'shown in Sport'), C.dim]
             : ['Cluster: ' + p, C.amber];
+        UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
+    } else if (s.clusterRegen === true && (st.regenMark === 'shown' || (s.clusterTurn !== true && s.clusterCold !== true && !(Number(s.clusterCentre) > 0)))) {
+        // the filter cleaning card on BMW's cluster (regenmark.js, T400)
+        const m = String(st.regenMark || 'off');
+        const cl = m === 'held: HUD' ? ['Filter cleaning on cluster: off for this drive, the HUD comes first', C.dim]
+            : m === 'blocked' ? ['Filter cleaning on cluster: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
+            : m === 'wait' ? ['Filter cleaning on cluster: waiting for the car\'s display (two minutes after it is up)', C.amber]
+            : m === 'shown' ? ['Filter cleaning on cluster: on the cluster', C.green]
+            : ['Filter cleaning on cluster: shown while Exhaust sees a cleaning run, asked or near', C.dim];
         UI.fitText(cv, cl[0], L + 20, T + hh - 40, 14, cl[1], lit, lw - 40);
     } else if (s.clusterTurn === true && (s.clusterCold !== true || st.turnMark === 'shown')) {
         // the turn card on BMW's cluster (turnmark.js, T437); the cold mark's line while no turn is up

@@ -29,6 +29,7 @@ const Limiter = require('./limiter');
 const Cold = require('./cold');
 const CM = require('./coldmark');
 const TM = require('./turnmark');
+const RM = require('./regenmark');
 const CE = require('./centre');
 const { ShownSpeed } = require('./shownspeed');
 const { CarSign } = require('./carsign');
@@ -408,7 +409,7 @@ mgu.run({
             panel.show(on, on ? panelFrame(now()) : null);
         }, true), 1000 / 15);
         // the cold engine mark (T215): BMW's cluster, our oil, only while the HUD is off or shown (F214: the HUD wins)
-        const coldMark = new CM.ColdMark(log), turnMark = new TM.TurnMark(log), centre = new CE.Centre(log), centreTrend = new CE.Trend();
+        const coldMark = new CM.ColdMark(log), turnMark = new TM.TurnMark(log), regenMark = new RM.RegenMark(log), centre = new CE.Centre(log), centreTrend = new CE.Trend();
         let hudShownSeen = false;
         setInterval(guard.wrap('coldmark', () => {
             const d = car.data() || {}, U = P.unitsOf(val);
@@ -429,6 +430,13 @@ mgu.run({
             const t = turnSet && registered && !guard.tripped() && !usingDemo() && car.carPresent() ? turnNow() : null;
             const tOn = !!t && TM.wanted({ setting: turnSet, panel: panelOn(), held: glass.mode !== 'off' && !/^shown/.test(hudState), turn: t });
             turnMark.show(tOn, tOn ? t : null);
+            // the diesel filter's regeneration on BMW's cluster (T400): Exhaust's shared state, the same rules
+            if (!car.carPresent()) regenMark.reset();
+            if (glass.mode !== 'off' && !/^shown/.test(hudState) && (hudShownSeen || regenMark.says() === 'shown')) regenMark.hudLost();
+            const regenSet = val('clusterRegen') === true;
+            const rv = regenSet && registered && !guard.tripped() && !usingDemo() && car.carPresent() ? RM.view(RM.take(), U) : null;
+            const rOn = !!rv && RM.wanted({ setting: regenSet, panel: panelOn(), held: glass.mode !== 'off' && !/^shown/.test(hudState), view: rv });
+            regenMark.show(rOn, rOn ? rv : null);
             // Cluster Centre (T280): two or four temperatures with their last two minutes, the same rules
             if (!car.carPresent()) { centre.reset(); centreTrend.clear(); }
             if (glass.mode !== 'off' && !/^shown/.test(hudState) && (hudShownSeen || centre.says() === 'shown')) centre.hudLost();
@@ -516,7 +524,7 @@ mgu.run({
             const pl = place(), pg = placeGroup();
             st.settings.hudSize = pl.hudSize; st.settings.hudX = pl.hudX; st.settings.hudY = pl.hudY; st.placeMode = pg ? MH.NAMES[pg] : null;
             const d = usingDemo(), on = d || car.carPresent(), cd0 = car.data() || {};
-            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.centre = centre.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; if (!st.diag) st.snapSaid = null; st.exampleLeft = val('hudOn') === 'test' ? 0 : example.left(now()); st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null; st.limitFix = val('speedLimit') === true && !d ? limit.marked() : null;
+            st.demo = d; st.status = on ? 'LIVE' : 'WAIT'; st.statusColor = on ? 'ok' : 'dim'; st.glass = guard.killed() ? 'held: kill file' : guard.tripped() ? 'held: errors' : gate.holds() ? 'held: ' + gate.holds() : modeHidden && glass.mode === 'off' ? 'held: mode' : glass.mode === 'away' ? 'held: call' : glass.says(); st.panel = panel.says(); st.coldMark = coldMark.says(); st.turnMark = turnMark.says(); st.regenMark = regenMark.says(); st.centre = centre.says(); st.navMute = !d && val('hudOn') !== 'off' && val('navTurn') !== false && nav.mute(); st.scene = glass.scene; st.diag = val('hudOn') === 'test' ? glass.diag(d ? null : cd0.speed) : null; if (!st.diag) st.snapSaid = null; st.exampleLeft = val('hudOn') === 'test' ? 0 : example.left(now()); st.mapLine = val('speedLimit') === true || val('hudLayout') === 'map' ? mapLine() : null; st.limitFix = val('speedLimit') === true && !d ? limit.marked() : null;
             if (!st.tileFrame) st.tileFrame = D.frameAt(3600);
             // draw only what changed (D36): the page's state; the moving preview keeps drawing while it moves
             // rpm and speed in the signature: a new value draws on the next frame, not after the 200 ms rest (owner 2026-12-05)

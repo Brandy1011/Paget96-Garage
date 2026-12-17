@@ -299,6 +299,7 @@
     {"key": "clusterColour", "label": "Dial colour", "type": "choice", "default": "ice", "options": [["ice", "Ice blue"], ["mode", "By drive mode"], ["amber", "Amber"], ["green", "Green"], ["white", "White"]]},
     {"key": "clusterCold", "label": "Cold engine mark", "type": "bool", "default": false},
     {"key": "clusterTurn", "label": "Turn on cluster", "type": "bool", "default": false},
+    {"key": "clusterRegen", "label": "Filter cleaning on cluster", "type": "bool", "default": false},
     {"key": "clusterCentre", "label": "Cluster Centre", "type": "choice", "default": 0, "options": [[0, "Off"], [2, "Two values"], [4, "Four values"]]},
     {"key": "shiftBand", "label": "Yellow band", "type": "choice", "default": 0, "options": [["off", "Off"], [0, "At the shift point"], [500, "500 rpm before"], [1000, "1000 rpm before"], [1500, "1500 rpm before"]]},
     {"key": "shiftLights", "label": "Shift lights", "type": "choice", "default": "segments", "options": [["segments", "Segments"], ["stages", "Stages"]]},

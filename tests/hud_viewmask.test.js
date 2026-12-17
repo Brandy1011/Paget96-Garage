@@ -11,6 +11,7 @@ const D = require(path.join(APP, 'panel-draw'));
 const PN = require(path.join(APP, 'panel'));
 const CM = require(path.join(APP, 'coldmark'));
 const TM = require(path.join(APP, 'turnmark'));
+const RM = require(path.join(APP, 'regenmark'));
 const CE = require(path.join(APP, 'centre'));
 const { Canvas } = require(path.join(__dirname, '..', 'kit', 'runtime', 'canvas'));
 
@@ -31,7 +32,7 @@ const warned = [];
 new PN.Panel({ info() {}, warn(s) { warned.push(s); } });
 assert.deepStrictEqual(warned, [], 'nothing logged at load');
 // the pictures on BMW's own cluster (no cut-outs there): the cold mark, the turn card, Cluster Centre
-assert.deepStrictEqual(VM.check([Object.assign({ name: 'cold mark' }, CM.MARK), Object.assign({ name: 'turn card' }, TM.CARD), Object.assign({ name: 'centre' }, CE.BOX)], []), []);
+assert.deepStrictEqual(VM.check([Object.assign({ name: 'cold mark' }, CM.MARK), Object.assign({ name: 'turn card' }, TM.CARD), Object.assign({ name: 'centre' }, CE.BOX), Object.assign({ name: 'filter cleaning' }, RM.CARD)], []), []);
 console.log('ok   hud view mask: every layer of ours leaves BMW\'s places free');
 
 // what we draw: no lamp covered, nothing in a cut off corner; only the dials' outer rims reach under the side lamps
