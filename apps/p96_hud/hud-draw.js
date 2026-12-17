@@ -136,9 +136,9 @@ function coldWord(cv, x, y, f, align) {
     // the warm-up limit just lifted: READY for a few seconds (cold.js ReadyFlash, T387)
     else if (f.ready) T(cv, 'READY', x, y, 18, P.good, { font: 'bold', align: align || 'left' });
 }
-/** The revs as a number: big digits with "rpm" under them. */
+/** The revs as a number: big digits with "rpm" under them; f.rpmDigits is the held number (digits.js, T697). */
 function rpmText(cv, x, y, f, align) {
-    const v = isNum(f.rpm) ? Math.round(f.rpm / 10) * 10 : null;
+    const v = isNum(f.rpm) ? Math.round((isNum(f.rpmDigits) ? f.rpmDigits : f.rpm) / 10) * 10 : null;
     T(cv, v == null ? '--' : v.toLocaleString('en-US').replace(/,/g, ' '), x, y, 30, f.cue && f.cue.limiter && f.blink ? P.high : P.text, { font: 'bold', align: align || 'left' });
     T(cv, 'rpm', x, y + 20, 18, P.sub, { align: align || 'left' });
 }

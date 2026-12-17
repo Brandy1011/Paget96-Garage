@@ -40,6 +40,7 @@ const { ShiftCue } = require('./shiftcue');
 const { Temps } = require('./temps');
 const LowTyre = require('./lowtyre');
 const { GearHold, letterOf } = require('./gearletter');
+const { DigitHold } = require('./digits');
 const Ind = require('./indicator');
 const MH = require('./modehud');
 const { Launch } = require('./launch');
@@ -215,7 +216,7 @@ mgu.run({
             return f;
         }
         // the temperatures when they matter (T196, T367), the gear held through a shift with its letter (T397)
-        const temps = new Temps(), gearHold = new GearHold(), readyFlash = new Cold.ReadyFlash();
+        const temps = new Temps(), gearHold = new GearHold(), rpmHold = new DigitHold(), readyFlash = new Cold.ReadyFlash();
         /** A tyre off its pressure (T197) in the driver's unit, or null. */
         function tyreOf() {
             if (val('hudTyre') === false) return null;
@@ -250,7 +251,7 @@ mgu.run({
                 letter: letter, tyre: tyreOf(), launch: launchOf(t), warn: val('engineWarn') !== false ? engineWarn.view(t) : null,
                 power: val('powerMark') !== false ? pullWatch.view(t) : null,
                 gearGuessed: !!d.gearGuessed,
-                rpm: n(d.rpm), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, ready: readyFlash.step(!!g.cold, t), peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
+                rpm: n(d.rpm), rpmDigits: rpmHold.of(n(d.rpm), t), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, ready: readyFlash.step(!!g.cold, t), peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
                 cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
                     .concat([Cold.coolReadout(warm.coolLeft(), n(d.speed))].filter(Boolean))

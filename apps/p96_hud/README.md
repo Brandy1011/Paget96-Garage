@@ -46,6 +46,9 @@ dashboard's figure keeps the true speed. Not tried on a car yet.
 
 When the warm-up limit lifts in a drive, READY shows for 4 s where its word was.
 
+The rpm number on the glass changes at most five times a second so it can be read; the rev bar and the shift lights
+follow every value.
+
 The gearbox oil holds the revs down too where the car sends its temperature (COLD GEARBOX). A coolant or gearbox oil
 that stopped rising within 15 °C of its mark counts as warm, as the car's heat management keeps it there. After hard
 use (over 3800 rpm or 90 kW for 8 s or more) the Drive layout shows Cool down with the time of gentle running still
