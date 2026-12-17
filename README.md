@@ -306,7 +306,8 @@ read only diagnostic link) and only while Datalog's screen is shown: the intake 
 before the throttle, the intake manifold pressure, the outside air pressure, the boost target, the engine's own torque
 figure, the accelerator pedal, the exhaust gas temperature model, knock control, lambda, the fuel rail pressure and,
 on engines with an electric wastegate, its position and the duty cycle at its actuator. The gearbox oil temperature is
-asked from the gearbox unit (22 6000) only while the car's own signal does not move. When Datalog is not on the screen nothing goes on
+asked from the gearbox unit (22 6000, or 22 DA12 when the unit refuses that one; DA12 is shown as a guess until a car
+confirms its scale) only while the car's own signal does not move. When Datalog is not on the screen nothing goes on
 the bus; runs are still timed from the broadcasts.
 
 **How it works out the numbers.**
