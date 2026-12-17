@@ -51,6 +51,7 @@ const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
 const { PullWatch } = require('./power');
 const { ShiftPoint } = require('./shiftpoint');
+const { Downshift } = require('./downshift');
 const CarMap = require('./carmap');
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -65,7 +66,7 @@ mgu.run({
         UI.attach(ctx);
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
         const now = () => Date.now(), t0 = now();
-        const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear', 'clusterGear', 'accel', 'torque', 'pedal']);
+        const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear', 'clusterGear', 'accel', 'torque', 'pedal', 'program', 'paddle']);
         const usingDemo = () => UI.demoOn(val('demo'));
         // the timers below, guarded (F286): an error in one would end the app, and a crash wipes its data folder
         // a file DISABLE in the data folder keeps the glass and the cluster off (F286); its path is the first log line
@@ -151,6 +152,8 @@ mgu.run({
         const pullWatch = new PullWatch();
         // a shift point per gear from the car's torque on full pulls, only ever earlier (shiftpoint.js, T118)
         const shiftPoint = new ShiftPoint();
+        // the gears to shift down to while braking, only with hand shifting (downshift.js, T118)
+        const downshift = new Downshift();
         const launchTarget = () => (P.unitsOf(val).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
@@ -159,6 +162,7 @@ mgu.run({
             const warmNow = Cold.guard(rev(), { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, 'petrol').cold === null;
             if (val('powerMark') !== false) pullWatch.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, torque: d.torque, warm: warmNow });
             shiftPoint.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, speed: d.speed, torque: d.torque, warm: warmNow });
+            downshift.feed(tMs, { gear: d.gear, rpm: d.rpm, speed: d.speed });
             warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
             if (typeof d.oil === 'number' && isFinite(d.oil)) { oilAt = Date.now(); coldOil.feed(d.oil); }
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
@@ -240,7 +244,7 @@ mgu.run({
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
             // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
-            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); shiftPoint.reset(); readyFlash.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); shiftPoint.reset(); downshift.reset(); readyFlash.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
@@ -257,7 +261,9 @@ mgu.run({
                 power: val('powerMark') !== false ? pullWatch.view(t) : null,
                 gearGuessed: !!d.gearGuessed,
                 rpm: n(d.rpm), rpmDigits: rpmHold.of(n(d.rpm), t), speed: kmh, shift: shift, redline: redline, max: r.max, cold: g.cold, ready: readyFlash.step(!!g.cold, t), peak: null, blink: Math.floor((t - t0) / 100) % 2 === 0,
-                cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear),
+                // the cue earlier by the driver's own reaction, and the gears to drop to, only with hand shifting (T118)
+                cue: shiftCue.cue(n(d.rpm), shift - 1500, shift, redline, topGear, d.handShift === true),
+                down: downshift.view(Date.now(), { gear: d.gear, rpm: d.rpm, hand: d.handShift === true, shiftOf: (x) => Math.min(shiftPoint.at(x, g.shift), redline) }),
                 readouts: temps.readouts(val('hudTemps'), { oil: d.oil, coolant: d.coolant, outside: outer.outside, oilCold: !!g.cold })
                     .concat([Cold.coolReadout(warm.coolLeft(), n(d.speed))].filter(Boolean))
                     .concat([{ label: 'Speed', value: kmh == null ? null : String(Math.round(kmh)), unit: 'km/h' }]),

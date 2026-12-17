@@ -93,6 +93,15 @@ that falls off near the top), the cue, the yellow band and the lights for that g
 most 1000 rpm earlier, never later. Until a drive has pulled through both gears and the revs the comparison needs,
 your shift point stands. Kept in memory for the drive only.
 
+Shifting by hand (M held, or the paddles; from the car's gearbox programme and paddle signals, so on a car that sends
+neither nothing here happens): the HUD learns your own reaction to the shift flash, the time from the flash to the
+shift, and from your third hand shift on the flash comes that much earlier on a fast pull (the median of your last
+seven, at most 0.6 s; a shift more than 1 s after the flash is not counted). While you brake 6 km/h a second or harder,
+green arrows beside the gear show the gears you can shift down to and stay 300 rpm under their shift point, the next one
+down at the top, at most three; a gear the drive has not been in yet shows none. On the Drive and Track layouts the
+drive letter steps aside while the arrows show; the Turn layout's small gear has none. Never in D or S, never in the
+demo, kept in memory for the drive only. Not tried on a car yet.
+
 Shift lights (settings): the Track layout's twelve segments (the default), or Stages: ten lamps always faint blue,
 brighter blue building left to right over the last 2000 rpm before the shift point, all green from 100 rpm before it, all
 red at the limit (the cold oil's limit while it warms), flashing four times a second.
