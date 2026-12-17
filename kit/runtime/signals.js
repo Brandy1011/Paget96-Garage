@@ -65,6 +65,9 @@ function loadConfig(iface) {
 }
 
 const STUCK_MS = 10000;         // an unanswered getValue older than this no longer holds its field's next read
+// a getter the car refuses: its re-reads pause (T683)
+const REFUSED_TRIES = 3, REFUSED_PAUSE_MS = 30 * 60 * 1000;
+const NOT_SUPPORTED = /not supported|unsupported|not implemented/i;
 /** ms on a steady clock (a clock set back must not hold a read, F306). */
 function steady() { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; }
 
@@ -172,8 +175,17 @@ async function watch(iface, instance, handlers, log, opts) {
         // An event of a field ends its read in flight (subscribe below): the answer, asked before the event, is dropped.
         // fetchOne(f): a promise of true when f's value came and went to its handler, false otherwise (no getter, a
         // read of f still unanswered, the provider gone, no answer)
+        // A getter the car refuses (T683, F277): after a "not supported" answer, or REFUSED_TRIES failed reads in a row,
+        // that field's reads pause for REFUSED_PAUSE_MS (opts.refusedPauseMs); its notifications go on. One read goes
+        // when the pause ends, and a failure then pauses it again at once. A value read, or the provider coming back
+        // (a new round), clears it. A getter that answered once in this watch is never paused by failed reads alone
+        // (a busy head unit's timeouts must not stop Car.fastRpm's engine speed for 30 min), only by "not supported".
+        const refused = {};     // field -> { fails, until }
+        const answered = {};    // field -> true once its getter gave a value
         const fetchOne = (f) => {
             if (down || !handlers[f] || !(cfg.fields && cfg.fields[f] && cfg.fields[f].getter)) return Promise.resolve(false);
+            const r = refused[f];
+            if (r && r.until > steady()) return Promise.resolve(false);
             const was = asking[f];
             if (was && was.round === round && steady() - was.at < ((opts && opts.stuckMs) || STUCK_MS)) return Promise.resolve(false);
             const mine = round, ask = { round: mine, at: steady() };
@@ -183,10 +195,23 @@ async function watch(iface, instance, handlers, log, opts) {
                 const latest = asking[f] === ask;          // a read sent after this one owns the field now
                 end();
                 if (!(latest && mine === round && !down)) return false;
+                delete refused[f];
+                answered[f] = true;
                 support.seen(short(iface) + '.' + f, v);
                 try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); }
                 return true;
-            }, () => { end(); return false; });
+            }, (e) => {
+                end();
+                if (mine !== round || down) return false;
+                const q = refused[f] || (refused[f] = { fails: 0, until: 0 });
+                q.fails++;
+                if ((q.fails >= REFUSED_TRIES && !answered[f]) || NOT_SUPPORTED.test(String(e && e.message || e))) {
+                    const ms = (opts && opts.refusedPauseMs) || REFUSED_PAUSE_MS;
+                    q.until = steady() + ms;
+                    if (log && log.info) log.info('signals ' + short(iface) + '.' + f + ': the car does not answer its getter (' + e + '), re-reads pause ' + Math.round(ms / 60000) + ' min');
+                }
+                return false;
+            });
         };
         const fetchAll = () => fields.forEach(fetchOne);
         // one field, now, with the same one-read-in-flight rule (Car.fastRpm asks the engine speed this way)
@@ -196,7 +221,7 @@ async function watch(iface, instance, handlers, log, opts) {
         await nativeTick(() => {
             try {
                 return p.subscribeToAvailability((a) => {
-                    if (res.available && !a) round++;
+                    if (res.available && !a) { round++; Object.keys(refused).forEach((k) => { delete refused[k]; }); }
                     res.available = !!a;
                     if (a && !settingUp) setImmediate(fetchAll);
                 });
