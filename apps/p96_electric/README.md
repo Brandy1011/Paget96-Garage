@@ -44,6 +44,12 @@ When every one of the car's signals answers with an error and no charge was read
 waiting for ever. Seat and wheel heating the car has not reported show as -- in Where the power goes, never as 0 kW,
 and a speed the car stopped sending more than 5 seconds ago no longer counts as driving.
 
+On a plug-in hybrid whose battery unit gives no charge for a minute, the Charge card shows the charge the car itself
+sends (Efficiencytainment2), marked "from the car, not confirmed". It is only shown: the range learning, the charge
+log and the other apps never use it, and the battery unit's own reading takes over again as soon as it answers.
+A plug-in hybrid's reason for an engine start and its coasting state are only written to the log as they change,
+read only and nothing shown, until their values are known.
+
 While Electric is on the screen the battery's power moves as fast as the cluster's eDRIVE needle: the needle the car sends
 by itself is fitted to the pack's own voltage and current readings while you drive on electricity, so the number is
 smooth between readings. Nothing more is asked of the car for it. A car that sends no needle, a needle older than

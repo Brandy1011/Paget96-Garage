@@ -58,9 +58,15 @@
       "heatingState": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
-      "_optional": "the battery's temperature, and the cluster's eDRIVE needle that makes the power shown smooth between the battery's readings",
+      "_optional": "the battery's temperature, the cluster's eDRIVE needle that makes the power shown smooth between the battery's readings, and the car's own charge of a plug-in hybrid, shown only while the battery unit is silent",
       "statusBatteryTemperature": "rs",
-      "statusPowerRelativHybrid": "rs"
+      "statusPowerRelativHybrid": "rs",
+      "statusChargeOfBatteryHybrid": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment": {
+      "_optional": "a plug-in hybrid's reason for an engine start and coasting, only written to the log while their values are learned, nothing shown",
+      "statusReasonPowerUpCombustionEngine": "rs",
+      "statusPowerTrainSailing": "rs"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "_optional": "the driving mode (Electric, Hybrid, Sport), and the car's own switch for it, used only for the two choices in Settings (modes.js)",

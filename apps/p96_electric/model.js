@@ -904,12 +904,30 @@ function hvReadings(mine, now) {
     return out;
 }
 
+/**
+ * The car's own charge of a plug-in hybrid's battery (Efficiencytainment2.statusChargeOfBatteryHybrid,
+ * displayChargingConditionHighVoltageStorage, 0 to 200 in half percent, 255 none; T108): a percent or null.
+ * Not confirmed on a car: shown only while our own reading (battery unit 07 DDBC) is silent, never learned from.
+ */
+function carSocPct(raw) {
+    const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+    if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > 200) return null;
+    return n / 2;
+}
+const CAR_SOC_MS = 60000;      // our reading and the car's both count as fresh for a minute
+/** The charge to show: ours while it is fresh, else the car's (fresh, plug-in hybrid only), else ours as before. */
+function socShown(kind, own, ownT, car, carT, now) {
+    if (isNum(own) && now - ownT < CAR_SOC_MS) return { soc: own, car: false };
+    if (kind === 'phev' && isNum(car) && now - carT < CAR_SOC_MS) return { soc: car, car: true };
+    return { soc: own, car: false };
+}
+
 module.exports = { clampKw,
     isNum, clamp, KINDS, kindOf, hasHv, Detect, BEV_MIN_KWH, RESERVE, HOLD_TOP, reserveOf, engineStart, RANGE_CURVE, BEV_USE, curveRange, estimate,
     SEAT_KW, WHEEL_KW, comfortKw, comfortRead, sohOf, kwhPerPct, holdsKwh, storedKwh, powerKw, PowerSign, SIGN_VOTES, FastKw, FK_LAG_MS, FK_FRESH_MS, FK_MIN_FIT, IDLE_KW, flowOf,
     CHARGE_MIN, ASLEEP_MS, Charges, chargeCost, LOSS, logTotals, DriveEnergy, NEW_DRIVE_MS, cellsOf, spreadLevel,
     readsAllowed, Backoff, notSupported, PIN_MS, readOrder, Car, rawAt, dataOf, decodeFields, decodeArray, outcomeOf, DC_MODES, dcMode, Demo,
     driveModeOf, Drives, fuelOf, efficiency, effDays, Tank, FUEL_OLD_DAYS, COLD_C, shareOf, driveCost, chargeEta, regenKm, sohMonth,
-    HV_GROUPS, HV_FRESH_MS, hvShared, hvReadings,
+    HV_GROUPS, HV_FRESH_MS, hvShared, hvReadings, carSocPct, CAR_SOC_MS, socShown,
     RangeModel: R.RangeModel, SPEED_BANDS: R.SPEED_BANDS, speedBandOf: R.speedBandOf,
 };

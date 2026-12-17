@@ -256,6 +256,7 @@ function chargeCard(cv, S, x, y, w, h) {
     const r = Math.min(118, Math.floor((h - 120) / 2));
     UI.ring(cv, x + w / 2, y + 70 + r, r, { value: v.soc, min: 0, max: 100, decimals: 0, unit: '%', color: v.soc <= S.reserve + 3 ? 'warm' : 'ok',
         scale: [0, 25, 50, 75, 100], target: S.kind === 'phev' ? S.reserve : null, thick: 14 });
+    if (v.socCar) cv.text('from the car, not confirmed', x + w / 2, y + 52, 14, C.dim, { align: 'center', literal: true });
     const line = S.kind === 'phev' ? 'engine starts at ' + f(S.reserve) + ' %' : S.reserve > 0 ? 'range counts to ' + f(S.reserve) + ' %' : 'range counts to empty';
     cv.text(line, x + w / 2, y + h - 52, 16, S.kind === 'phev' ? C.amber : C.dim, { align: 'center', literal: true });
     if (S.has('mode')) {

@@ -652,6 +652,27 @@ test('T740: FastKw learns the eDRIVE needle from the slow readings, smooth betwe
     assert.strictEqual(spec.signals['de.bmw.infotainment.drivingexcitement.Efficiencytainment2'].statusPowerRelativHybrid, 'rs', 'read only');
 });
 
+test('T108: the charge from the car of a plug-in hybrid only while ours is silent, not confirmed, never learned from; T90: start reason and coasting only logged', () => {
+    assert.strictEqual(M.carSocPct(0), 0); assert.strictEqual(M.carSocPct(161), 80.5); assert.strictEqual(M.carSocPct(200), 100);
+    assert.strictEqual(M.carSocPct(255), null, '255 is none'); assert.strictEqual(M.carSocPct(201), null); assert.strictEqual(M.carSocPct(-1), null);
+    assert.strictEqual(M.carSocPct('120'), 60); assert.strictEqual(M.carSocPct(null), null); assert.strictEqual(M.carSocPct('x'), null);
+    const t = 1000000;
+    assert.deepStrictEqual(M.socShown('phev', 50, t - 5000, 40, t - 1000, t), { soc: 50, car: false }, 'ours while fresh');
+    assert.deepStrictEqual(M.socShown('phev', 50, t - 61000, 40, t - 1000, t), { soc: 40, car: true }, 'the car value while ours is silent');
+    assert.deepStrictEqual(M.socShown('phev', null, 0, 40, t - 1000, t), { soc: 40, car: true });
+    assert.deepStrictEqual(M.socShown('phev', 50, t - 61000, 40, t - 61000, t), { soc: 50, car: false }, 'both old: ours as before');
+    assert.deepStrictEqual(M.socShown('bev', null, 0, 40, t - 1000, t), { soc: null, car: false }, 'a plug-in hybrid only');
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/live\.carSoc = p; live\.carSocT = now\(\);/.test(src), 'kept apart from our own charge');
+    assert.ok(!/onSoc\([^)]*carSoc/.test(src) && !/hvSoc = live\.carSoc/.test(src), 'never learned from nor shared');
+    assert.ok(/statusReasonPowerUpCombustionEngine: \(v\) => rawLog\(/.test(src) && /statusPowerTrainSailing: \(v\) => rawLog\(/.test(src), 'only logged');
+    const spec = JSON.parse(require('fs').readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const e2 = spec.signals['de.bmw.infotainment.drivingexcitement.Efficiencytainment2'], e1 = spec.signals['de.bmw.infotainment.drivingexcitement.Efficiencytainment'];
+    assert.strictEqual(e2.statusChargeOfBatteryHybrid, 'rs', 'read only');
+    assert.ok(e1._optional, 'optional');
+    Object.keys(e1).filter((k) => k[0] !== '_').forEach((k) => assert.strictEqual(e1[k], 'rs', k + ' read only'));
+});
+
 test('T232: engine starts split by the charge left (I172); prices and costs in the chosen currency with its decimals', () => {
     const d = new M.Drives({});
     let t = 0;
