@@ -119,6 +119,7 @@ class Route {
     /** Our source's id by its name, and whether it was available before us (a phone with CarLife: then it stays so). */
     async _source() {
         if (this.was !== null) return;
+        // false only once the list is read; until then the answer is not known (F264)
         this.was = false;
         try {
             const l = listOf(await this.sig.call(this.am, 'getListMainSources', {}, CALL_MS)), s = l.filter((x) => x && x.name === NAME)[0];
@@ -126,7 +127,12 @@ class Route {
             if (typeof s.sourceID === 'number') this.source = s.sourceID;
             const a = s.availability && typeof s.availability === 'object' ? s.availability.availability : s.availability;
             this.was = a === 1 || a === 'A_AVAILABLE';
-        } catch (e) { this.log.info('sound: the list of sources was not read: ' + words(e)); }
+        } catch (e) {
+            // a list that was not read is not "not available" (F268, F264): unknown, so the source is never marked
+            // unavailable after us (a phone's may be there) and the list is read again at the next join
+            this.was = null;
+            this.log.info('sound: the list of sources was not read: ' + words(e));
+        }
     }
     _refused(why) {
         this.state = 'refused'; this.refusedAt = Date.now();

@@ -25,7 +25,7 @@ function car(o) {
         call: (p, m, a) => {
             c.calls.push([m, a]);
             if (m === 'getListMainConnections') return Promise.resolve({ listConnections: c.joins.map((j) => Object.assign({}, j)) });
-            if (m === 'getListMainSources') return Promise.resolve([{ sourceID: 10, name: 'FM' }, { sourceID: 287, name: 'CarLifeMedia', availability: { availability: o.phone ? 1 : 2 } }]);
+            if (m === 'getListMainSources') return o.noList && c.did('getListMainSources').length <= o.noList ? Promise.reject(new Error('timeout')) : Promise.resolve([{ sourceID: 10, name: 'FM' }, { sourceID: 287, name: 'CarLifeMedia', availability: { availability: o.phone ? 1 : 2 } }]);
             if (m === 'connect') {
                 if (c.answer) return Promise.resolve(c.answer());
                 const j = { mainConnectionID: c.next++, sourceID: a.sourceID, sinkID: a.sinkID, connectionState: 1 };
@@ -74,6 +74,18 @@ test('a phone that has the source keeps it available', async () => {
     await until(() => r.route.state === 'joined', 'joined');
     r.wants(false); await until(() => r.route.state === 'idle' && !r.route.working, 'left');
     assert.strictEqual(c.did('hookSourceAvailablityStatusChange').length, 1);
+    r.end();
+});
+test('a sources list that was not read is unknown, not unavailable: the source is left as it was and the list read again (F268, F264)', async () => {
+    const c = car({ phone: true, noList: 1 }), r = rig(c);
+    await r.route.start(); r.wants(true);
+    await until(() => r.route.state === 'joined', 'joined');
+    r.wants(false); await until(() => r.route.state === 'idle' && !r.route.working, 'left');
+    assert.strictEqual(c.did('hookSourceAvailablityStatusChange').length, 1, 'not marked unavailable after an unread list');
+    r.wants(true); await until(() => r.route.state === 'joined', 'joined again');
+    assert.strictEqual(c.did('getListMainSources').length, 2, 'the list is read again at the next join');
+    r.wants(false); await until(() => r.route.state === 'idle' && !r.route.working, 'left again');
+    assert.strictEqual(c.did('hookSourceAvailablityStatusChange').length, 2, 'the phone has it: still kept available');
     r.end();
 });
 test('another source chosen: told once, ours closed, not taken back until asked again', async () => {
