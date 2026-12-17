@@ -106,5 +106,25 @@ t('page: listed only with the diagnostic link; nothing asked before Read; the de
     assert.strictEqual(VIEW.TABS[M.COMFORT_PAGE], 'This car');
 });
 
+t('a seat module that refuses is unknown, not missing (T729, F268)', () => {
+    const got = { 0x6D: { 0xD714: [0x7F, 0x22, 0x25] }, 0x6E: { 0xD714: null } };
+    const s = CF.summary(got, null, null);
+    assert.strictEqual(s.seats.left, null);
+    assert.strictEqual(s.refused.left, 0x25);
+    assert.strictEqual(s.refused.right, null);
+    const VIEW = require(path.join(APP, 'view'));
+    const texts = [];
+    const cv = new Proxy({ textScale: 1, w: 1600, h: 520 }, { get: (o, k) => {
+        if (k in o) return o[k];
+        if (k === 'text') return (x) => { texts.push(String(x)); return String(x).length * 8; };
+        if (k === 'textWidth') return (x, size) => String(x).length * (size || 16) * 0.5;
+        return () => 0;
+    } });
+    const S = { demo: false, caps: M.ALL_CAPS, comfort: s, values: {}, cards: [], score: {} };
+    VIEW.draw(cv, S, { page: M.COMFORT_PAGE, mode: 'main', values: {} }, new Proxy({}, { get: () => () => {} }), 0);
+    assert.ok(texts.some((x) => /refused \(code 25\), not proof it is missing/.test(x)), texts.join(' | '));
+    assert.ok(texts.indexOf('no answer from its unit') >= 0, 'the silent right seat says no answer');
+});
+
 console.log((n - failed) + ' of ' + n + ' passed');
 if (failed) process.exit(1);

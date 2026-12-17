@@ -185,5 +185,22 @@ t('baseline: the snapshot, then deviations only, the worst first', () => {
     assert.deepStrictEqual(M.baselineDiff(null, S1), []);
 });
 
+t('a save is flushed to the disk before it replaces the file (T732, F402)', () => {
+    const fs = fakeFs({ [F]: '{"km":1}' }), done = [];
+    const fds = {};
+    let next = 3;
+    fs.openSync = (p) => { const fd = next++; fds[fd] = { p: p, text: '' }; fs.files[p] = ''; return fd; };
+    fs.writeSync = (fd, buf, at, len) => { fds[fd].text += buf.slice(at, at + len).toString('utf8'); return len; };
+    fs.fsyncSync = (fd) => { done.push('fsync ' + (fds[fd] ? 'file' : 'dir')); };
+    fs.closeSync = (fd) => { if (fds[fd]) { fs.files[fds[fd].p] = fds[fd].text; delete fds[fd]; } };
+    const rename = fs.renameSync;
+    fs.renameSync = (a, b) => { done.push('rename ' + path.basename(b)); rename(a, b); };
+    Keep.write(fs, F, '{"km":2}');
+    assert.strictEqual(fs.files[F], '{"km":2}');
+    assert.strictEqual(fs.files[F + '.bak'], '{"km":1}');
+    assert.strictEqual(done[0], 'fsync file', 'the new text is on the disk before any rename: ' + done.join(', '));
+    assert.deepStrictEqual(Object.keys(fs.files).filter((k) => /tmp$/.test(k)), []);
+});
+
 console.log(n - failed + ' of ' + n + ' passed');
 if (failed) process.exitCode = 1;

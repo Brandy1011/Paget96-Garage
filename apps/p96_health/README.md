@@ -118,6 +118,12 @@ drawn, one gone quiet shows --.
 Your tyre sets (summer, winter, all-season, each with a pressure and a size per axle, and which is on the car) are kept
 by Health on the head unit, from the Tyres page; they are never sent to the car. Your intervals' "Done today" is not
 saved while the engine runs and the car has sent no speed for 90 s, as the km Health counts would be short.
+Every file Health saves (its own data, the fault texts it fetched, a saved report) is flushed to the disk before it
+takes the old one's place, so a power cut leaves the old file or the new one, never half of it.
+Settings, beside Units: Pressure (bar, psi or kPa), Torque (Nm or lb-ft, shown when the car has the rear
+differential's lock) and Mixture (lambda or the air to fuel ratio, shown when the engine unit sends lambda), the same
+choice in every Garage app; Health keeps its values in bar, Nm and lambda. A seat module that refuses a read shows
+unknown with its code, not as a missing module.
 Modifications, under Parts on the Service page: pick one of a fixed list (intake, exhaust, wheels and so on), then
 Fitted today or Removed today; the date and the km go into a log on the head unit, and what is fitted goes into the
 report you share. The km are the car's odometer when it was read in the last 3 minutes, else the km Health counted,

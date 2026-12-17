@@ -134,6 +134,28 @@ test('fault replies: a status bit outside the availability mask means nothing (F
     assert.strictEqual(z.dtcs[0].status, 0x09);
 });
 
+test('Pressure, Torque and Mixture are Settings rows; torque and mixture only where the car has them (T719)', () => {
+    const U = require(path.join(__dirname, '..', 'lib', 'units'));
+    const VIEW = require(path.join(APP, 'view'));
+    [U.PRESS_KEY, U.TORQUE_KEY, U.MIX_KEY].forEach((k) => assert.ok(VIEW.APP_ROWS.some((r) => r.key === k), k + ' listed'));
+    const json = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).settings;
+    [U.PRESS_ROW, U.TORQUE_ROW, U.MIX_ROW].forEach((r) => {
+        const j = json.find((x) => x.key === r.key);
+        assert.ok(j, r.key + ' in app.json');
+        assert.strictEqual(j.default, r.default);
+        assert.deepStrictEqual(j.options, r.options);
+    });
+    const keys = (caps) => VIEW.appRowsFor({ caps: caps }).map((r) => r.key);
+    assert.ok(keys({}).indexOf(U.PRESS_KEY) >= 0);
+    assert.ok(keys({}).indexOf(U.TORQUE_KEY) < 0 && keys({}).indexOf(U.MIX_KEY) < 0, 'no differential, no lambda: no rows for them');
+    assert.ok(keys({ mdiff: true, lambda: true }).indexOf(U.TORQUE_KEY) >= 0 && keys({ mdiff: true, lambda: true }).indexOf(U.MIX_KEY) >= 0);
+    // the page converts with every choice: kPa and AFR, the values kept in bar and lambda
+    const u = U.fromSettings({ get: (k) => ({ units: 'metric', pressUnit: 'kpa', mixUnit: 'afr' })[k] });
+    assert.strictEqual(Math.round(u.press(2.3)), 230);
+    assert.ok(Math.abs(u.mix(1) - 14.7) < 1e-9);
+    const view = fs.readFileSync(path.join(APP, 'view.js'), 'utf8');
+    assert.ok(!/UNITS\.of\(\(S\.values/.test(view), 'every page takes the whole set, not the Units value alone');
+});
 test('Tyre warning at: shown in psi when the Units say psi, still stored in bar (T524)', () => {
     const U = require(path.join(__dirname, '..', 'lib', 'units'));
     const row = require(path.join(APP, 'view')).APP_ROWS.find((r) => r.key === 'tyreWarn');

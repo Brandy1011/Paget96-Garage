@@ -35,6 +35,7 @@ const Bus = (function () { try { return require('./garage_bus'); } catch (e) { r
 const path = require('path');
 const mgu = require('./kit/mgu');
 const Sleep = require('./kit/sleep');
+const Durable = require('./kit/durable');
 const { ScaledCanvas } = require('./kit/canvas');
 const UI = require('./garage_ui');
 const Report = require('./garage_report');
@@ -1282,8 +1283,9 @@ mgu.run({
             const dir = path.join(ctx.dataDir, 'reports');
             try { fs.mkdirSync(dir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
             const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
-            fs.writeFileSync(path.join(dir, 'health-' + stamp + '.txt'), S.report + '\n');
-            fs.writeFileSync(path.join(dir, 'scan-' + stamp + '.json'), JSON.stringify(S.units || []));
+            // flushed to the disk before the rename, so a power cut keeps the whole report or none (T732, F402)
+            Durable.writeWhole(path.join(dir, 'health-' + stamp + '.txt'), S.report + '\n', { fs: fs });
+            Durable.writeWhole(path.join(dir, 'scan-' + stamp + '.json'), JSON.stringify(S.units || []), { fs: fs });
             const files = fs.readdirSync(dir).sort();
             while (files.length > 20) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch (e) { break; } }
             savedText = 'Report saved ' + M.dateText(Date.now()) + ', ' + UI.T.hhmm(Date.now()) + '. It is on the Share page too.';
@@ -1611,7 +1613,7 @@ mgu.run({
                 onCar: (on) => { const t = M.tyreSetsOf(P.tyreSets); t.on = on ? tyreSel : null; put(t); },
             };
             openDialog({ label: 'Tyre sets', title: 'Your tyre sets', h: 470,
-                body: VIEW.tyreSetsBody(() => P.tyreSets, () => settings.get('units'), h),
+                body: VIEW.tyreSetsBody(() => P.tyreSets, () => ({ units: settings.get('units'), [UN.PRESS_KEY]: settings.get(UN.PRESS_KEY) }), h),   // the Pressure choice too (T719)
                 buttons: [{ label: 'Close', kind: 'primary', run: closeDialog }] });
         }
 
