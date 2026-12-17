@@ -550,11 +550,12 @@ function pageReadings(cv, S) {
     const ix = cols > 1 ? 170 : 260, bx = cols > 1 ? 290 : 420, room = cw - bx - 20;
     let col = 0, y = top;
     // a reply of more than 2 lines (the cells' voltages) goes after the short ones: it never pushes the motor and
-    // charger rows off the page, only itself
+    // charger rows off the page, only itself; the long ones go shortest first, so a 3 line inverter row in two columns
+    // is never left out behind the cells' voltages (F486)
     const rows = raws.map((r, i) => {
         const dv = r.ok ? decoded(r) : '', txt = r.ok ? (dv ? dv + '   ' : '') + r.bytes : r.why || 'not asked';
         return { r: r, i: i, txt: txt, need: Math.max(1, Math.ceil(cv.textWidth(txt, 15 * 0.85, { literal: true }) / room)) };
-    }).sort((a, b) => (a.need > 2) - (b.need > 2) || a.i - b.i);
+    }).sort((a, b) => (a.need > 2) - (b.need > 2) || (a.need > 2 ? a.need - b.need : 0) || a.i - b.i);
     for (const q of rows) {
         const r = q.r, txt = q.txt, need = q.need;
         if (y + (need - 1) * more > bottom) { if (++col >= cols) break; y = top; }
