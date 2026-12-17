@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage. See NOTICE.
 'use strict';
 process.env.GARAGE_MENU = 'off';
+// a /tmp of its own: another app's test asking the battery at the same moment (lib/battshare.js claims) never stops these reads
+process.env.P96_TMP = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'p96el-tmp-'));
 /**
  * Electric run whole, on a pretend plug-in hybrid: main.js started with the kit's own modules and a fake head unit
  * whose battery unit (SME, 0x07) answers the charge, the pack's voltage and current, the cells and the health. The
