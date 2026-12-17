@@ -49,6 +49,7 @@ const EX = require('./example');
 const { Launch } = require('./launch');
 const { EngineWarn } = require('./warn');
 const { PullWatch } = require('./power');
+const { ShiftPoint } = require('./shiftpoint');
 const CarMap = require('./carmap');
 const Bus = (function () { try { return require('./garage_bus'); } catch (e) { return require('../../lib/bus'); } })();
 const { DriveMode, modeClass } = (function () { try { return require('./garage_drivemode'); } catch (e) { return require('../../lib/drivemode'); } })();
@@ -147,15 +148,16 @@ mgu.run({
         const engineWarn = new EngineWarn();
         // a full pull with clearly less torque than earlier this drive (power.js, T588)
         const pullWatch = new PullWatch();
+        // a shift point per gear from the car's torque on full pulls, only ever earlier (shiftpoint.js, T118)
+        const shiftPoint = new ShiftPoint();
         const launchTarget = () => (P.unitsOf(val).speedU === 'mph' ? 60 * 1.609344 : 100);
         car.onSample((d, tMs) => {
             if (usingDemo()) return;
             shiftCue.feed(tMs, d.rpm);
             engineWarn.feed(tMs, { rpm: d.rpm, coolant: d.coolant, oil: d.oil });
-            if (val('powerMark') !== false) {
-                const g = Cold.guard(rev(), { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, 'petrol');
-                pullWatch.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, torque: d.torque, warm: g.cold === null });
-            }
+            const warmNow = Cold.guard(rev(), { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, 'petrol').cold === null;
+            if (val('powerMark') !== false) pullWatch.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, torque: d.torque, warm: warmNow });
+            shiftPoint.feed(tMs, { pedal: d.pedal, gear: d.gear, rpm: d.rpm, speed: d.speed, torque: d.torque, warm: warmNow });
             warm.feed(tMs, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, rpm: d.rpm, torque: d.torque });
             if (typeof d.oil === 'number' && isFinite(d.oil)) { oilAt = Date.now(); coldOil.feed(d.oil); }
             if (typeof d.gear === 'number' && d.gear > topGear && d.gear <= 10) topGear = d.gear;     // an 8-speed's shift drops less (T265)
@@ -237,13 +239,13 @@ mgu.run({
             const r = rev();
             const demo = D.frameAt(t - t0, usingDemo() ? E.revScale(E.demoCar(val('demoCar'))) : r);
             // no car and no demo: one still example (the page rests, D36); the demo drives it; "until warm" starts over
-            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); readyFlash.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
+            if (!usingDemo() && !car.carPresent()) { temps.reset(); launch.reset(); pullWatch.reset(); shiftPoint.reset(); readyFlash.reset(); return Object.assign(D.frameAt(3600, r), { example: true }); }
             if (usingDemo()) return demo;
             const d = car.data();
             // cold oil: the red zone and the cues start at the warm-up model's safe limit (D34, same as Datalog's Warm-up)
             const p = detector ? detector.profile() : E.profile(engineStore.get());
             const g = Cold.guard(r, { oil: d.oil, coolant: d.coolant, gearbox: outer.gearbox, settled: warm.settled() }, p && p.engine === false ? 'electric' : p && p.diesel ? 'diesel' : 'petrol');
-            const redline = g.redline, shift = g.shift;
+            const redline = g.redline, shift = shiftPoint.at(d.gear, g.shift);
             const n = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
             const kmh = n(val('speedAs') === 'dash' ? dash.of(d.speed, t) : d.speed);
             const letter = letterOf(d.stage, val('gearLetter') === true), gr = gearHold.step(d.stage, d.gear, t);

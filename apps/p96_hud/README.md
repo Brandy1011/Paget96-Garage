@@ -87,6 +87,12 @@ ends the run without a time. A rolling start or a run that slows on the way does
 flash stays on through a wobble and ends at the shift (the revs 12 % under their peak, 18 % on an 8-speed) or after the
 revs fell 0.3 s; it comes again only after the revs went under the shift point.
 
+A shift point per gear: on full pedal pulls with a warm engine the HUD keeps the torque the car reports at each revs
+and each gear's revs per km/h. Where the next gear would pull harder than this one before your shift point (a torque
+that falls off near the top), the cue, the yellow band and the lights for that gear come at those revs instead, at
+most 1000 rpm earlier, never later. Until a drive has pulled through both gears and the revs the comparison needs,
+your shift point stands. Kept in memory for the drive only.
+
 Shift lights (settings): the Track layout's twelve segments (the default), or Stages: ten lamps always faint blue,
 brighter blue building left to right over the last 2000 rpm before the shift point, all green from 100 rpm before it, all
 red at the limit (the cold oil's limit while it warms), flashing four times a second.
