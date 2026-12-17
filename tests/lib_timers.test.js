@@ -50,3 +50,85 @@ test('ui: the theme\'s minute timer that throws is kept in the timer', () => {
     assert.doesNotThrow(() => minute[0].fn());
     assert(warns.some((s) => /^theme: settings gone/.test(s)), 'said: ' + warns);
 });
+
+test('ui: a setting change whose handler throws is kept in the handler and said (T685)', () => {
+    const UI = require('../lib/ui'), warns = [], changes = [];
+    let boom = false;
+    const realT = global.setTimeout;
+    global.setTimeout = () => 0;
+    timersOf(() => UI.attach({
+        settings: { get: (k) => { if (boom && k === 'theme') throw new Error('settings gone'); return undefined; }, set() {}, onChange: (f) => changes.push(f) },
+        signals: { watch: () => Promise.resolve() }, log: { info() {}, warn: (s) => warns.push(s) }, spec: { id: 'x', signals: {} },
+    }));
+    global.setTimeout = realT;
+    boom = true;
+    assert(changes.length >= 1, 'a settings handler');
+    changes.forEach((f) => assert.doesNotThrow(() => f('theme', 'dark')));
+    assert(warns.some((s) => /^settings: theme: settings gone/.test(s)), 'said: ' + warns);
+});
+
+test('ui: the 3D car check timers never throw (T685)', () => {
+    const UI = require('../lib/ui'), timeouts = [];
+    const realT = global.setTimeout;
+    global.setTimeout = (f, ms) => { timeouts.push({ fn: f, ms: ms }); return 0; };
+    let warnBoom = false;
+    timersOf(() => UI.attach({
+        settings: { get: () => undefined, set() {}, onChange() {} },
+        signals: { watch: () => Promise.resolve() }, spec: { id: 'x', signals: {} },
+        log: { info() {}, warn: () => { if (warnBoom) throw new Error('log gone'); } },
+    }));
+    global.setTimeout = realT;
+    const checks = timeouts.filter((x) => x.ms === 3000 || x.ms === 60000);
+    assert.strictEqual(checks.length, 2, 'at 3 s and a minute: ' + timeouts.map((x) => x.ms));
+    warnBoom = true;
+    checks.forEach((x) => assert.doesNotThrow(() => x.fn()));
+});
+
+test('units: the shared units look that throws is kept in the timer (T685)', () => {
+    const U = require('../lib/units');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p96tim-'));
+    let boom = false, threw = 0;
+    const st = { get: () => { if (boom) { threw++; throw new Error('settings gone'); } return 'metric'; }, set() {}, onChange() {} };
+    const t = timersOf(() => U.sync(st, 'p96_x', tmp, { tmp: tmp }));
+    assert.strictEqual(t.length, 1, 'one look timer');
+    // another app's newer choice: the look reads the setting, which throws
+    fs.writeFileSync(path.join(tmp, 'p96-units-p96_y.json'), JSON.stringify({ units: 'imperial', t: Date.now() + 1000 }));
+    boom = true;
+    assert.doesNotThrow(() => t[0].fn());
+    assert(threw > 0, 'the look reached the setting');
+    fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/*
+ * Every setTimeout and setInterval in lib/ (lib/car3d.js is lane F's) is guarded: its body holds a try, or it is one of
+ * those below that cannot throw. A new timer without either fails here, so it is looked at before it reaches a car,
+ * where an unexpected exit wipes the app's data (F205, T685).
+ */
+const CANNOT_THROW = [
+    ['reads.js', 'setTimeout(res, ms)'],                    // a promise's resolve
+    ['sound.js', 'setTimeout(r, ms)'],                      // a promise's resolve
+    ['report.js', 'setInterval(() => { const now = Date.now(), late'],   // numbers only
+    ['ambient.js', 'setInterval(safe('],                   // safe() holds a try (tested above)
+    ['uplink.js', 'setTimeout(() => end(null), wait)'],     // end() holds its own try and resolves once
+    ['uplink.js', 'setTimeout(() => { const e = new Error(\'no answer'],          // the lookup's end, called once
+    ['ui.js', 'setTimeout(carCheck, '],                     // carCheck holds a try (tested above)
+];
+test('every timer in lib/ is guarded or cannot throw (T685)', () => {
+    const dir = path.join(__dirname, '..', 'lib'), bad = [];
+    fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'car3d.js').forEach((f) => {
+        const src = fs.readFileSync(path.join(dir, f), 'utf8'), re = /\bset(?:Timeout|Interval)\(/g;
+        let m;
+        while ((m = re.exec(src))) {
+            const lineStart = src.lastIndexOf('\n', m.index) + 1, line = src.slice(lineStart, src.indexOf('\n', m.index));
+            if (/^\s*(\*|\/\/)/.test(line)) continue;                    // a comment
+            // the call's own text, to its closing bracket
+            let depth = 0, i = m.index + m[0].length - 1;
+            for (; i < src.length; i++) { if (src[i] === '(') depth++; else if (src[i] === ')' && --depth === 0) break; }
+            const call = src.slice(m.index, i + 1).replace(/\s+/g, ' ');
+            if (/\btry\s*\{/.test(call)) continue;
+            if (CANNOT_THROW.some(([file, head]) => file === f && call.startsWith(head))) continue;
+            bad.push(f + ':' + (src.slice(0, m.index).split('\n').length) + ' ' + call.slice(0, 60));
+        }
+    });
+    assert.deepStrictEqual(bad, [], 'timers without a guard:\n' + bad.join('\n'));
+});
