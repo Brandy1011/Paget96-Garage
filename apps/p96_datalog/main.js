@@ -368,7 +368,9 @@ mgu.run({
         setInterval(safe('xDrive page', () => {
             if (m.isDemo()) return;
             const had = xv.view().has;
-            const d = xv.detect().then(() => { if (xv.view().has !== had) UI.frameWake(); });
+            // (the check for an xDrive unit only while Datalog shows: it runs from the head unit's start now, and nothing is
+            // asked over the diagnostic link behind another screen)
+            const d = (shown ? xv.detect() : Promise.resolve()).then(() => { if (xv.view().has !== had) UI.frameWake(); });
             const was = xv.view().state;
             // the transfer case's front torque only while the car sends no split of its own (T318)
             // and the brake unit's wheel speeds only while the car sends none of its own (T449)
@@ -403,7 +405,7 @@ mgu.run({
             // nothing asked while the menu cannot offer the page (pages.js TABS)
             if (m.isDemo() || P.TABS.indexOf('Incline') < 0) return;
             const had = inc.view().has;
-            const d = inc.detect().then(() => { if (inc.view().has !== had) UI.frameWake(); });
+            const d = (shown ? inc.detect() : Promise.resolve()).then(() => { if (inc.view().has !== had) UI.frameWake(); });
             const st = car ? car.data().stage : null;
             const p = inc.poll(shown && m.ui.view === 'main' && m.ui.page === 'Incline', { speed: speedNow(), reverse: st === 'R' })
                 .then(() => { if (m.ui.page === 'Incline') UI.frameWake(); });

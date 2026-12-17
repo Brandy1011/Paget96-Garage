@@ -942,6 +942,7 @@ sent until you press Submit, and nothing at all is sent from the car.
 | iDrive, firmware | iDrive 7 or 8 from the screen the renderer reports, and the head unit's firmware train (e.g. P18_23w44.2-1-3) |
 | Engine | what the app found on your car (fuel, cylinders, engine units, turbos, filter), or "not found yet" |
 | Settings | only the settings you changed from their defaults |
+| Start | how long the app took to start, step by step, and to open after a tap, in milliseconds |
 | Perf | how the app ran since it started: frames a second, the worst frame, how late the app's work ran, its memory |
 | Reads | each car unit's answers: how many came, were refused or never came, and how long they took (the slowest named) |
 | Log | how many warnings and errors the app recorded, each kind once with how many times it came (e.g. `41x`) |

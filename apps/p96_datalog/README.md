@@ -277,6 +277,8 @@ DSC button always works, and every new start begins with DSC on.
   checked on a car (unsure); misfires are not read by Datalog yet.
 - The car reports no humidity, so the correction treats the air as dry. A turbo engine makes up some of the thin air
   itself, so the correction overstates its loss up high.
+- Datalog starts with the head unit, so it opens at once. Behind another screen it only listens to what the car sends by
+  itself; with xDrive by Cancel hold switched on it also asks for the car's speed and revs.
 - The engine unit values are read only while the screen is shown, so a run timed with Datalog in the background has
   no boost or air trace.
 - A value the engine unit has not sent again for 4 s is shown dim and marked OLD, and after 15 s it is a dash

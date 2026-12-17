@@ -371,6 +371,8 @@ test('more to go on (owner 2026-12-15): repeats grouped and counted, perf and ea
     assert.ok(b.indexOf('Perf: 12 min, fps 40 to 55 (avg 50), loop late up to 120 ms') > 0);
     assert.ok(b.some((x) => /^Reads: 12 30 ok 2 silent/.test(x)));
     assert.ok(b.some((x) => /^Log: 41 errors, 1 warning of 2 kinds$/.test(x)), b.join('\n'));
+    // how long the start and the opens took (kit/runtime/starts.js)
+    assert.ok(R.bodyLines(facts({ start: 'AUTOSTART 41 s after the unit, node 900 sdk 2100 ms' }), {}).indexOf('Start: AUTOSTART 41 s after the unit, node 900 sdk 2100 ms') > 0);
     // a Reader's answers, by unit, the worst first
     const Reads = require(path.join(ROOT, 'lib', 'reads'));
     const rd = Object.create(Reads.Reader.prototype); rd.timing = {};

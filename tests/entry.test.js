@@ -8,14 +8,14 @@
  */
 const assert = require('assert');
 const path = require('path');
-const { entryOpener, refused } = require(path.join(__dirname, '..', 'kit', 'runtime', 'entry'));
+const { entryOpener, entryStart, refused } = require(path.join(__dirname, '..', 'kit', 'runtime', 'entry'));
 
 const quiet = { info() {}, warn() {}, error() {} };
 const settle = () => new Promise((res) => setTimeout(res, 0));
 
 /** An HMI that refuses the entry state `refuse` times with `err`, then takes it. */
 function hmi(refuse, err) {
-    const h = { entry: 0, main: 0, shown: 0, errors: [], timers: [] };
+    const h = { entry: 0, main: 0, shown: 0, errors: [], timers: [], waits: [] };
     h.open = entryOpener({
         map: () => null,
         prepare: () => null,
@@ -23,7 +23,7 @@ function hmi(refuse, err) {
         openMain: () => { h.main++; return Promise.resolve(); },
         shown: () => { h.shown++; },
         log: { info() {}, warn() {}, error: (w, e) => h.errors.push(w + ': ' + e) },
-        later: (fn, ms) => { assert.strictEqual(ms, 800); h.timers.push(fn); },
+        later: (fn, ms) => { h.waits.push(ms); h.timers.push(fn); },
     });
     h.run = async () => { while (h.timers.length) { h.timers.shift()(); await settle(); await settle(); } };
     return h;
@@ -38,6 +38,7 @@ function hmi(refuse, err) {
     await h.run();
     assert.strictEqual(h.entry, 6, 'asked six times');
     assert.strictEqual(h.main, 1, 'then the main screen opened directly');
+    assert.deepStrictEqual(h.waits, [150, 300, 600, 800, 800], 'asked again soon at first');
     assert.strictEqual(h.shown, 1, 'and it counts as shown');
     assert.deepStrictEqual(h.errors, []);
 
@@ -87,5 +88,32 @@ function hmi(refuse, err) {
 
     assert.ok(refused({ code: 'INVALID_UUID' }));
     assert.ok(!refused(new Error('timeout')));
+
+    // an HMI that never answers holds the next tap back for the limit only, then it asks again
+    let asks = 0;
+    const deaf = entryOpener({ map: () => null, openEntry: () => { asks++; return new Promise(() => {}); }, openMain() {}, log: quiet, limit: 20 });
+    await deaf('tile');
+    await deaf('tile');
+    assert.strictEqual(asks, 2, 'the second tap got through');
+
+    // a tap while the app starts (started with the head unit, so the start reason says nothing of a tap) opens it after
+    let pressed = [];
+    const press = (uuid, reason, tries) => { pressed.push([uuid, reason, tries]); return Promise.resolve(); };
+    let s = entryStart(6);
+    s.tap('tile', 'user');
+    s.tap('tile', 'user');
+    assert.deepStrictEqual(pressed, [], 'kept while starting');
+    s.ready(press, undefined, 'AUTOSTART');
+    assert.deepStrictEqual(pressed, [['tile', 'user', 6]], 'opened once, with every try');
+    s.tap('tile', 'later');
+    assert.strictEqual(pressed.length, 2, 'a tap after the start goes straight through');
+    // the tap that started the app: once, also when its event came too
+    pressed = []; s = entryStart(6); s.tap('tile', 'user'); s.ready(press, 'tile', 'ENTRY_POINT');
+    assert.strictEqual(pressed.length, 1);
+    pressed = []; s = entryStart(6); s.ready(press, 'tile', 'ENTRY_POINT');
+    assert.deepStrictEqual(pressed, [['tile', 'start', 6]]);
+    // started with the head unit, no tap: nothing opens by itself over the driver's screen
+    pressed = []; s = entryStart(6); s.ready(press, 'tile', 'AUTOSTART');
+    assert.deepStrictEqual(pressed, []);
     console.log('entry: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
