@@ -233,18 +233,20 @@ function heard(w) { w.at = 0; w.gap = 0; }
 const PRIVATE = new WeakMap();      // MhdLink -> { diag, ro, ready, wake }
 /** The link: reads through the kit's read-only link, the probe and the definition through check(). */
 class MhdLink {
-    constructor(signals, log) {
+    /** ro: Datalog's one read link (main.js, F481), already started; without it the link makes its own. */
+    constructor(signals, log, ro) {
         this.log = log;
         const { Diag } = kit('diag');
-        const { ReadOnlyDiag } = kit('readonly-diag');
         const diag = new Diag(signals, log);
         diag.quiet = true;
         // reads: a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224)
-        PRIVATE.set(this, { diag: diag, ro: new ReadOnlyDiag(signals, log, { busyMs: 50 }), ready: null, wake: { at: 0, gap: 0 } });
+        const own = !ro;
+        if (own) { const { ReadOnlyDiag } = kit('readonly-diag'); ro = new ReadOnlyDiag(signals, log, { busyMs: 50 }); }
+        PRIVATE.set(this, { diag: diag, ro: ro, own: own, ready: null, wake: { at: 0, gap: 0 } });
     }
     init() {
         const p = PRIVATE.get(this);
-        if (!p.ready) p.ready = Promise.all([p.diag.init(), p.ro.init()]).then(() => this);
+        if (!p.ready) p.ready = Promise.all([p.diag.init(), p.own ? p.ro.init() : null]).then(() => this);
         return p.ready;
     }
     read(did) {

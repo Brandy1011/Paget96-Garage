@@ -115,7 +115,6 @@ mgu.run({
             m.lapSpeed(d.speed);
             // the engine starting: units that slept with it off are asked again at once (kit readonly-diag engine(), T419)
             if (link) link.engine(d.rpm);
-            if (xdLink) xdLink.engine(d.rpm);
             L.speed = d.speed; L.rpm = d.rpm; L.gear = d.gear; L.gearGuessed = !!d.gearGuessed; L.stage = d.stage; L.oil = d.oil; L.coolant = d.coolant; L.gLong = d.gLong; L.gLat = d.gLat; L.gLatT = car.at.gLat;
             // what the car sends on its own fills what the car object or the engine unit's reads did not bring (F109)
             const b = (k) => bus.get(k), num = (x) => typeof x === 'number';
@@ -184,6 +183,23 @@ mgu.run({
 
         /* ---------- the engine unit: read only, only while shown ---------- */
         let link = null, dme = null, shown = false, opening = null;
+        // one read link for every Datalog read (F481): the engine unit, xDrive, the xDrive page, brake pressure, Incline
+        // and MHD all queue on it, so its 25 ms gap, its busy pause and the two lane trial (T451) cover all of them and no
+        // two of our links put requests on the head unit's link at the same moment; made once, when the first one needs it
+        let linkOpen = null;
+        const readLink = () => {
+            if (!linkOpen) {
+                linkOpen = (async () => {
+                    const ro = new ReadOnlyDiag(ctx.signals, log, { busyMs: 50, lanes: 2 });
+                    await ro.init();
+                    link = ro;
+                    return ro;
+                })().catch((e) => { linkOpen = null; throw e; });
+            }
+            return linkOpen;
+        };
+        // the engine unit's readers stop without emptying the shared queue: a page left must not drop the xDrive reads
+        const keepQueue = (ro) => new Proxy(ro, { get: (t, k) => (k === 'cancel' ? undefined : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
         /*
          * The engine units' values keep coming (lib/live.js, T51): a missed read keeps the last value, after a few
          * seconds without one the card shows it dim and OLD, after 15 s it is dropped (a dash); the reader asks a quiet
@@ -232,10 +248,9 @@ mgu.run({
                         // a busy link is asked again after 50, 100, 150, 200 ms, counted, not logged one by one (F224);
                         // two requests at once to two different units, the kit's guarded trial that ends itself for good
                         // on the first sign of trouble and is in the report's self-test (T451, I398)
-                        link = new ReadOnlyDiag(ctx.signals, log, { busyMs: 50, lanes: 2 });
-                        await link.init();
+                        const ro = await readLink();
                         // the cooling reads (T102) only on an engine known to burn petrol (lib/engine.js)
-                        dme = new DmeReader(link, { log, onValues: safe('engine values', onValues), onError: (e) => appGuard.fail('engine unit loop', e), units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });
+                        dme = new DmeReader(keepQueue(ro), { log, onValues: safe('engine values', onValues), onError: (e) => appGuard.fail('engine unit loop', e), units: dmeUnits, petrol: () => { const p = m.car(); return !!(p && p.engine !== false && p.petrol); } });
                         detector = new E.Detector(link, engineStore, log);
                         log.info('engine unit: read only link ready');
                     })().catch((e) => { log.warn('engine unit: ' + (e && e.message ? e.message : e)); opening = null; });
@@ -244,7 +259,7 @@ mgu.run({
             }
             if (dme && shown && !m.isDemo()) dme.start();
             if (detector && !detector.known()) await detector.run();
-            if (detector && detector.facts.units === 2 && shown && !m.isDemo()) { if (!bank2) bank2 = new Bank2Reader(link, { onValues: safe('bank 2 values', onBank2), onError: (e) => appGuard.fail('bank 2 loop', e), units: dmeUnits }); bank2.start(); }
+            if (detector && detector.facts.units === 2 && shown && !m.isDemo()) { if (!bank2) bank2 = new Bank2Reader(keepQueue(link), { onValues: safe('bank 2 values', onBank2), onError: (e) => appGuard.fail('bank 2 loop', e), units: dmeUnits }); bank2.start(); }
         }
         // the gearbox oil from its own unit, only until the car's broadcast proves itself (lib/gearoil.js says when)
         setInterval(safe('gearbox oil', () => {
@@ -284,12 +299,17 @@ mgu.run({
         /* ---------- xDrive by Cancel hold (I50, T60): nothing runs while the switch is Off and nothing of ours waits ---------- */
         const XD = require('./xdrive');
         const { XdLink } = require('./xdlink');
+        // the DSC's own link for the one write; its reads go on the shared read link (F481); made once, when first needed
         let xdLink = null;
+        const xdOpen = () => {
+            if (!xdLink) xdLink = readLink().then((ro) => new XdLink(ctx.signals, log, ro).init()).catch((e) => { xdLink = null; throw e; });
+            return xdLink;
+        };
         const xdFile = path.join(ctx.dataDir, 'xdrive.json');
         const xdState = require('./kit/sleep').of(ctx.signals, log);
         const xd = new XD.XDriveHold({ settings, log,
-            // its own link (reads, and the one write xdlink.js allows), made only once something has to run
-            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; },
+            // its link (reads on the shared one, and the one write xdlink.js allows), made only once something has to run
+            link: xdOpen,
             // the car's own values only: none in the demo, so the demo never counts as standing still or in P
             car: () => {
                 if (m.isDemo() || !car) return null;
@@ -322,7 +342,7 @@ mgu.run({
         const XV = require('./xdview');
         const xvFile = path.join(ctx.dataDir, 'xdview.json');
         const xv = m.xdv = new XV.XDriveView({ log,
-            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; },
+            link: xdOpen,
             record: {
                 get: () => { try { return JSON.parse(fs.readFileSync(xvFile, 'utf8')); } catch (e) { return null; } },
                 set: (r) => { fs.writeFileSync(xvFile, JSON.stringify(r) + '\n'); },
@@ -342,7 +362,7 @@ mgu.run({
         /* ---------- brake pressure (brakepress.js, T250): reads only, while the Brakes view is shown and the car coasts or brakes ---------- */
         const BP = require('./brakepress');
         const bp = m.bpress = new BP.BrakePress({ log,
-            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; } });
+            link: xdOpen });
         setInterval(safe('brake pressure', () => {
             if (m.isDemo()) return;
             const v = m.v || {};
@@ -356,7 +376,7 @@ mgu.run({
         const IN = require('./incline');
         const inFile = path.join(ctx.dataDir, 'incline.json');
         const inc = m.incline = new IN.Incline({ log,
-            link: async () => { if (!xdLink) { xdLink = new XdLink(ctx.signals, log); await xdLink.init(); } return xdLink; },
+            link: xdOpen,
             record: {
                 get: () => { try { return JSON.parse(fs.readFileSync(inFile, 'utf8')); } catch (e) { return null; } },
                 set: (r) => { fs.writeFileSync(inFile, JSON.stringify(r) + '\n'); },
@@ -376,7 +396,7 @@ mgu.run({
         const MHD = require('./mhd');
         let mhdLink = null;
         const mhd = m.mhd = new MHD.MhdEthanol({ log,
-            link: async () => { if (!mhdLink) { mhdLink = new MHD.MhdLink(ctx.signals, log); await mhdLink.init(); } return mhdLink; } });
+            link: () => { if (!mhdLink) mhdLink = readLink().then((ro) => new MHD.MhdLink(ctx.signals, log, ro).init()).catch((e) => { mhdLink = null; throw e; }); return mhdLink; } });
         let mhdRan = false;
         setInterval(safe('MHD ethanol', () => {
             const want = shown && !m.isDemo() && m.setting('mhdEthanol') === true;

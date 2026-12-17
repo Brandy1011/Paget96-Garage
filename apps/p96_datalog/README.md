@@ -315,7 +315,9 @@ came. Counts and times only: no value, no VIN and never a position.
 
 Datalog tries two read requests at once, each to a different unit, never two to one unit. Not measured on a car yet:
 the first busy answer or unit that goes silent with two out ends the trial, and it reads one request at a time until
-it starts again. The self-test says whether the trial runs, works or ended, and why.
+it starts again. The self-test says whether the trial runs, works or ended, and why. Every read Datalog makes (the
+engine unit, xDrive, the xDrive page, brake pressure, Incline and MHD) waits in that one queue, so the pause between
+requests and the trial cover all of them.
 
 <!-- howto -->
 ## How to use
