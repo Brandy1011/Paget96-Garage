@@ -105,6 +105,11 @@ assert.strictEqual(rows.length, Object.keys(D.DIDS).length, 'every identifier, i
     assert.strictEqual(bad.length, 0, bad.join('\n'));
     const s2 = all.join(' ');
     ['NO ANSWER', 'refused, code 31', 'FF FF, no value', '(OBD 70)', '580F', 'Fuel rail'].forEach((x) => assert.ok(s2.indexOf(x) >= 0, 'drawn: ' + x));
+    // the link that never opens: NO LINK after a failed open or OPEN_MS pending, WAITING before (T758)
+    assert.strictEqual(P.engineLinkState(0, 0, 50000), 'WAITING');
+    assert.strictEqual(P.engineLinkState(0, 1000, 1000 + P.OPEN_MS - 1), 'WAITING');
+    assert.strictEqual(P.engineLinkState(0, 1000, 1000 + P.OPEN_MS), 'NO LINK');
+    assert.strictEqual(P.engineLinkState(900, 0, 1000), 'NO LINK');
     console.log('ok   Datalog Engine page: bytes, value or why none, OBD stand-in, link chip, fits (T321)');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

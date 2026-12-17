@@ -2227,7 +2227,13 @@ function dscWarning(m) {
 const ENGINE_ROWS = { intake: ['Intake air', 'temp'], charge: ['Charge air', 'temp'], manifold: ['Manifold, abs', 'press'], kPa: ['Outside pressure', 'kPa'],
     boostTargetAbs: ['Boost target, abs', 'press'], torque: ['Torque', 'Nm'], pedal: ['Pedal', '%'], egt: ['Exhaust gas', 'temp'], wastegate: ['Wastegate open', '%'],
     wgDuty: ['Wastegate duty', '%'], knock: ['Knock, pulled back', 'deg'], lambda: ['Lambda', 'lambda'], rail: ['Fuel rail', 'rail'] };
-const LINK_TINT = { LIVE: 'ok', 'NO ANSWER': 'bad', DEMO: 'warm', WAITING: 'dim' };
+const LINK_TINT = { LIVE: 'ok', 'NO ANSWER': 'bad', 'NO LINK': 'bad', DEMO: 'warm', WAITING: 'dim' };
+/** How long the engine unit's link may take to open before the page says NO LINK (T758). */
+const OPEN_MS = 10000;
+/** The Engine page's chip before the link is open: NO LINK after a failed open or one pending OPEN_MS, else WAITING. */
+function engineLinkState(failAt, openSince, now) {
+    return failAt || (openSince && now - openSince >= OPEN_MS) ? 'NO LINK' : 'WAITING';
+}
 const hex2 = (b) => ('0' + (b & 255).toString(16)).slice(-2).toUpperCase();
 /** One value as the page writes it, in the units set. */
 function engineValue(U, kind, v) {
@@ -2253,7 +2259,7 @@ function pageEngine(cv, m) {
     if (m.ui.engCap) { pageCapture(cv, m); return; }
     const U = units(m), ui = m.ui, ev = (m.engineView && m.engineView()) || { state: 'WAITING', rows: [] };
     const state = LINK_TINT[ev.state] ? ev.state : 'WAITING';
-    const rows = ev.rows && ev.rows.length ? ev.rows : Object.keys(DME.DIDS).map((k) => ({ id: k, name: DME.DIDS[k].name, raw: null, value: null, why: state === 'DEMO' ? 'demo' : 'reading' }));
+    const rows = ev.rows && ev.rows.length ? ev.rows : Object.keys(DME.DIDS).map((k) => ({ id: k, name: DME.DIDS[k].name, raw: null, value: null, why: state === 'DEMO' ? 'demo' : state === 'NO LINK' ? 'no link' : 'reading' }));
     UI.card(cv, L, T, CW, UI.hh(), 'Engine unit, value by value', { info: INFO.engineUnit, infoIcon: true });
     const pwid = Math.ceil(cv.textWidth(state, 15, { font: 'bold' })) + 28;
     UI.pill(cv, R - 64 - pwid, T + 14, state, LINK_TINT[state]);
@@ -2280,10 +2286,11 @@ const capNum = (v) => (isNum(v) ? (Math.abs(v - Math.round(v)) < 1e-9 ? String(M
 function pageCapture(cv, m) {
     const ui = m.ui, cv0 = m.capture ? m.capture.view() : { state: 'idle', rows: [], left: 0 };
     const say = { running: 'Capturing, ' + cv0.left + ' s left. Keep the car standing.', moved: 'The car moved: a capture runs only on a standing car.',
+        nospeed: 'No speed from the car: a capture starts only on a car known to stand.',
         done: cv0.rows.length ? cv0.rows.length + ' values' + (cv0.rows.length >= CAP.MAX_ROWS ? ' (the first ' + CAP.MAX_ROWS + ')' : '') + ' in 30 s.' : 'Nothing came in 30 s.',
         idle: 'Not started.' }[cv0.state] || '';
     UI.card(cv, L, T, CW, UI.hh(), 'Capture, every value the car sent', { info: INFO.capture, infoIcon: true });
-    ltext(cv, say, L + 26, T + 70, 16, cv0.state === 'moved' ? C.amber : C.dim, null, CW - 60);
+    ltext(cv, say, L + 26, T + 70, 16, cv0.state === 'moved' || cv0.state === 'nospeed' ? C.amber : C.dim, null, CW - 60);
     const c1 = L + UI.pw(760), c2 = L + UI.pw(1000), c3 = L + UI.pw(1240), c4 = R - 24, rowH = 28, y0 = T + 124;
     const per = Math.max(1, Math.floor((UI.bottom() - 70 - y0) / rowH)), rows = cv0.rows, off = Math.min(ui.capOff || 0, Math.max(0, rows.length - per));
     ltext(cv, 'Value', L + 26, T + 100, 14, C.dim);
@@ -2347,4 +2354,4 @@ function draw(cv, m, t) {
     UI.overlay(cv, t);
 }
 
-module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords, warnOn, tileSpec, heldRpm };
+module.exports = { draw, TABS, tabsFor, NAME, units, splitRows, PAGES, CK, sets, fuelInputs, coolingWords, warnOn, tileSpec, heldRpm, engineLinkState, OPEN_MS };

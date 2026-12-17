@@ -24,7 +24,7 @@ const INFO = {
             'left out of the answer, out of range or a no value code, or not on this car (asked on its own three times ' +
             'while the unit answered other reads). OBD 0B and the like: the value came from the standard OBD read instead.\n\n' +
             'The chip says the link: LIVE while the unit answers, NO ANSWER when it went quiet, WAITING before the first ' +
-            'read, DEMO in the demo (nothing is read then).',
+            'read, NO LINK when the read only link to the unit could not be opened (or took over 10 s), DEMO in the demo (nothing is read then).',
         note: 'Read only. Kept on screen only: nothing of it is saved or sent.',
     },
     capture: {

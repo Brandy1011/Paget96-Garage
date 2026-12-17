@@ -20,6 +20,8 @@ let list = [{ key: 'CDS.rpm', at: 1, raw: { rpm: 800 } }, { key: 'CDS.gear', at:
 const c = new CAP.Capture(() => list);
 assert.strictEqual(c.start(0, 30), false, 'not while moving');
 assert.strictEqual(c.view(0).state, 'moved');
+// no speed, or one older than the car's own 1.5 s (main.js hands null then): not started (T758)
+[null, undefined, NaN, Infinity].forEach((s) => { assert.strictEqual(c.start(0, s), false, 'not on speed ' + s); assert.strictEqual(c.view(0).state, 'nospeed'); });
 assert.strictEqual(c.start(0, 0), true);
 list = [{ key: 'CDS.rpm', at: 2, raw: { rpm: 760 } }, { key: 'CDS.gear', at: 2, raw: 'R' }, { key: 'X.still', at: 1, raw: 5 }];
 c.tick(200, 0);
