@@ -73,4 +73,23 @@ const WR = require(path.join(APP, 'warnings'));
     assert(out.some((x) => x.indexOf('248 °F') >= 0 || x.indexOf('Off') >= 0), 'the settings page draws');
     console.log('ok   the Now page leads with the warning, WARNING in the header, mute, Settings rows (T590)');
 }
+{
+    // the fuel and air tiles' fixed marks (T119, I106), only with the engine running
+    const run = (o) => Object.assign({ rpm: 800 }, o);
+    assert.strictEqual(WR.tone('fuelLow', run({ fuelLow: 2.9 })), 'red');
+    assert.strictEqual(WR.tone('fuelLow', run({ fuelLow: 3.5 })), 'amber');
+    assert.strictEqual(WR.tone('fuelLow', run({ fuelLow: 5.5 })), null);
+    assert.strictEqual(WR.tone('fuelLow', { rpm: 0, fuelLow: 0.2 }), null, 'engine off: no mark');
+    assert.strictEqual(WR.tone('fuelLow', { fuelLow: 0.2 }), null, 'engine speed not known: no mark');
+    assert.strictEqual(WR.tone('rail', run({ rail: 12 })), 'red');
+    assert.strictEqual(WR.tone('rail', run({ rail: 200 })), null);
+    assert.strictEqual(WR.tone('intake', run({ intake: 30, outside: 20 })), null);
+    assert.strictEqual(WR.tone('intake', run({ intake: 55 })), 'amber');
+    assert.strictEqual(WR.tone('intake', run({ intake: 70 })), 'red');
+    assert.strictEqual(WR.tone('intake', run({ intake: 40, outside: 10 })), 'amber', '30 over outside');
+    assert.strictEqual(WR.tone('intake', run({ intake: 45, outside: 0 })), 'red', '45 over outside');
+    assert.strictEqual(WR.tone('rail', run({})), null, 'no value: no mark');
+    assert.strictEqual(WR.tone('boost', run({ boost: 9 })), null, 'other tiles: none');
+    console.log('ok   fuel and air marks: low side under 3 bar red, rail under 20 red, intake hot or far over outside (T119)');
+}
 process.exit(0);   // the model's timers would keep node running

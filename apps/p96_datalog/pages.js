@@ -341,6 +341,9 @@ function tileSpec(m, key) {
         },
     }[key];
     const g = o ? o() : { caption: t ? t.name.toLowerCase() : key };
+    // the fuel and air tiles' fixed marks with the engine running (T119, I106)
+    const tn = WR.tone(key, v);
+    if (tn && !g.color) g.color = tn;
     if (t && t.art && UI.TILE_ART[t.art]) g.art = UI.TILE_ART[t.art]; else if (t) g.icon = t.icon;
     // a value this car does not report: the tile stays, and says so
     const has = key === 'alt' ? m.has('kPa') : m.has(key);

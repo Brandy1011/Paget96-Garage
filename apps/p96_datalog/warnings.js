@@ -53,6 +53,27 @@ class Warnings {
     mute(key) { if (this.s[key] && this.s[key].on) this.s[key].muted = true; }
 }
 
+/**
+ * The fixed marks of the fuel and air tiles (T119, I106), only with the engine running (400 rpm and up), values in bar
+ * and °C: the low side fuel pressure under 3 bar red, 3 to 4 amber; the rail under 20 bar red; the intake air 50 to
+ * 65 °C amber, over 65 red, and the intake air over the outside air by 25 to 40 °C amber, over 40 red (the worse of
+ * the two). 'red', 'amber' or null (no mark). v: { rpm, fuelLow, rail, intake, outside }.
+ */
+function tone(key, v) {
+    v = v || {};
+    if (!(num(v.rpm) >= 400)) return null;
+    const x = num(v[key]);
+    if (x === null) return null;
+    if (key === 'fuelLow') return x < 3 ? 'red' : x < 4 ? 'amber' : null;
+    if (key === 'rail') return x < 20 ? 'red' : null;
+    if (key === 'intake') {
+        const out = num(v.outside), rise = out === null ? null : x - out;
+        if (x > 65 || rise > 40) return 'red';
+        if (x >= 50 || rise >= 25) return 'amber';
+    }
+    return null;
+}
+
 /** The Settings rows, Off (0) then the stops; stored metric (°C, bar), named in the driver's units by the page. */
 function settingRows() {
     return ROWS.map((r) => ({
@@ -63,4 +84,4 @@ function settingRows() {
     }));
 }
 
-module.exports = { Warnings, ROWS, HOLD_MS, settingRows };
+module.exports = { Warnings, ROWS, HOLD_MS, settingRows, tone };
