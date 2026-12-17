@@ -135,6 +135,19 @@ test('rearShare: the car\'s own split only when its qualifier says valid, in % o
 
 const DB32 = (nm) => { const raw = Math.round(nm * 4) & 0xFFFF; return [0x62, 0xDB, 0x32, raw >> 8, raw & 0xFF, 0, 0, 0x20, 0]; };
 
+test('splitEstimate (T745): front Nm against engine Nm x the 8HP gear ratio, from 40 Nm, never a hybrid', () => {
+    // 3rd gear 2.143: 300 Nm x 2.143 = 642.9 at the gearbox, 257 to the front: 40 % front, 60 % rear
+    assert.strictEqual(XV.splitEstimate(257.16, 300, 3, false), 60);
+    assert.strictEqual(XV.splitEstimate(0, 300, 3, false), 100, 'nothing forward: all rear');
+    assert.strictEqual(XV.splitEstimate(-3, 300, 3, false), 100, 'a little negative reads as none forward');
+    assert.strictEqual(XV.splitEstimate(257, 300, 3, true), null, 'a hybrid: its motor is not in the engine figure');
+    assert.strictEqual(XV.splitEstimate(100, 39, 3, false), null, 'under 40 Nm says nothing');
+    assert.strictEqual(XV.splitEstimate(100, 300, null, false), null, 'no known gear');
+    assert.strictEqual(XV.splitEstimate(100, 300, 9, false), null, 'no ninth gear in the 8HP');
+    assert.strictEqual(XV.splitEstimate(1000, 300, 6, false), null, 'more forward than the gearbox gives: not together');
+    assert.strictEqual(XV.splitEstimate(null, 300, 3, false), null);
+});
+
 test('frontTorque: 22 DB 32 signed, Nm x 4, only -200 to 2500 Nm', () => {
     assert.strictEqual(XV.frontTorque(DB32(400)), 400);
     assert.strictEqual(XV.frontTorque(DB32(-50)), -50);

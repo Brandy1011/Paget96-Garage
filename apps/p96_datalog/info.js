@@ -253,9 +253,10 @@ const INFO = {
             'sends part of the torque forward to the front axle while xDrive is normal. Beside each wheel its speed, from the ' +
             'car\'s wheel sensors. Where the car sends its own torque split and marks it valid, the share of the torque ' +
             'at each axle shows on the axle, in %. A car that does not send it is asked its transfer case instead: the torque ' +
-            'it sends to the front axle shows in Nm (no %: the total is not known) or "clutch open" with all ' +
-            'to the rear. A car giving neither shows no numbers. Only a car whose transfer case answers has this page.',
-        note: 'The split is the car\'s own figure, not worked out by the app. It has not been checked on a car yet.',
+            'it sends to the front axle shows in Nm or "clutch open" with all to the rear; with a known gear and the ' +
+            'engine\'s torque, the rear share under it as an estimate (the 8-speed automatic\'s ratios; never on a hybrid). ' +
+            'A car giving neither shows no numbers. Only a car whose transfer case answers has this page.',
+        note: 'The % on the axles is the car\'s own figure. The estimate under the Nm is worked out by the app from the 8-speed automatic\'s ratios. Neither has been checked on a car yet.',
     },
     steerWheel: {
         label: 'Steering', title: 'The steering wheel and the front wheels', draw: HW.driftArt,

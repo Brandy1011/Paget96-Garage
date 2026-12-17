@@ -20,6 +20,7 @@ const ctlFace = UI.ctlFace;
 const M = require('./maths');
 const { column } = require('./runs');
 const { sheet, power: hpOf } = require('./dyno');
+const XVM = require('./xdview');   // the xDrive page's split estimate (T745)
 const { INFO, TOPICS } = require('./info');
 const { APP_ROWS } = require('./model');
 const XD = require('./xdrive');
@@ -1448,6 +1449,12 @@ function pageXdrive(cv, m, t) {
     if (fnm !== null) {
         cv.text(x0.frontOpen ? 'clutch open' : Math.round(U.torque(fnm)) + ' ' + U.torqueU, cx, fy - 14 * k, 20, x0.frontOpen ? C.dim : C.strong, { font: 'bold', align: 'center', literal: true });
         if (x0.frontOpen) cv.text('all to the rear', cx, ry + 30 * k, 20, C.strong, { font: 'bold', align: 'center', literal: true });
+        // with a known gear and the engine's torque: the share at the rear as an estimate (T745), never on a hybrid
+        else {
+            const car = m.car ? m.car() : null;
+            const est = XVM.splitEstimate(fnm, v.torque, v.gearGuessed ? null : v.gear, !!(car && car.hybrid));
+            if (est !== null) cv.text('about ' + est + ' % rear, est.', cx, ry + 30 * k, 18, C.dim, { font: 'bold', align: 'center', literal: true });
+        }
     }
     // the caption: the most important part first, a part that does not fit the card is left off
     const cap = [wh ? U.speedU + ', each wheel' + (fromDsc ? ' from the brake unit' : '') : 'wheel speeds come once the car drives'];
