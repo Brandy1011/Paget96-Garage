@@ -65,6 +65,9 @@ took that could not be read back says sent, not read back. CLOSE is handed back 
 only with the engine running or the ignition on: switched off, the car gets no more commands and can sleep, and what
 you picked goes again when it is on. On a car with a controlled flap its position is read after each command
 (22 65 1E), shown in per cent as the car reads it and written to the app's log.
+Whether the car has a flap is asked when the app is shown or armed; only a "not supported" answer counts as no flap,
+a "not now" or busy answer is asked again. A car that an older version marked as having no flap after such an answer
+is asked once more after the update, so its flap pages come back without a trip to Setup.
 
 ## What it reads from the car
 

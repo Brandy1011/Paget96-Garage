@@ -949,6 +949,20 @@ test('the flap probe: "not now" or busy is no proof of no flap, out of range is 
     assert.ok(/if \(units\.length > 1 \|\| !link\.unsure\) found\('flap2', units\.length > 1\);/.test(src), 'an unsure probe marks the second flap absent');
     assert.ok(/if \(link\.unsure && units\.length < 2\) \{ probed = false; probeLater\(\); \}/.test(src), 'an unsure probe is not asked again');
 });
+test('an unproven "no flap" saved before T726 is forgotten once, a found flap stays (T753)', () => {
+    const M = require(path.join(APP, 'model'));
+    const P = { caps: { car: { flap: false, flap2: false, soot: true }, other: { flap: true, flap2: false } }, setupFound: { cat: true, flaps: 0 } };
+    assert.strictEqual(M.forgetFlapNo(P), true);
+    assert.deepStrictEqual(P.caps, { car: { soot: true }, other: { flap: true } });
+    assert.deepStrictEqual(P.setupFound, { cat: true });
+    assert.strictEqual(M.forgetFlapNo(P), false);
+    const kept = { caps: { car: { flap: true, flap2: true } }, setupFound: { flaps: 2 } };
+    assert.strictEqual(M.forgetFlapNo(kept), false);
+    assert.deepStrictEqual(kept, { caps: { car: { flap: true, flap2: true } }, setupFound: { flaps: 2 } });
+    const src = require('fs').readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/if \(P\.capsV < 3\) \{ if \(M\.forgetFlapNo\(P\)\)[^\n]*P\.capsV = 3; \}/.test(src), 'forgotten once on load');
+    assert.ok(/if \(units\.length > 0 \|\| !link\.unsure\) P\.setupFound = /.test(src), 'an unsure probe saves no found 0 flaps');
+});
 
 (async function () {
     let failed = 0;

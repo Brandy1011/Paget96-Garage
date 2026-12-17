@@ -108,6 +108,8 @@ mgu.run({
             Object.keys(P.caps || {}).forEach((car) => { const c = P.caps[car] || {}; Object.keys(c).forEach((k) => { if (c[k] === false && k !== 'flap' && k !== 'flap2') delete c[k]; }); });
             P.capsV = 2;
         }
+        // T753: a "no flap" saved from a "not now" or busy answer before T726 is forgotten once, so the car is asked again
+        if (P.capsV < 3) { if (M.forgetFlapNo(P)) log.info('flap: an unproven "no flap" forgotten, asked again'); P.capsV = 3; }
         const REFUSED_AFTER = 3, refusedRow = {};
         /** One more refusal of key in a row (true once it is REFUSED_AFTER), or an answer (clears the count). */
         const refusedNow = (key, refused) => { if (!refused) { delete refusedRow[key]; return false; } return (refusedRow[key] = (refusedRow[key] || 0) + 1) >= REFUSED_AFTER; };
@@ -465,7 +467,7 @@ mgu.run({
                 // a "not now" or busy refusal is no proof either: what was found counts, what was not is asked again (T726, F268)
                 if (units.length > 0 || !link.unsure) found('flap', units.length > 0);
                 if (units.length > 1 || !link.unsure) found('flap2', units.length > 1);
-                P.setupFound = Object.assign(P.setupFound || {}, { flaps: units.length });
+                if (units.length > 0 || !link.unsure) P.setupFound = Object.assign(P.setupFound || {}, { flaps: units.length });
                 // what the engine unit reports fills in only what the driver has not set: a removed flap still answers
                 if (units.length && !(P.setupUser || {}).flaps) P.setup.flaps = String(Math.min(2, units.length));
                 control.setUnits(units, Number(settings.get('leftIs')) || 1);
