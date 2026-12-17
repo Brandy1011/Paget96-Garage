@@ -1261,7 +1261,7 @@ function pagesFor(caps, S) {
     if (has(caps, 'volts') || has(caps, 'soc')) out.push(2);
     if (has(caps, 'volts')) out.push(CHARGING_PAGE);   // Charging, beside Battery (owner 2026-12-10)
     if (has(caps, 'cbs') || (S && S.ours && S.ours.length)) out.push(3);
-    if (has(caps, 'tpms')) out.push(4);
+    if (has(caps, 'tpms') || has(caps, 'rdc')) out.push(4);   // rdc: the pressures read from the brake unit (T380)
     if (has(caps, 'oilLevel') || has(caps, 'cc') || has(caps, 'oilTemp') || has(caps, 'coolantTemp') || has(caps, 'mdiff')) out.push(5);
     if (has(caps, 'zf')) out.push(ZF_PAGE);   // the ZF 8HP gearbox, once its unit named a variant we read (T202)
     if (has(caps, 'faults')) out.push(COMFORT_PAGE);   // seat and wheel heating, DPF, remote start: read on a tap (T380, T376)

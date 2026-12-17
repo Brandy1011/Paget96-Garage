@@ -108,6 +108,10 @@ the internet checks ask our own pages, the same as Describe faults, and send not
 For people who reach the head unit over SSH, the Share page shows its own IPv4 addresses, the devices it already
 talks to on those networks (the kernel's own neighbour table, read as a file, no request sent, no hardware address
 shown) and the address range and mask a laptop needs; on screen only, never in the report or its QR code.
+When the car sends no tyre pressures for two and a half minutes while Health's screen is shown, Health reads them
+from the brake unit's tyre pressure function instead (a read only, at most every 2 minutes, each wheel's pressure,
+temperature and the pressure the car asks for); the card then says "read from DSC". A car whose unit says it has no
+such values is not asked again. The layout of these values is not yet checked in one of our cars.
 The Tyres page's car from above also carries the engine oil, coolant and gearbox oil temperatures where they are, and
 each tyre's, in their state's colour (blue cold, green normal, amber high, red too hot); one the car never sent is not
 drawn, one gone quiet shows --.

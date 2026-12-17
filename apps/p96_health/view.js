@@ -951,7 +951,7 @@ function modsBody(get, units, h, odo) {
 
 function tyres(cv, S, V, A, t) {
     const lw = UI.pw(700), pr = S.pressures || {}, ty = S.tyres || {}, u = UNITS.of((S.values || {}).units);
-    UI.card(cv, X0, TOP, lw, UI.hh(), 'Pressure and temperatures' + (S.coldNow ? ' (cold)' : ''), { info: info('pressure') });
+    UI.card(cv, X0, TOP, lw, UI.hh(), 'Pressure and temperatures' + (S.coldNow ? ' (cold)' : '') + (S.pRead ? ', read from DSC' : ''), { info: info('pressure') });
     const cx = X0 + lw / 2, cy = TOP + Math.round(UI.hh() / 2) + 8, ck = Math.min(1.5, (UI.hh() - 60) / 310), cols = {};
     const dev = ty.dev || {}, warn = ((S.values || {}).tyreWarn) || 0.1;
     const under = (w) => dev[w] != null && dev[w] <= -warn + 1e-9;

@@ -17,7 +17,8 @@
  *   diagnostic requests, only while the screen is shown (diaglink.js checks every one):
  *     19 02 / 19 17 to all units (fault and info memory), 0A to the engine (permanent emission faults), 19 03 / 04 /
  *     06 for an opened fault; 01 01 / 01 41 (OBD readiness, only while the Faults page is shown); 22 5853 or F442 (12 V voltage, lib/volts.js: the engine unit, else the gearbox or the high voltage battery's unit), 22 5811 (oil level), 22 4404 (oil km), 22 4163 (spark plug
- *     km) from the engine unit; 22 1001 / 1002 from the cluster before a service reset
+ *     km) from the engine unit; 22 1001 / 1002 from the cluster before a service reset; 22 DC98 to DC9B from the brake
+ *     unit (tyres, only when the car sent no tyre pressures for 150 s, at most every 2 min, T380)
  * The 12 V resting voltage has no broadcast signal: Health reads it the first time the screen is shown after the car
  * slept (setting Nightly battery check), never in the background.
  *
@@ -258,7 +259,7 @@ mgu.run({
                     const p = { FL: bar(v && v.actualValuePressureTyreFLH), FR: bar(v && v.actualValuePressureTyreFRH),
                         RL: bar(v && v.actualValuePressureTyreRLH), RR: bar(v && v.actualValuePressureTyreRRH) };
                     if (M.WHEELS.every((w) => p[w] == null)) return;
-                    live.pressures = p; live.pAt = Date.now();
+                    live.pressures = p; live.pAt = live.pCastAt = Date.now(); live.pRead = false;
                     if (!caps().tpms) found('tpms', true);
                     coldReading(p);
                 },
@@ -483,6 +484,31 @@ mgu.run({
             if (!voltsOf || voltsCar !== P.carKey) { voltsCar = P.carKey; voltsOf = new Volts.Volts({ saved: caps().voltSource, confirm: 1 }); }
             return voltsOf;
         };
+        /*
+         * Tyres by a read (I313, T380): only while the screen is shown, only when the car sent no tyre pressures for
+         * 150 s, at most every 2 min, 22 DC98 to DC9B from the brake unit (fields.js). Not asked again on this car once
+         * the unit itself said it has no such value (F111); a missed read is no proof.
+         */
+        const RDC_STALE_MS = 150000, RDC_EVERY_MS = 120000;
+        let rdcAt = 0;
+        async function readRdc() {
+            const now = Date.now();
+            if (caps().rdc === false || (live.pCastAt && now - live.pCastAt < RDC_STALE_MS) || now - rdcAt < RDC_EVERY_MS) return;
+            rdcAt = now;
+            const dids = Object.keys(FD.RDC_DIDS).map((w) => FD.RDC_DIDS[w]);
+            const got = await reader.read(FD.RDC, dids);
+            if (!link.shown) return;
+            const t = FD.rdcTyres(got);
+            if (t) {
+                if (!caps().rdc) found('rdc', true);
+                if (live.pCastAt && Date.now() - live.pCastAt < RDC_STALE_MS) return;   // the car spoke meanwhile
+                const at = Date.now();
+                live.pressures = t.pressures; live.pAt = at; live.pRead = true;
+                if (M.WHEELS.some((w) => t.temps[w] != null)) { live.tyreTemps = t.temps; live.tAt = at; }
+                if (M.WHEELS.some((w) => t.targets[w] != null)) { live.targets = t.targets; live.tgAt = at; }
+                coldReading(t.pressures);
+            } else if (dids.every((d) => reader.none(FD.RDC, d))) found('rdc', false);
+        }
         /** The engine unit's values: 12 V voltage (a resting one after the car slept), oil level, oil and spark plug km. */
         async function readEngine() {
             if (useDemo() || !shown) return;
@@ -534,6 +560,7 @@ mgu.run({
                 const pk = u32(ask('plugKm', 0x4163), 6);
                 if (pk != null && pk < 1000000) found('plugKm', true); else if (reader.none(ENGINE, 0x4163)) found('plugKm', false);
                 if (pk != null && pk < 1000000) live.plugKm = pk;
+                await readRdc();
                 // which service items the cluster knows how to reset (22 10 02, a read): only those get a Reset
                 if (caps().cbs && !caps().cbsIds) {
                     const r = await link.cbsResettable();
@@ -1167,7 +1194,7 @@ mgu.run({
                     used: { oil: live.oilKm, plugs: live.plugKm, air: M.engineKmSince(done.air, P.km, P.engKm), gearbox: kmSince('gearbox'),
                         coolant: done.coolant && done.coolant.t ? (now - done.coolant.t) / (365.25 * DAY) : null },
                     parts: P.parts, partsOff: P.partsOff, variant: variantNow(), storage: storageNow(), ip: ipNow(now), ipSeen: ipSeen,
-                    pressures: live.pressures, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
+                    pressures: live.pressures, pRead: !!live.pRead, tyreTemps: Date.now() - live.tAt < 5 * 60000 ? live.tyreTemps : {}, cold: P.cold, coldNow: parkedNow(),
                     targets: live.targets && Date.now() - live.tgAt < 5 * 60000 ? live.targets : null,
                     fluids: { oilCl: live.oilCl, oilTemp: live.oil, coolantTemp: live.coolant, coolantLow: coolantLow, washerLow: washerLow, gearboxTemp: gearboxNow(now),
                         noValue: live.noValue && (live.noValue.oil || live.noValue.coolant) ? { oil: live.noValue.oil, coolant: live.noValue.coolant } : null },

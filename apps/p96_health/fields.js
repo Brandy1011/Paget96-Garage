@@ -44,4 +44,38 @@ function gear(x) {
     return typeof x === 'string' && Object.prototype.hasOwnProperty.call(GEARS, x) ? GEARS[x] : undefined;
 }
 
-module.exports = { rpm, speed, soc, outside, gearboxRaw, gear, GEARS, ENGINE_STOPPED_RPM };
+/*
+ * Tyres by a read when the car sends no TPMS values (I313, T380): the tyre pressure function in the brake unit (0x29),
+ * 22 DC98 to DC9B, one per wheel, 24 bytes after 62 DC xx: actual pressure in mbar at bytes 5 and 6 (big endian),
+ * temperature in °F at byte 7, the pressure the car asks for in mbar at 8 and 9. A pressure of 0 or over 6300 mbar is
+ * no value (the whole wheel then), a target likewise only the target, a temperature of 255 only the temperature. The
+ * layout is the one NamelsMissing/mgu-chatgpt-bridge reads (apps/vehicle_data/vehicle_uds.js), checked there against
+ * public answers only, not yet in a car of ours.
+ */
+const RDC = 0x29;
+const RDC_DIDS = { FL: 0xDC98, FR: 0xDC99, RL: 0xDC9A, RR: 0xDC9B };
+const RDC_LEN = 24;
+function rdcWheel(r, did) {
+    if (!r || typeof r.length !== 'number' || r.length !== 3 + RDC_LEN || r[0] !== 0x62) return null;
+    if (did !== undefined && (r[1] !== (did >> 8) || r[2] !== (did & 0xFF))) return null;
+    const d = (i) => r[3 + i];
+    const mbar = (i) => { const x = (d(i) << 8) | d(i + 1); return x > 0 && x <= 6300 ? x / 1000 : null; };
+    const bar = mbar(5);
+    if (bar === null) return null;
+    const f = d(7);
+    const temp = isNum(f) && f >= 0 && f < 255 ? Math.round((f - 32) * 5 / 9 * 10) / 10 : null;
+    return { bar: bar, target: mbar(8), temp: temp };
+}
+/** The four wheels from the replies by identifier: { pressures, temps, targets }, or null unless all four have a pressure. */
+function rdcTyres(got) {
+    const out = { pressures: {}, temps: {}, targets: {} };
+    const ok = Object.keys(RDC_DIDS).every((w) => {
+        const x = rdcWheel(got && got[RDC_DIDS[w]], RDC_DIDS[w]);
+        if (!x) return false;
+        out.pressures[w] = x.bar; out.temps[w] = x.temp; out.targets[w] = x.target;
+        return true;
+    });
+    return ok ? out : null;
+}
+
+module.exports = { rpm, speed, soc, outside, gearboxRaw, gear, rdcWheel, rdcTyres, GEARS, ENGINE_STOPPED_RPM, RDC, RDC_DIDS, RDC_LEN };
