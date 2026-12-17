@@ -733,3 +733,41 @@ console.log('ok   p96_hud glass');
     assert.strictEqual(outer.tyres.p, kept, 'a null struct dropped the last pressures');
     console.log('ok   p96_hud TPMS handlers skip a null struct (F439)');
 }
+// T587: the glass keeps its own states of the last minute and writes them to the log on a lost display, a refusal
+// and a stalled frame; a stall is said once and ends when frames flow again
+{
+    const EventEmitter = require('events');
+    const LM = require('../lib/lastminute');
+    const warned = [];
+    let clock = 0;
+    const log = { info() {}, warn(m) { warned.push(m); } };
+    const g = new G.Glass(log, LM.create({ log, now: () => clock })), cr = new EventEmitter();
+    let pass = true;
+    Object.assign(cr, { ready: true, targets: 'hud:480x240', connect() {}, close() {}, set() {}, status() {}, pixels: () => pass, image: () => 1, drop() {} });
+    g._client = () => cr;
+    const frame = (n) => Object.assign(D.frameAt(n * 1500), { layout: 'drive' });
+    clock = 1000; g.show('on', {}, frame(1), clock);
+    cr.emit('target', 'hud', 'shown', '', '');
+    cr.emit('target', 'hud', 'lost', '', 'display service gone');
+    assert.ok(warned.some((m) => /^last minute before "display lost"/.test(m)), 'a lost display dumps the last minute');
+    assert.ok(warned.some((m) => /^ {2}-\d+ s hud: shown/.test(m)), 'with the states before it');
+    cr.emit('target', 'hud', 'shown', '', '');
+    cr.emit('refused', 'image', 1, 'busy');
+    assert.ok(warned.some((m) => /^last minute before "renderer refused image"/.test(m)), 'a refusal dumps too');
+    // frames that do not go out: said once after STALL_MS, then again only after they flowed
+    cr.emit('ready'); cr.emit('status', 'targets: 2');
+    clock += 200; g.show('on', {}, frame(1), clock);
+    assert.ok(g.layer, 'drawing');
+    pass = false; warned.length = 0;
+    for (let i = 2; i < 40; i++) { clock = 1000 + i * 200; g.show('on', {}, frame(i), clock); }
+    assert.strictEqual(warned.filter((m) => /^hud: frame stalled:/.test(m)).length, 1, 'a stall is said once');
+    assert.strictEqual(warned.filter((m) => /^last minute before "frame stalled"/.test(m)).length, 1, 'and dumps once');
+    pass = true; clock += 200; g.show('on', {}, frame(50), clock);
+    pass = false; warned.length = 0;
+    for (let i = 51; i < 60; i++) { clock += 200; g.show('on', {}, frame(i), clock); }
+    assert.strictEqual(warned.filter((m) => /^hud: frame stalled:/.test(m)).length, 0, 'under STALL_MS after a sent frame: not said');
+    // a Glass without one works as before
+    const g2 = new G.Glass({ info() {}, warn() {} });
+    assert.strictEqual(g2.lm, null);
+    console.log('ok   p96_hud the last minute on a lost display, a refusal or a stalled frame (T587)');
+}

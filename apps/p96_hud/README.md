@@ -28,7 +28,9 @@ stays off until Cluster renderer is updated in the Store. Not tried on a car yet
 For testers: a file named `DISABLE` in the app's data folder keeps everything off the HUD and the cluster for as long as
 it is there, whatever the settings say; the first line the app logs names that path. The HUD page then says so. An error
 inside any of the app's timers, or in what it does with an answer from the cluster renderer, is written to the log and
-the app keeps running; it never ends the app.
+the app keeps running; it never ends the app. The HUD keeps its own states of the last minute in memory (the renderer's answers, the
+display, the frames sent; no value of the car) and writes them to the log when the display is lost, the renderer refuses
+or turns the HUD off, or a new picture has not gone out for 3 s, so Send a report carries what came before.
 
 On iDrive 8 the car gives apps one part of the HUD, 353 x 203 pixels over the right end of its own speed bar, so the picture
 is not in the middle of the whole HUD and cannot be moved there. It fills that part. The car also picks by itself what it shows

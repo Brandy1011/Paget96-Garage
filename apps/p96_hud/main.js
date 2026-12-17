@@ -13,6 +13,7 @@ const mgu = require('./kit/mgu');
 const fs = require('fs');
 const path = require('path');
 const Car = require('./kit/car');
+const LastMinute = (function () { try { return require('./garage_lastminute'); } catch (e) { return require('../../lib/lastminute'); } })();
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const E = require('./garage_engine');
 const UI = require('./garage_ui');
@@ -264,7 +265,9 @@ mgu.run({
         }
 
         /* ---------- the glass: 30 times a second whether the app's screen shows or not ---------- */
-        const glass = new Glass(log);
+        // the last minute of the glass's own states, written to the log when the display is lost, the renderer refuses or a
+        // frame stalls (lib/lastminute.js, T587): memory only, no car values; Send a report carries the log's warnings
+        const glass = new Glass(log, LastMinute.create({ log }));
         // the car's own state (F193): no picture goes up while it starts or ends, and it comes down at switch-off, so the
         // renderer never counts a display drop against the HUD; a car that never says its state is not held back
         const gate = new DriveGate();
