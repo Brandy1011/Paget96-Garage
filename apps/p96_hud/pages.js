@@ -219,6 +219,7 @@ function pageHud(cv, f, st, act) {
         const p = String(st.panel || 'off');
         const cl = p === 'nocut' ? ['Cluster: this renderer cannot keep BMW\'s gear and messages free, so nothing is shown. Update Cluster renderer', C.amber]
             : p === 'blocked' ? ['Cluster: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
+            : p === 'flashing' ? ['Cluster: the car kept taking our picture away, so it rests for 5 minutes, then until the drive mode changes', C.amber]
             : p === 'wait' ? ['Cluster: waiting for the car\'s display (two minutes after it is up)', C.amber]
             : /^shown/.test(p) ? ['Cluster: our picture is on', C.green]
             : p === 'off' ? ['Cluster: ' + (s.clusterWhen === 'always' ? 'waiting for the car' : 'shown in Sport'), C.dim]

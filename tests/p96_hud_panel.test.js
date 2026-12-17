@@ -185,3 +185,39 @@ console.log('ok   p96_hud panel: Dial colour, fixed or by drive mode');
     assert.notDeepStrictEqual(Buffer.from(a.d), Buffer.from(b.d), 'the ring flashes');
 }
 console.log('ok   p96_hud panel: gear slam only between numbered gears');
+
+// F295: a cluster that keeps taking our picture away: 5 times in 5 s, down 5 minutes, tried once more, then down until
+// the drive mode changes; the page says why
+{
+    const g = new PN.FlashGuard();
+    for (let i = 0; i < PN.FLASH_N - 1; i++) g.hit(1000 + i * 500, 'sport');
+    assert.strictEqual(g.held(3000, 'sport'), false, 'four times: still up');
+    g.hit(3100, 'sport');
+    assert.strictEqual(g.held(3100, 'sport'), true, 'five times in 5 s: down');
+    assert.strictEqual(g.held(3100 + PN.HOLD_MS - 1, 'sport'), true);
+    assert.strictEqual(g.held(3100 + PN.HOLD_MS, 'sport'), false, 'tried once more after 5 minutes');
+    g.hit(3100 + PN.HOLD_MS + 2000, 'sport');
+    assert.strictEqual(g.held(3100 + 3 * PN.HOLD_MS, 'sport'), true, 'taken away again: down while the mode stays');
+    assert.strictEqual(g.held(3100 + 3 * PN.HOLD_MS, 'comfort'), false, 'a new drive mode starts over');
+    const slow = new PN.FlashGuard();
+    for (let i = 0; i < 20; i++) slow.hit(i * 2000, 'sport');
+    assert.strictEqual(slow.held(40000, 'sport'), false, 'once every 2 s is not flashing');
+    const later = new PN.FlashGuard();
+    for (let i = 0; i < 5; i++) later.hit(i * 100, 'sport');
+    later.hit(400 + 2 * PN.HOLD_MS + 1, 'sport');
+    assert.strictEqual(later.held(400 + 2 * PN.HOLD_MS + 2, 'sport'), false, 'up 5 minutes after the rest: one loss is a new story');
+    // the panel: refused cut-outs over and over take it down, and nothing is made again while it rests
+    const p = new PN.Panel({ info() {}, warn() {} }), r = fakeRenderer(true), fs2 = Object.assign({}, f, { modeClass: 'sport' });
+    p._client = () => r.cr;
+    p.show(true, fs2, 0); r.come(); r.cr.emit('status', 'dcsm: Dcsm2 available for 300 s');
+    let t = 100;
+    for (let i = 0; i < PN.FLASH_N; i++) { p.show(true, fs2, t); r.cr.emit('refused', 'cutout', 0, 'no'); t += 100; }
+    const made = r.sent.filter((s) => s[0] === 'image').length;
+    for (let i = 0; i < 30; i++) { p.show(true, fs2, t); t += 100; }
+    assert.strictEqual(r.sent.filter((s) => s[0] === 'image').length, made, 'resting: no layer made again');
+    assert.strictEqual(r.live.size, 0);
+    assert.strictEqual(p.says(), 'flashing');
+    p.show(true, Object.assign({}, fs2, { modeClass: 'comfort' }), t + 1000);
+    assert.strictEqual(p.says(), 'flashing', 'the 5 minute rest is not ended by a mode change');
+    console.log('ok   p96_hud panel: taken away again and again, it rests (F295)');
+}

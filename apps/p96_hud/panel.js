@@ -56,6 +56,24 @@ const UP_PANEL_MS = 120000;   // the display up this long before our first pictu
 // so a gap this long means it went away, and old pressures are left out rather than shown as now (some cars send them
 // only while driving: a car parked this long shows no tyres until it answers again)
 const TYRES_STALE_MS = 180000;
+// F295: a cluster that keeps taking our picture away makes it flash; taken away FLASH_N times in FLASH_MS, ours stays
+// down HOLD_MS, then is tried once more, and taken away again within HOLD_MS it stays down until the drive mode changes
+const FLASH_N = 5, FLASH_MS = 5000, HOLD_MS = 300000;
+class FlashGuard {
+    constructor() { this.hits = []; this.until = 0; this.tried = false; this.mode = undefined; this.hold = false; }
+    /** Our picture was taken away (or refused) at now, in drive mode mode. */
+    hit(now, mode) {
+        if (this.tried && !this.hold && now >= this.until + HOLD_MS) this.tried = false;     // up 5 min after the rest: a new story
+        if (this.tried && !this.hold && now >= this.until) { this.hold = true; this.mode = mode; this.hits = []; return; }
+        this.hits = this.hits.filter((t) => now - t < FLASH_MS && t <= now); this.hits.push(now);
+        if (this.hits.length >= FLASH_N && !this.tried) { this.until = now + HOLD_MS; this.tried = true; this.hits = []; }
+    }
+    /** Whether ours stays down now; a new drive mode starts over. */
+    held(now, mode) {
+        if (this.hold && mode !== this.mode) { this.hits = []; this.until = 0; this.tried = false; this.hold = false; this.mode = undefined; }
+        return this.hold || now < this.until;
+    }
+}
 /** The tyres as last heard ({ p, target, t, at }), or null when nothing came for TYRES_STALE_MS or never. */
 function freshTyres(ty, now) {
     return ty && ty.p && typeof ty.at === 'number' && now - ty.at < TYRES_STALE_MS ? ty : null;
@@ -86,7 +104,7 @@ class Panel {
         this.log = log;
         this.cr = null; this.ready = new Ready({ target: 'panel', upMs: UP_PANEL_MS }); this.may = ''; this.state = 'off'; this.capKb = null; this.sentLog = [];
         this.layers = {}; this.bg = 0; this.cut = false; this.lastAt = 0; this.wholeAt = -Infinity; this.now = 0;
-        this.cv = {}; this.prev = {}; this.whole = {}; this.keys = {};
+        this.cv = {}; this.prev = {}; this.whole = {}; this.keys = {}; this.flash = new FlashGuard(); this.mode = null;
         NAMES.forEach((n) => { const r = D.REGIONS[n]; this.cv[n] = new Canvas(r.w, r.h); this.prev[n] = new Canvas(r.w, r.h); });
     }
     _client() { return new PanelRender('p96_hud_panel'); }
@@ -98,13 +116,15 @@ class Panel {
         this.cr.on('target', (name, state, holder, reason) => {
             if (name !== 'panel') return;
             const s = state + (holder ? ' behind ' + holder : '') + (reason ? ' (' + reason + ')' : '');
+            // ours on the cluster and then not, while we still have it up: taken away (F295)
+            if (/^shown/.test(this.state) && !/^shown/.test(s) && this.bg) this.flash.hit(this.now, this.mode);
             if (s !== this.state) { this.state = s; this.log.info('cluster: ' + s); }
         });
         this.cr.on('status', (text) => this.ready.heard(text, this.now));
         this.cr.on('refused', (op, ref, reason) => {
             this.log.warn('cluster: refused ' + op + ': ' + reason);
             // a refused cut-out: BMW's gear or messages could be under ours, so nothing stays
-            if (op === 'cutout') this._drop();
+            if (op === 'cutout') { this._drop(); this.flash.hit(this.now, this.mode); }
         });
         this.cr.on('budget', (capKb) => { this.capKb = capKb > 0 ? capKb : null; });
         // held off until the next ignition (F194): the client sends nothing more, the page says why
@@ -124,7 +144,7 @@ class Panel {
         NAMES.forEach((n) => { this.whole[n] = true; });
     }
     close() { this._drop(); if (this.cr) { this.cr.removeAllListeners(); this.cr.close(); this.cr = null; } this.state = 'off'; this.may = ''; }
-    says() { if (!this.cr) return 'off'; if (this.may === 'wait' || this.may === 'blocked') return this.may; if (this.cr.ready && !this.cr.cuts) return 'nocut'; return this.state; }
+    says() { if (!this.cr) return 'off'; if (this.flash.held(this.now, this.mode)) return 'flashing'; if (this.may === 'wait' || this.may === 'blocked') return this.may; if (this.cr.ready && !this.cr.cuts) return 'nocut'; return this.state; }
 
     _make() {
         // the cut-outs first, so nothing of ours is ever drawn over BMW's gear or messages
@@ -148,6 +168,11 @@ class Panel {
         const may = this.ready.state(now);
         if (may !== this.may) { this.may = may; this.log.info('cluster: ' + (may === 'ok' ? 'the display is ready' : may === 'blocked' ? 'the renderer turned the cluster pictures off' : 'waiting for the car\'s display')); }
         if (may !== 'ok' || !this.cr.cuts) { if (this.bg || this.cut) this._drop(); return; }
+        this.mode = f && f.modeClass !== undefined ? f.modeClass : null;
+        if (this.flash.held(now, this.mode)) {
+            if (this.bg || this.cut) { this._drop(); this.log.warn('cluster: our picture kept being taken away, down for a while (F295)'); }
+            return;
+        }
         if (!this.bg) this._make();
         if (now - this.lastAt < 1000 / FPS - 2) return;
         this.lastAt = now;
@@ -179,4 +204,4 @@ class Panel {
     }
 }
 
-module.exports = { Panel, PanelRender, keyOf, cellBoxes, freshTyres, FPS, OWN_KBS, NAMES, UP_PANEL_MS, TYRES_STALE_MS };
+module.exports = { Panel, PanelRender, FlashGuard, FLASH_N, FLASH_MS, HOLD_MS, keyOf, cellBoxes, freshTyres, FPS, OWN_KBS, NAMES, UP_PANEL_MS, TYRES_STALE_MS };
