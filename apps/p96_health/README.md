@@ -247,6 +247,12 @@ The timer that clears a reading the car sent no value for, and the download of t
 time limit), catch an error the same way: the download then fails with the reason, Health goes on. The Diagnose page
 takes its numbers from what Health learned at most every 0.9 s, not at every frame.
 
+The battery's values (the 12 V voltage, the battery sensor's current and temperature) are shared with our other Garage
+apps: a value one of them read in the last 3 s is taken as it is, the car is asked only for what is missing and only
+when no other of our apps is asking the battery at that moment, and what Health read is left for them. Two apps asking
+the battery's unit at once left both without an answer. The start dip at engine start still reads the car itself, at
+moments when no other of our apps is asking. Other makers' apps are not part of it.
+
 <!-- howto -->
 ## How to use
 

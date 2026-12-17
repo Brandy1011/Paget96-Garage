@@ -49,6 +49,7 @@ const Live = require('./garage_live');     // units that went quiet, asked again
 const Reads = (function () { try { return require('./garage_reads'); } catch (e) { return require('../../lib/reads'); } })();   // several values in one request (F110)
 const GearOil = (function () { try { return require('./garage_gearoil'); } catch (e) { return require('../../lib/gearoil'); } })().GearOil;   // the gearbox oil's two sources (F137)
 const Volts = (function () { try { return require('./garage_volts'); } catch (e) { return require('../../lib/volts'); } })();   // the 12 V voltage's source, per car (F136)
+const BR = require('./battread');   // the battery's reads shared with our other apps (T709, I217)
 const DC = require('./drivecheck');
 const ML = require('./misfires');
 const EV = require('./events');
@@ -480,9 +481,15 @@ mgu.run({
         const u32 = (r, at) => (r && r[0] === 0x62 && r.length >= 3 + at + 4 ? ((r[3 + at] << 24) | (r[4 + at] << 16) | (r[5 + at] << 8) | r[6 + at]) >>> 0 : null);
         /** Where this car's 12 V voltage comes from, found once and kept per car. */
         let voltsOf = null, voltsCar = null, vinDone = false, vinTries = 0;
+        const batt = new BR.BattRead();
         const volts = () => {
             if (!voltsOf || voltsCar !== P.carKey) { voltsCar = P.carKey; voltsOf = new Volts.Volts({ saved: caps().voltSource, confirm: 1 }); }
             return voltsOf;
+        };
+        /** Health's own 12 V read, for lib/battshare.js: { volts, source } (T709). */
+        const ownVolts = async () => {
+            const v = await volts().read((unit, did) => reader.read(unit, [did]).then((o) => (link.shown ? o[did] : undefined)));
+            return { volts: v, source: v != null && volts().source ? volts().source.id : null };
         };
         /*
          * Tyres by a read (I313, T380): only while the screen is shown, only when the car sent no tyre pressures for
@@ -539,14 +546,16 @@ mgu.run({
                 // oil level, oil and plug km in one round (lib/reads.js); not asked once the car did not answer
                 const want = [['oilLevel', 0x5811], ['oilKm', 0x4404], ['plugKm', 0x4163]].filter((q) => caps()[q[0]] !== false);
                 const got = await reader.read(ENGINE, want.map((q) => q[1]));
-                // the 12 V voltage, from whichever unit of this car has it (lib/volts.js)
-                const v = await volts().read((unit, did) => reader.read(unit, [did]).then((o) => (link.shown ? o[did] : undefined)));
+                // the 12 V voltage, from whichever unit of this car has it (lib/volts.js); one of our apps' reading of the
+                // last 3 s first, the car asked only when no other of our apps is asking (lib/battshare.js, T709)
+                const br = await batt.read(['volts'], () => ownVolts());
+                const v = br.volts;
                 // "not on this car" only from the unit's confirmed refusal, never from a missed read (F111)
-                if (v != null) found('volts', true); else if (volts().none) found('volts', false);
+                if (v != null) found('volts', true); else if (br.own && volts().none) found('volts', false);
                 const parked = parkedNow();
                 if (v != null) {
                     live.voltsAt = Date.now(); live.voltsOff = engineStopped();
-                    if (caps().voltSource !== volts().source.id) { caps().voltSource = volts().source.id; save(); }
+                    if (br.own && volts().source && caps().voltSource !== volts().source.id) { caps().voltSource = volts().source.id; save(); }
                     live.volts = v;
                     if (engineStopped() && parked && settings.get('nightly') !== 'off') restReading(live.volts);
                 }
@@ -1034,14 +1043,29 @@ mgu.run({
             try {
                 await getLink();
                 const c = caps(), keys = Object.keys(CHG.DIDS).filter((k) => c['chg_' + k] !== false);
-                const got = keys.length ? await reader.read(ENGINE, keys.map((k) => CHG.DIDS[k].did)) : {};
-                const v = await volts().read((unit, did) => reader.read(unit, [did]).then((o) => (link.shown ? o[did] : undefined)));
+                // the battery's own values (12 V, the sensor's current and temperature) shared with our other apps
+                // (lib/battshare.js, T709); the alternator's load is the engine unit's and asked as before
+                const battKeys = keys.filter((k) => CHG.BATTERY[k]), restKeys = keys.filter((k) => !CHG.BATTERY[k]);
+                const got = {}, asked = {};
+                const readDids = async (ks) => {
+                    if (!ks.length) return;
+                    const o = await reader.read(ENGINE, ks.map((k) => CHG.DIDS[k].did));
+                    ks.forEach((k) => { asked[k] = true; got[CHG.DIDS[k].did] = o[CHG.DIDS[k].did]; });
+                };
+                const br = await batt.read(['volts'].concat(battKeys.map((k) => CHG.BATTERY[k])), async (missing) => {
+                    await readDids(battKeys.filter((k) => missing.indexOf(CHG.BATTERY[k]) >= 0));
+                    const r = missing.indexOf('volts') >= 0 ? await ownVolts() : {};
+                    battKeys.forEach((k) => { if (asked[k]) r[CHG.BATTERY[k]] = M.decodeNum(CHG.DIDS[k], CHG.DIDS[k].did, got[CHG.DIDS[k].did]); });
+                    return r;
+                });
+                await readDids(restKeys);
+                const v = br.volts;
                 if (!shown) return;
                 if (v != null) { live.volts = v; live.voltsAt = Date.now(); live.voltsOff = engineStopped(); }
                 const val = {};
                 keys.forEach((k) => {
-                    const d = CHG.DIDS[k], x = M.decodeNum(d, d.did, got[d.did]);
-                    if (x != null) { val[k] = x; if (!c['chg_' + k]) found('chg_' + k, true); } else if (c['chg_' + k] !== true && reader.none(ENGINE, d.did)) found('chg_' + k, false);
+                    const d = CHG.DIDS[k], x = CHG.BATTERY[k] && br.shared.indexOf(CHG.BATTERY[k]) >= 0 ? br[CHG.BATTERY[k]] : M.decodeNum(d, d.did, got[d.did]);
+                    if (x != null) { val[k] = x; if (!c['chg_' + k]) found('chg_' + k, true); } else if (asked[k] && c['chg_' + k] !== true && reader.none(ENGINE, d.did)) found('chg_' + k, false);
                 });
                 charging.sample({ t: Date.now(), volts: v, current: val.current, alt: val.alt, temp: val.temp, rpm: engineStopped() ? 0 : live.rpm, speed: live.speed, mode: DM.modeClass(driveMode.now()) });
             } catch (e) { log.warn('charging: ' + e); } finally { chargeBusy = false; changed(); }
@@ -1077,7 +1101,14 @@ mgu.run({
                     if (!engineStopped() && !(sp.started && now - sp.started < 4000)) return;
                     const src = volts().source;
                     if (!src) return;
-                    const v = Volts.decode(src, await link.read(src.unit, src.did).catch(() => null));
+                    // the dip needs the car's own value of this moment: never a shared one, and asked only while no
+                    // other of our apps is asking the battery's unit, what it read put there for them (T709)
+                    if (!batt.mayAsk()) return;
+                    let v = null;
+                    try {
+                        v = Volts.decode(src, await link.read(src.unit, src.did).catch(() => null));
+                        if (v != null) batt.put({ volts: v, source: src.id });
+                    } finally { batt.release(); }
                     if (v == null) return;
                     if (sp.started && now - sp.started < 4000) sp.min = sp.min == null ? v : Math.min(sp.min, v);
                     else if (sp.started && sp.min != null) {
