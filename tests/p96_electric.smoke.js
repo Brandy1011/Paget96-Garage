@@ -169,9 +169,11 @@ async function tap(key) {
     const tabs = require(path.join(dir, 'pages.js')).tabsFor({ kind: 'phev', settings: { readings: true } });
     await tap('p96tab' + tabs.indexOf('Readings'));
     // until the replies are on the page, not only asked for (a busy machine answers later)
-    for (const end = realNow() + 10000; realNow() < end;) { car(30, 0); await sleep(100); texts.length = 0; await frame(); if (/3\.7 kW, 94 %/.test(texts.join(' | '))) break; }
+    // (every value, not only the charger's: a busy machine answers the motor's later; 30 s, never only 10)
+    const allIn = (w) => /motor 41, 42/.test(w) && /inverter 39, 39, 39/.test(w) && /charger 31/.test(w) && /3\.7 kW, 94 %/.test(w);
+    for (const end = realNow() + 30000; realNow() < end;) { car(30, 0); await sleep(100); texts.length = 0; await frame(); if (allIn(texts.join(' | '))) break; }
     const words = texts.join(' | ');
-    assert.ok(/motor 41, 42/.test(words) && /inverter 39, 39, 39/.test(words) && /charger 31/.test(words) && /3\.7 kW, 94 %/.test(words), 'Readings: ' + texts.filter((q) => q.length < 70).join(' | ').slice(0, 900));
+    assert.ok(allIn(words), 'Readings: ' + texts.filter((q) => q.length < 70).join(' | ').slice(0, 900));
     settings.set('readings', false);
     await tap('p96tab0');
     // only reads, only to the battery unit (and the motor and charger, for the Readings page)

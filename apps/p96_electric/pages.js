@@ -549,9 +549,14 @@ function pageReadings(cv, S) {
     const cols = raws.length > Math.floor((H - 80) / pitch) ? 2 : 1, cw = (x1 - x0) / cols;
     const ix = cols > 1 ? 170 : 260, bx = cols > 1 ? 290 : 420, room = cw - bx - 20;
     let col = 0, y = top;
-    for (const r of raws) {
+    // a reply of more than 2 lines (the cells' voltages) goes after the short ones: it never pushes the motor and
+    // charger rows off the page, only itself
+    const rows = raws.map((r, i) => {
         const dv = r.ok ? decoded(r) : '', txt = r.ok ? (dv ? dv + '   ' : '') + r.bytes : r.why || 'not asked';
-        const need = Math.max(1, Math.ceil(cv.textWidth(txt, 15 * 0.85, { literal: true }) / room));
+        return { r: r, i: i, txt: txt, need: Math.max(1, Math.ceil(cv.textWidth(txt, 15 * 0.85, { literal: true }) / room)) };
+    }).sort((a, b) => (a.need > 2) - (b.need > 2) || a.i - b.i);
+    for (const q of rows) {
+        const r = q.r, txt = q.txt, need = q.need;
         if (y + (need - 1) * more > bottom) { if (++col >= cols) break; y = top; }
         const cx = x0 + col * cw;
         cv.text(r.name, cx + 20, y, 16, C.dim, lit);
