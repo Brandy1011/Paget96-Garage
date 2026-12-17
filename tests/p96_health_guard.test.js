@@ -37,4 +37,44 @@ test('a guarded body that throws is logged, not thrown', () => {
     assert.ok(/^health: save failed: disk/.test(lines[0]));
 });
 
+test('T688: the no-value timer whose changed() throws drops the reading and never throws, and main passes a guarded changed', () => {
+    const M = require('../apps/p96_health/model');
+    let fire = null;
+    const live = { oil: 90 };
+    const drop = M.noValueDrop(live, () => { throw new Error('draw'); }, { set: (f) => { fire = f; return 1; }, clear: () => {} });
+    drop('oil', true, { none: true });
+    assert.doesNotThrow(() => fire());
+    assert.strictEqual(live.oil, null);
+    assert.ok(/M\.noValueDrop\(live, safe\('no value', changed\)\)/.test(SRC));
+});
+
+test('T688: the download\'s answer and its time limit catch a throw into a failed read, never an uncaught one', async () => {
+    const https = require('https');
+    const was = https.get;
+    const O = require('../apps/p96_health/online');
+    try {
+        https.get = (opts, cb) => {
+            const req = { on() { return req; }, abort() { throw new Error('closed'); } };
+            setImmediate(() => cb({ statusCode: 200, resume() {}, destroy() {}, on() { throw new Error('socket gone'); } }));
+            return req;
+        };
+        await assert.rejects(O.get('/x.json', null, false, 50), /socket gone/);
+        https.get = () => { const req = { on() { return req; }, abort() { throw new Error('closed'); } }; return req; };
+        await assert.rejects(O.get('/x.json', null, false, 20), /no answer in time/);
+    } finally { https.get = was; }
+});
+
+test('T702: the Diagnose page takes its numbers at most every 0.9 s, again after a clock set back', () => {
+    const M = require('../apps/p96_health/model');
+    let calls = 0;
+    const v = M.every(M.DIAG_VIEW_MS, (now) => ({ n: ++calls, now }));
+    assert.strictEqual(M.DIAG_VIEW_MS, 900);
+    assert.strictEqual(v(1000).n, 1);
+    assert.strictEqual(v(1016).n, 1);
+    assert.strictEqual(v(1899).n, 1);
+    assert.strictEqual(v(1900).n, 2);
+    assert.strictEqual(v(500).n, 3);
+    assert.ok(/const diagView = M\.every\(M\.DIAG_VIEW_MS, /.test(SRC));
+});
+
 console.log('p96_health_guard: ' + n + ' passed');

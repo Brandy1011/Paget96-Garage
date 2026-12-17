@@ -1396,7 +1396,7 @@ function noValueDrop(live, changed, timers) {
         wait[key] = T.set(() => {
             wait[key] = null; live[key] = null;
             (live.noValue = live.noValue || {})[key] = why || { none: true };
-            changed();
+            try { changed(); } catch (e) { /* a raw timer: a throw here would end the app (T688); main passes a guarded changed */ }
         }, NO_VALUE_MS);
     };
     drop.ok = (key) => { if (live.noValue) delete live.noValue[key]; };
@@ -1412,7 +1412,21 @@ function noValueWords(why, temp, unit) {
     return 'The car sent no value';
 }
 
+/**
+ * fn(now) at most every ms (T702): the same answer in between, so a page drawn at every frame takes its numbers that
+ * often only (the Diagnose page every DIAG_VIEW_MS). A clock set back asks again.
+ */
+const DIAG_VIEW_MS = 900;
+function every(ms, fn) {
+    let at = null, v;
+    return (now) => {
+        if (at === null || now - at >= ms || now < at) { v = fn(now); at = now; }
+        return v;
+    };
+}
+
 module.exports = {
+    every, DIAG_VIEW_MS,
     noValueDrop, noValueWords, NO_VALUE_MS,
     ccListed, ccStayed, ccSays, CC_STAYS_MS, vinOf, vinPick,
     faultCost, UNIT_WEIGHT,

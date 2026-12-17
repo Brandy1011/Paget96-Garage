@@ -83,7 +83,7 @@ function get(p, dnsServers, loose, waitMs) {
         let done = false;
         const end = (e, v) => { if (done) return; done = true; clearTimeout(t); if (e) reject(e); else resolve(v); };
         const req = https.get({ host: HOST, path: p, lookup: lookup, servername: HOST, rejectUnauthorized: !loose, timeout: WAIT,
-            headers: { 'User-Agent': 'Paget96-Garage-Health', Accept: 'application/json' } }, (res) => {
+            headers: { 'User-Agent': 'Paget96-Garage-Health', Accept: 'application/json' } }, (res) => { try {
             if (loose) {
                 const s = res.socket, c = s && s.getPeerCertificate && s.getPeerCertificate();
                 if (!c || !(s.authorized || datesOnly(String(s.authorizationError), Date.now())) || tls.checkServerIdentity(HOST, c)) { res.destroy(); return end(new Error('the server could not be checked')); }
@@ -95,8 +95,8 @@ function get(p, dnsServers, loose, waitMs) {
             res.on('data', (b) => { n += b.length; if (n > MAX_BYTES) { res.destroy(); end(new Error('too large')); } else parts.push(b); });
             res.on('end', () => end(null, Buffer.concat(parts).toString('utf8')));
             res.on('error', end);
-        });
-        const t = setTimeout(() => { req.abort(); end(new Error('no answer in time')); }, WAIT);
+        } catch (e) { try { res.destroy(); } catch (e2) { /* gone already */ } end(e); } });   // a throw here would end the app (T688)
+        const t = setTimeout(() => { try { req.abort(); } catch (e) { /* closed already */ } end(new Error('no answer in time')); }, WAIT);
         req.on('error', (e) => end(e));
     });
 }

@@ -243,6 +243,9 @@ words and the raw bytes. No file carries them yet.
 
 Health's own timers (its reads, its saves, the cluster's message list) go through the shared guard of every Garage app:
 one that fails is written to the log with its place, at most a line a minute with the count, and Health keeps running.
+The timer that clears a reading the car sent no value for, and the download of the fault words (its answer and its
+time limit), catch an error the same way: the download then fails with the reason, Health goes on. The Diagnose page
+takes its numbers from what Health learned at most every 0.9 s, not at every frame.
 
 <!-- howto -->
 ## How to use

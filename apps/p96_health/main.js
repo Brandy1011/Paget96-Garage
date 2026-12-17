@@ -159,7 +159,7 @@ mgu.run({
         const gearOil = new GearOil();
         let shown = false, reading = false, version = 0;
         const changed = () => { version++; if (loop) loop.kick(); };
-        const noValueFor = M.noValueDrop(live, changed);   // I366: a "no value" from the car drops the reading after 10 s
+        const noValueFor = M.noValueDrop(live, safe('no value', changed));   // I366: a "no value" from the car drops the reading after 10 s
         /*
          * The engine is off: the car says ignition on without the engine (VehicleCondition 5 or 7), or the last engine speed
          * was 0. The car sends no new engine speed while the engine stands, so "within 5 s" said "running or not known" to an
@@ -1163,7 +1163,7 @@ mgu.run({
             if (v.rpm > 0) diag.sample(v);                            // only while the engine runs
         }), 100);
         process.on('exit', () => { try { diag.save(Date.now()); } catch (e) { /* the last few minutes of learning */ } });
-        const diagView = (now) => diag.view(now);
+        const diagView = M.every(M.DIAG_VIEW_MS, (now) => diag.view(now));   // the page's numbers every 0.9 s, not every frame (T702)
         function build() {
             const now = Date.now(), vals = values(), d = useDemo();
             let S;
