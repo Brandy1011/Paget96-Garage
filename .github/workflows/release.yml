@@ -4,7 +4,7 @@ name: release
 # rebuilt and published when what a car sees changed, so it never falls behind main (tools/publish_catalog.py).
 on:
   push:
-    branches: [main]
+    branches: [main, brandy/mods]
   workflow_dispatch:
 permissions:
   contents: write
@@ -32,7 +32,7 @@ jobs:
             range=${prev:+$prev..}HEAD
             notes=$(git log --no-merges --format='- %s' $range -- "apps/$id" lib kit renderer | head -40)
             [ -n "$notes" ] || notes="- First release of $title in Paget96 Garage."
-            printf '%s\n\nInstall or update from the MGU Store: source Paget96/Paget96-Garage.\n' "$notes" > /tmp/notes.md
+            printf '%s\n\nInstall or update from the MGU Store: source Brandy1011/Paget96-Garage (Releases).\n' "$notes" > /tmp/notes.md
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title $ver" --notes-file /tmp/notes.md
             echo "released $tag"
           done

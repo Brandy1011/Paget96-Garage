@@ -39,7 +39,7 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-REPO = 'Paget96/Paget96-Garage'
+REPO = 'Brandy1011/Paget96-Garage'
 TAG = 'catalog'
 BASE_URL = 'https://github.com/%s/releases/download/%s/' % (REPO, TAG)
 SDK = os.path.join(ROOT, 'oap-sdk')
@@ -326,7 +326,7 @@ def publish(out):
     try:
         rel = json.loads(gh('repos/%s/releases/tags/%s' % (REPO, TAG)))
     except subprocess.CalledProcessError:
-        rel = json.loads(gh('repos/%s/releases' % REPO, '-X', 'POST', '-f', 'tag_name=' + TAG, '-f', 'target_commitish=main',
+        rel = json.loads(gh('repos/%s/releases' % REPO, '-X', 'POST', '-f', 'tag_name=' + TAG, '-f', 'target_commitish=brandy/mods',
                             '-f', 'name=MGU Store catalog', '-f', 'make_latest=false',
                             '-f', 'body=The MGU Store reads Paget96 Garage from this release: catalog.json lists every app '
                                   'and the renderer with its size and sha256. Rebuilt by tools/publish_catalog.py.'))
